@@ -12,6 +12,16 @@
          actually controls the browser tab icon. -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- 2026-11-26: installable app (PWA). The manifest and icons already
+         existed in /public but nothing linked them, so phones and laptops
+         never offered "Install". These tags only add install support; the
+         pages themselves are unchanged. -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#6252cc" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mr.Ikromov's IELTS" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>IELTS with Mr Ikromov</title>
 
