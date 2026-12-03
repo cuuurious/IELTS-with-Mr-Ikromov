@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from './supabaseClient'
 
 /*
  * Workshop gate for the thematic Reading pages (2026-11-05).
@@ -10,6 +11,10 @@ import { useEffect, useState } from 'react'
  * tabs show a tick: { type: 'ielts-workshop-progress', total, done }.
  * Ticks are kept in this browser per student and page, so a student who
  * closes the page half-way keeps the parts already finished.
+ *
+ * 2026-12-03: the ticks are also kept on the server (table workshop_progress), so
+ * they follow the student to another phone or computer, and a retake of the same
+ * test never asks for the Workshop again.
  */
 
 // Thematic Reading pages (#ws-overlay) and Full Reading Tests (#wsOverlay, one Workshop per passage, 2026-11-23).
@@ -31,9 +36,62 @@ export function useWorkshopGate(url, studentId, on) {
   const key = keyFor(url, studentId)
   const [prog, setProg] = useState(() => readSaved(key))
 
+  const synced = useRef('')
   useEffect(() => {
     setProg(readSaved(key))
+    synced.current = ''
   }, [key])
+
+  // Bring the server copy in (union with what this device has), then keep it up to date.
+  const isId = /^[0-9a-f-]{36}$/i.test(String(studentId || ''))
+  useEffect(() => {
+    if (!on || !isId || !url) return undefined
+    let alive = true
+    supabase
+      .from('workshop_progress')
+      .select('total, done')
+      .eq('student_id', studentId)
+      .eq('url', url)
+      .maybeSingle()
+      .then(
+        ({ data }) => {
+          if (!alive) return
+          if (data && Array.isArray(data.done)) {
+            setProg((cur) => {
+              const done = [...new Set([...cur.done, ...data.done.map(String)])].slice(0, 12)
+              const total = Math.max(Number(data.total) || 0, Number(cur.total) || 0) || null
+              const next = { total, done }
+              try {
+                window.localStorage.setItem(key, JSON.stringify(next))
+              } catch {
+                /* private window */
+              }
+              return next
+            })
+          }
+          synced.current = key
+        },
+        () => {
+          if (alive) synced.current = key
+        }
+      )
+    return () => {
+      alive = false
+    }
+  }, [on, isId, studentId, url, key])
+
+  const progKey = `${prog.total}|${prog.done.join(',')}`
+  useEffect(() => {
+    if (!on || !isId || !url || !prog.done.length || synced.current !== key) return undefined
+    const t = setTimeout(() => {
+      supabase
+        .from('workshop_progress')
+        .upsert({ student_id: studentId, url, total: prog.total || null, done: prog.done, updated_at: new Date().toISOString() }, { onConflict: 'student_id,url' })
+        .then(() => {}, () => {})
+    }, 800)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progKey, on, isId, studentId, url, key])
 
   useEffect(() => {
     if (!on) return undefined

@@ -360,7 +360,8 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     if (isFullReading) {
       try {
         const pre = `u${studentId || 'me'}_ikromov-reading-test-`
-        Object.keys(localStorage).filter((k) => k.startsWith(pre)).forEach((k) => localStorage.removeItem(k))
+        // The Workshop ticks (-workshop) and the display choices stay: a retake never asks for the Workshop again.
+        Object.keys(localStorage).filter((k) => k.startsWith(pre) && !/-(workshop|dark|fs)$/.test(k)).forEach((k) => localStorage.removeItem(k))
       } catch { /* storage blocked */ }
     }
     const row = Array.isArray(data) ? data[0] : data
