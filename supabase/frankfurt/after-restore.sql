@@ -1,6 +1,6 @@
 -- ============================================================
 -- FRANKFURT MOVE — run on the NEW project after the restore
--- (SQL Editor of the new project). Updated 2026-11-17.
+-- (SQL Editor of the new project). Updated 2026-12-06.
 --
 -- Before running, replace these placeholders (search for "NEWREF" and "<"):
 --   NEWREF           -> the new project's ref (the part before .supabase.co)
@@ -131,11 +131,11 @@ select cron.schedule('post-lesson-homework', '*/5 * * * *', 'select public.post_
 select cron.schedule('weekly-teacher-report', '0 3 * * 1', 'select public.weekly_teacher_report()');
 select cron.schedule('monthly-report-reminder', '0 4 1 * *', 'select public.monthly_report_reminder()');
 
--- 5. Realtime (live chat). Must list these 14 tables; add any that is missing.
+-- 5. Realtime (live chat). Must list these 16 tables; add any that is missing.
 do $$
 declare t text;
 begin
-  foreach t in array array['group_message_deletions','group_message_pins','group_message_reactions','group_messages','materials','message_deletions','message_pins','message_reactions','messages','mock_speaking_slots','private_chat_reads','profiles','submissions','writing_mock_attempts'] loop
+  foreach t in array array['group_message_deletions','group_message_pins','group_message_reactions','group_messages','materials','message_deletions','message_pins','message_reactions','messages','mock_speaking_slots','private_chat_reads','profiles','speaking_open_slots','speaking_slot_requests','submissions','writing_mock_attempts'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
@@ -148,7 +148,7 @@ select 'function' as kind, proname::text as name from pg_proc where prosrc ilike
 union all
 select 'cron job', jobname from cron.job where command ilike '%grdfwleehlgoooizyowz%';
 
--- 6b. Counts to compare with the old project (old: 209 users, 209 identities, 5 cron jobs, 3 vault secrets, 14 realtime tables).
+-- 6b. Counts to compare with the old project (old, 2026-12-06: 229 users, 229 identities, 5 cron jobs, 3 vault secrets, 16 realtime tables; the old numbers move a little when students sign up, so compare with the old project at the time).
 select (select count(*) from auth.users) users,
        (select count(*) from auth.identities) identities,
        (select count(*) from cron.job) cron_jobs,

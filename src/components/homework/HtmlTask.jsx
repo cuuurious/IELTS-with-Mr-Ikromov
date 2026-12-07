@@ -23,9 +23,14 @@ import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate } from 
  */
 
 // Homework with a score is accepted from this percentage (2026-11-23).
+// Shadowing pages stream their video from the project's storage. They were written with the
+// first project's address; after the move to Frankfurt the site's own address is used instead.
+const OLD_PROJECT_URL = 'https://grdfwleehlgoooizyowz.supabase.co'
+const SITE_PROJECT_URL = String(import.meta.env.VITE_SUPABASE_URL || OLD_PROJECT_URL).replace(/\/+$/, '')
 export const PASS_PERCENT = 70
 
 export const HELPER = `<script>(function(){
+if(window.__IELTS_REPLAY){var sd=window.__IELTS_REPLAY>>>0;Math.random=function(){sd=(sd+1831565813)>>>0;var t=sd;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
 try{window.localStorage.getItem('x')}catch(e){var mk=function(){var d={};return{getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}};try{Object.defineProperty(window,'localStorage',{value:mk()});Object.defineProperty(window,'sessionStorage',{value:mk()})}catch(_){}}
 function qsNow(){var out=[];try{document.querySelectorAll('#answerReviewList .answer-item').forEach(function(el){var b=el.querySelector('b');var n=parseInt(((b&&b.textContent)||'').replace(/[^0-9]/g,''),10);if(n)out.push({n:n,ok:!el.classList.contains('wrong')})});if(!out.length&&Array.isArray(window._det))window._det.forEach(function(d){if(d&&d[3]!==null&&d[3]!==undefined)out.push({n:+d[0],ok:!!d[3]})})}catch(_){}return out.slice(0,80)}
 var last='';function post(s,m,parts){s=+s;m=+m;if(!(m>0)||s<0||s>m)return;var qs=qsNow();var k=s+'/'+m+'|'+JSON.stringify(parts||[])+'|'+qs.length;if(k===last)return;last=k;parent.postMessage({type:'ielts-workshop-score',score:s,max:m,parts:parts||[],qs:qs},'*')}
@@ -136,17 +141,63 @@ function asOv(){return document.getElementById('ws-overlay')||document.getElemen
 function asSig(el){return el.tagName+'|'+(el.type||'')+'|'+(el.name||el.id||el.getAttribute('data-q')||'')}
 function asVal(el){var t=(el.type||'').toLowerCase();return(t==='radio'||t==='checkbox')?(el.checked?1:0):String(el.value||'').slice(0,5000)}
 function asPack(list){return list.map(function(el){return[asSig(el),asVal(el)]})}
-function asSnap(){var ov=asOv();var main=asFields(document).filter(function(el){return!ov||!ov.contains(el)});var o={v:1,f:asPack(main)};if(ov&&ov.offsetWidth>0){var tabs=Array.prototype.slice.call(document.querySelectorAll('#ws-tabs .ws-tab'));var on=-1;tabs.forEach(function(b,i){if(b.classList.contains('on'))on=i});o.ws={tab:on,f:asPack(asFields(ov))}}return o}
-function asHas(o){var any=function(a){return a.some(function(x){return x[1]!==''&&x[1]!==0})};return any(o.f)||Boolean(o.ws)}
+function asSnap(){var ov=asOv();var main=asFields(document).filter(function(el){return!ov||!ov.contains(el)});var o={v:1,f:asPack(main)};if(RP&&rLog.length)o.r=rLog;if(ov&&ov.offsetWidth>0){var tabs=Array.prototype.slice.call(document.querySelectorAll('#ws-tabs .ws-tab'));var on=-1;tabs.forEach(function(b,i){if(b.classList.contains('on'))on=i});o.ws={tab:on,f:asPack(asFields(ov))}}return o}
+function asHas(o){var any=function(a){return a.some(function(x){return x[1]!==''&&x[1]!==0})};return any(o.f)||Boolean(o.ws)||Boolean(o.r&&o.r.length)}
 function asSave(){if(!asOn)return;try{var o=asSnap();parent.postMessage({type:'ielts-autosave',data:asHas(o)?JSON.stringify(o):''},'*')}catch(_){}}
 function asLater(){if(!asOn)return;clearTimeout(asT);asT=setTimeout(asSave,700)}
 function asPut(list,saved){var n=0;list.forEach(function(el,i){var s=saved[i];if(!s||s[0]!==asSig(el))return;var t=(el.type||'').toLowerCase(),v=s[1];if(t==='radio'){if(v===1&&!el.checked){el.click();n++}}else if(t==='checkbox'){if(Boolean(v)!==el.checked){el.click();n++}}else if(typeof v==='string'&&v!==''&&el.value!==v){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));n++}});return n}
 function asToast(){var t=document.createElement('div');t.textContent='Your answers were brought back.';t.setAttribute('style','position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;background:#17213a;color:#fff;font:700 14px/1.3 system-ui,sans-serif;padding:10px 16px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.25)');document.body.appendChild(t);setTimeout(function(){t.remove()},3200)}
-function asRestore(raw){var o=null;try{o=raw?JSON.parse(raw):null}catch(_){}if(!o||o.v!==1){asOn=true;return}setTimeout(function(){var n=0;try{n+=asPut(asFields(document).filter(function(el){var ov=asOv();return!ov||!ov.contains(el)}),o.f||[])}catch(_){}if(!o.ws){asOn=true;if(n)asToast();return}try{if(window.openWorkshop)window.openWorkshop();else{var b=document.getElementById('wsBtn');if(b)b.click()}}catch(_){}setTimeout(function(){try{var tabs=document.querySelectorAll('#ws-tabs .ws-tab');if(o.ws.tab>=0&&tabs[o.ws.tab]&&!tabs[o.ws.tab].classList.contains('on'))tabs[o.ws.tab].click()}catch(_){}setTimeout(function(){try{n+=asPut(asFields(asOv()),o.ws.f||[])}catch(_){}asOn=true;asToast()},300)},300)},450)}
+function asRestore(raw){var o=null;try{o=raw?JSON.parse(raw):null}catch(_){}if(!o||o.v!==1){asOn=true;return}if(RP&&o.r&&o.r.length){if(rLog.length)return;rLog=o.r.slice();setTimeout(function(){rPlay(o.r.slice(),function(){try{asPut(asFields(document),o.f||[])}catch(_){}asOn=true;asToast()})},450);return}setTimeout(function(){var n=0;try{n+=asPut(asFields(document).filter(function(el){var ov=asOv();return!ov||!ov.contains(el)}),o.f||[])}catch(_){}if(!o.ws){asOn=true;if(n)asToast();return}try{if(window.openWorkshop)window.openWorkshop();else{var b=document.getElementById('wsBtn');if(b)b.click()}}catch(_){}setTimeout(function(){try{var tabs=document.querySelectorAll('#ws-tabs .ws-tab');if(o.ws.tab>=0&&tabs[o.ws.tab]&&!tabs[o.ws.tab].classList.contains('on'))tabs[o.ws.tab].click()}catch(_){}setTimeout(function(){try{n+=asPut(asFields(asOv()),o.ws.f||[])}catch(_){}asOn=true;asToast()},300)},300)},450)}
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='ielts-autosave-state')asRestore(e.data.data)});
 setTimeout(function(){asOn=true},6000);
 document.addEventListener('input',asLater,true);document.addEventListener('change',asLater,true);document.addEventListener('click',asLater,true);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')asSave()});window.addEventListener('pagehide',asSave);
+/* REPLAY (2026-12-07): Grammar and Vocabulary pages keep their progress (right answers, tries, points, the page you are on) only inside the page, so a reload wiped everything the form fields could not hold. For these pages the site gives the page the same "random" order every time for this student, and the page notes each tap, typed answer and drag. When the student comes back they are played again, quickly, and the page is exactly where it was. */
+var RP=window.__IELTS_REPLAY,rLog=[],rBusy=false,rCur=null,RMAX=3000;
+function rSkip(n){return n.nodeType!==1||n.id==='ielts-hlmenu'||n.id==='ielts-pre'||n.id==='ielts-au'||n.id==='ielts-mtabs'||n.id==='ielts-replay'||(n.classList&&(n.classList.contains('ielts-hl')||n.classList.contains('confetti')||n.classList.contains('xp-pop')||n.classList.contains('toast')))}
+function rKids(p){var o=[],c=p.children;for(var i=0;i<c.length;i++){if(!rSkip(c[i]))o.push(c[i])}return o}
+function rPath(el){var a=[];while(el&&el!==document.body){var p=el.parentNode;if(!p||p.nodeType!==1)return null;var i=rKids(p).indexOf(el);if(i<0)return null;a.unshift(i);el=p}return el===document.body?a.join('.'):null}
+function rFind(s){if(typeof s!=='string')return null;var el=document.body,a=s===''?[]:s.split('.');for(var i=0;i<a.length;i++){var n=rKids(el)[+a[i]];if(!n)return null;el=n}return el}
+function rTarget(e){var t=e.target;while(t&&t!==document.body&&t.nodeType===1&&rSkip(t))t=t.parentNode;return t&&t.nodeType===1?t:null}
+function rUi(t){return Boolean(t.closest&&t.closest('#ielts-hlmenu,#ielts-au,#ielts-pre,#ielts-replay'))}
+function rClk(t){for(var n=t;n&&n!==document.body&&n.nodeType===1;n=n.parentNode){if(n.matches&&n.matches('a,button,input,select,textarea,summary,[onclick],[role=button],[tabindex]'))return true;try{if(getComputedStyle(n).cursor==='pointer')return true}catch(_){}}return false}
+var rT0=0;
+function rAdd(x){if(rLog.length>=RMAX)return;var nw=Date.now();x[4]=rT0?Math.min(nw-rT0,600000):0;rT0=nw;rLog.push(x);rCur=x;setTimeout(function(){if(rCur===x)rCur=null},0);asLater()}
+function rOk(e){return RP&&!rBusy&&asOn&&e.isTrusted}
+if(RP){
+document.addEventListener('click',function(e){if(!rOk(e))return;var t=rTarget(e);if(!t||rUi(t)||(t.closest&&t.closest('label')&&t.tagName!=='INPUT'))return;if(!rClk(t))return;var p=rPath(t);if(p===null)return;rAdd(['c',p,t.tagName.toLowerCase(),0])},true);
+document.addEventListener('input',function(e){if(!rOk(e))return;var t=e.target;if(!t||!/^(INPUT|TEXTAREA)$/.test(t.tagName)||rUi(t))return;var ty=(t.type||'').toLowerCase();if(ty==='radio'||ty==='checkbox'||ty==='file'||ty==='range'||ty==='hidden')return;var p=rPath(t);if(p===null)return;var v=String(t.value||'').slice(0,5000),l=rLog[rLog.length-1];if(l&&l[0]==='i'&&l[1]===p){l[3]=v;asLater();return}rAdd(['i',p,t.tagName.toLowerCase(),v])},true);
+document.addEventListener('change',function(e){if(!rOk(e))return;var t=e.target;if(!t||!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||rUi(t))return;var ty=(t.type||'').toLowerCase();if(ty==='radio'||ty==='checkbox'||ty==='file'||ty==='range'||ty==='hidden')return;var p=rPath(t);if(p===null)return;rAdd(['g',p,t.tagName.toLowerCase(),String(t.value||'').slice(0,5000)])},true);
+document.addEventListener('keydown',function(e){if(!rOk(e)||e.repeat)return;var k=e.key;if(k!=='Enter'&&k!=='ArrowLeft'&&k!=='ArrowRight'&&k!==' ')return;var t=e.target&&e.target.nodeType===1?e.target:document.body;if(rUi(t)||(k==='Enter'&&t.tagName!=='INPUT'&&t.tagName!=='BODY')||(k===' '&&/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)))return;var p=rPath(t);if(p===null)return;rAdd(['k',p,t.tagName.toLowerCase(),k])},true);
+document.addEventListener('dragstart',function(e){if(!rOk(e))return;var t=rTarget(e);if(!t||rUi(t))return;var p=rPath(t);if(p===null)return;rAdd(['d',p,t.tagName.toLowerCase(),''])},true);
+document.addEventListener('drop',function(e){if(!rOk(e))return;var t=rTarget(e);if(!t||rUi(t))return;var p=rPath(t);if(p===null)return;rAdd(['p',p,t.tagName.toLowerCase(),''])},true);
+/* A link to a place on the same page that the page does not handle itself would load the whole site inside the frame and blank the lesson. */
+document.addEventListener('click',function(e){if(e.defaultPrevented||!e.isTrusted)return;var a=e.target&&e.target.closest?e.target.closest('a[href^="#"]'):null;if(!a)return;e.preventDefault();var id=(a.getAttribute('href')||'').slice(1),t=id?document.getElementById(id):null;if(t&&t.scrollIntoView){try{t.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}}},false);
+/* A tap that only started a sound or the microphone is not played again. */
+var rPlay0=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(rCur&&rCur[0]==='c')rCur[3]=1;return rPlay0.apply(this,arguments)};
+try{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){var rGum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=function(){if(rCur&&rCur[0]==='c')rCur[3]=1;return rGum.apply(null,arguments)}}}catch(_){}
+try{if(window.speechSynthesis){var rSp=speechSynthesis.speak.bind(speechSynthesis);speechSynthesis.speak=function(u){if(rCur&&rCur[0]==='c')rCur[3]=1;return rSp(u)}}}catch(_){}
+}
+function rPlay(log,done){
+var rst=window.setTimeout,rct=window.clearTimeout,i=0,dt=null,ov=null,stubs=[],vt=0,vq=[],vn=0;rBusy=true;
+try{ov=document.createElement('div');ov.id='ielts-replay';ov.setAttribute('style','position:fixed;inset:0;z-index:2147483002;background:rgba(255,255,255,.72);display:flex;align-items:center;justify-content:center;font:800 15px/1.3 system-ui,sans-serif;color:#17213a;cursor:progress');ov.textContent='Bringing your answers back…';document.body.appendChild(ov)}catch(_){}
+window.setTimeout=function(f,d){var a=[].slice.call(arguments,2);var id=++vn+1e9;vq.push({t:vt+Math.max(0,+d||0),id:id,f:f,a:a});return id};window.clearTimeout=function(id){for(var q=0;q<vq.length;q++)if(vq[q].id===id){vq.splice(q,1);return}try{rct(id)}catch(_){}};
+function adv(to){for(;;){var b=-1;for(var q=0;q<vq.length;q++){if(vq[q].t<=to&&(b<0||vq[q].t<vq[b].t||(vq[q].t===vq[b].t&&vq[q].id<vq[b].id)))b=q}if(b<0)break;var it=vq.splice(b,1)[0];vt=Math.max(vt,it.t);try{if(typeof it.f==='function')it.f.apply(window,it.a)}catch(_){}}vt=Math.max(vt,to)}
+var ofc=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(){var el=this;try{ofc.apply(el,arguments)}catch(_){}try{if(!document.hasFocus())el.dispatchEvent(new FocusEvent('focus'))}catch(_){}};
+var mp=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){var a=this;rst(function(){try{a.dispatchEvent(new Event('ended'))}catch(_){}},0);return Promise.resolve()};
+try{if(window.speechSynthesis){speechSynthesis.speak=function(u){rst(function(){try{if(u.onend)u.onend({})}catch(_){}},0)};stubs.push(function(){delete speechSynthesis.speak})}}catch(_){}
+try{if(navigator.mediaDevices){navigator.mediaDevices.getUserMedia=function(){return new Promise(function(){})};stubs.push(function(){delete navigator.mediaDevices.getUserMedia})}}catch(_){}
+function fin(){adv(vt+3000);window.setTimeout=rst;window.clearTimeout=rct;HTMLElement.prototype.focus=ofc;vq.forEach(function(it){rst(function(){try{if(typeof it.f==='function')it.f.apply(window,it.a)}catch(_){}},Math.max(0,it.t-vt))});rT0=Date.now();HTMLMediaElement.prototype.play=mp;stubs.forEach(function(f){try{f()}catch(_){}});try{if(ov)ov.remove()}catch(_){}rBusy=false;done()}
+function one(s){if(!s||(s[0]==='c'&&s[3]))return false;var t=rFind(s[1]);if(!t||t.tagName.toLowerCase()!==s[2])return false;var k=s[0];
+if(/^(input|textarea|select)$/.test(s[2])&&(k==='c'||k==='i'||k==='g'||k==='k')){try{t.focus({preventScroll:true})}catch(_){}}
+if(k==='c'){if(t.click)t.click();else t.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));return true}
+if(k==='i'||k==='g'){if(t.value!==s[3])t.value=s[3];t.dispatchEvent(new Event(k==='i'?'input':'change',{bubbles:true}));return true}
+if(k==='k'){t.dispatchEvent(new KeyboardEvent('keydown',{key:s[3],bubbles:true,cancelable:true}));return true}
+if(k==='d'){try{dt=new DataTransfer()}catch(_){dt=null}t.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));return true}
+if(k==='p'){if(!dt){try{dt=new DataTransfer()}catch(_){}}['dragenter','dragover','drop'].forEach(function(n){t.dispatchEvent(new DragEvent(n,{bubbles:true,cancelable:true,dataTransfer:dt}))});return true}
+return false}
+function step(){var n=0;while(i<log.length){var s=log[i++];try{adv(vt+Math.min(+(s&&s[4])||0,600000));one(s)}catch(_){}n++;if(!s||s[0]!=='i'&&s[0]!=='g')break;if(n>40)break}if(i>=log.length){rst(fin,30);return}rst(step,2)}
+rst(step,0)}
 document.addEventListener('input',texts,true);
 document.addEventListener('click',function(){setTimeout(scan,500);setTimeout(scan,1500);texts();setTimeout(ovTell,80);setTimeout(wsProg,120)},true);
 document.addEventListener('DOMContentLoaded',function(){try{parent.postMessage({type:'ielts-ready'},'*')}catch(_){}try{mobile()}catch(_){}try{wsPhone()}catch(_){}try{hlSetup()}catch(_){}try{preSubmit()}catch(_){}try{fitTables()}catch(_){}try{new MutationObserver(function(){clearTimeout(window.__ielts_t);window.__ielts_t=setTimeout(function(){scan();try{fitTables()}catch(_){}try{wsProg()}catch(_){}try{wsProg2()}catch(_){}try{marks()}catch(_){}},400)}).observe(document.body,{subtree:true,childList:true,characterData:true})}catch(_){}});
@@ -171,12 +222,13 @@ export function cleanQs(qs) {
     : []
 }
 
-export function withHelper(html) {
+export function withHelper(html, replaySeed = 0) {
   // The thematic pages load their logo from an outside emoji site, which
   // often fails and shows a broken picture: use the school's own logo.
   html = html.replace(/https:\/\/em-content\.zobj\.net\/[^"')\s]+/g, '/mrikromov.jpg')
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}${HELPER}`)
-  return HELPER + html
+  const helper = replaySeed ? `<script>window.__IELTS_REPLAY=${Number(replaySeed) >>> 0}</script>${HELPER}` : HELPER
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}${helper}`)
+  return helper + html
 }
 
 export default function HtmlTask({ task, studentId, onClose, onChanged }) {
@@ -217,9 +269,18 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       .then((text) => {
         if (cancelled) return
         rawRef.current = text
+        // Grammar and Vocabulary pages: the same "random" order every time for this student, so the
+        // site can play their taps back when they return (see REPLAY in HELPER).
+        let replaySeed = 0
+        if (/\/practice\/(grammar|vocabulary|vocabulary-advanced)\//.test(task.html_url || '')) {
+          const key = `${studentId || 'me'}|${task.html_url}`
+          let h = 5381
+          for (let i = 0; i < key.length; i += 1) h = ((h << 5) + h + key.charCodeAt(i)) | 0
+          replaySeed = (h >>> 0) || 1
+        }
         setPageMic(/^\/practice\//.test(task.html_url || '') && /getUserMedia|SpeechRecognition/.test(text))
         // Shadowing pages keep their progress per student on shared devices.
-        setHtml(withHelper(isShadow ? text.replace('const KEY="', `const KEY="u${studentId || 'me'}_`) : isFullReading ? text.replace("const STORE = 'ikromov-reading-test-'", `const STORE = 'u${studentId || 'me'}_ikromov-reading-test-'`) : text))
+        setHtml(withHelper(isShadow ? text.replace('const KEY="', `const KEY="u${studentId || 'me'}_`).replaceAll(OLD_PROJECT_URL, SITE_PROJECT_URL) : isFullReading ? text.replace("const STORE = 'ikromov-reading-test-'", `const STORE = 'u${studentId || 'me'}_ikromov-reading-test-'`) : text, replaySeed))
       })
       .catch((err) => !cancelled && setError(err.message))
     return () => {

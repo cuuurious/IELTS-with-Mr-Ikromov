@@ -1,5 +1,5 @@
 // FRANKFURT MOVE — copy every stored file from the old project to the new one.
-// Updated 2026-11-17 (today: ~6,600 files / ~5.2 GB, 10 buckets).
+// Updated 2026-12-06 (today: ~7,500 files / ~6.6 GB, 12 buckets; the biggest are submissions 5.8 GB and shadowing 0.6 GB).
 //
 // The database dump carries the list of files, not the files themselves.
 // This script downloads each file from the old project and uploads it to the
