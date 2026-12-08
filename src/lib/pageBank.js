@@ -50,15 +50,30 @@ export const TOPICS = [
 export const SPEAKING_TOPICS = ['People', 'Places', 'Things & ideas', 'Events & experiences']
 
 export async function loadBank() {
+  // The server hands back at most 1000 rows per request, and the bank is now
+  // bigger than that (2026-12-08: the Writing pages dropped off the end of
+  // the list). So read it in pages of 1000 until a short page comes back.
+  const read = async (fields) => {
+    const all = []
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await supabase
+        .from('materials')
+        .select(fields)
+        .not('collection', 'is', null)
+        .order('collection')
+        .order('position', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + 999)
+      if (error) return { data: null, error }
+      all.push(...(data || []))
+      if (!data || data.length < 1000) break
+    }
+    return { data: all, error: null }
+  }
   // With topics when migration_97 has been run, without them before.
-  const first = await supabase.from('materials').select(BANK_FIELDS_TOPIC).not('collection', 'is', null).order('collection').order('position', { ascending: true })
+  const first = await read(BANK_FIELDS_TOPIC)
   if (!first.error) return { pages: first.data || [], missing: false, error: null }
-  const { data, error } = await supabase
-    .from('materials')
-    .select(BANK_FIELDS)
-    .not('collection', 'is', null)
-    .order('collection')
-    .order('position', { ascending: true })
+  const { data, error } = await read(BANK_FIELDS)
   if (error) return { pages: [], missing: /collection/.test(error.message || ''), error }
   return { pages: data || [], missing: false, error: null }
 }
