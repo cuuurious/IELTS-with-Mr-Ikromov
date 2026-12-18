@@ -701,7 +701,7 @@ const messageId = linkParts[2] || null
           { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
           { key: 'homework', label: 'Homework', icon: IconHomework },
           { key: 'books', label: 'Practice', icon: IconBooks, subtitle: 'Reading and listening books to practise on your own.' },
-          ...(inCourse ? [{ key: 'pcourse', label: 'Practice course', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
+          ...(inCourse ? [{ key: 'pcourse', label: 'Intensive IELTS', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
           { key: 'progress', label: 'My progress', icon: IconProgress },
         ],
       },

@@ -108,7 +108,7 @@ export default function PracticeCoursePage({ studentId }) {
   return (
     <div className="flex flex-col gap-5">
       <section className="registan-band rounded-[28px] px-5 py-6 sm:px-8 sm:py-7">
-        <p className="text-sm font-extrabold uppercase tracking-wide text-onband-dim">Practice course</p>
+        <p className="text-sm font-extrabold uppercase tracking-wide text-onband-dim">Intensive IELTS</p>
         <h2 className="mt-1 font-brand text-[24px] font-semibold leading-tight text-onband sm:text-[30px]">
           {today.kind === 'open' && `Today: ${today.step.title}`}
           {today.kind === 'wait' && (today.finished ? 'Today’s lesson is done' : 'The course starts soon')}
@@ -327,7 +327,7 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
     </div>
   ) : null
 
-  return <PageFrame title={step.title} kicker="Practice course" html={html} sameOrigin error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
+  return <PageFrame title={step.title} kicker="Intensive IELTS" html={html} sameOrigin error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
 }
 
 /* The results of one lesson: scores, AI feedback and the speaking test. */

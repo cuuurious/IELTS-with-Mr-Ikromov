@@ -31,10 +31,10 @@ export function CourseTodayCard({ studentId, onOpen }) {
   if (!path || !path.length) return null
   const t = courseToday(path)
   return (
-    <section aria-label="Practice course" className="rounded-[20px] border border-line bg-panel p-4 sm:p-5">
+    <section aria-label="Intensive IELTS" className="rounded-[20px] border border-line bg-panel p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-paper-dim">Practice course · today’s step</p>
+          <p className="text-xs font-extrabold uppercase tracking-wide text-paper-dim">Intensive IELTS · today’s step</p>
           <p className="mt-1 text-[18px] font-extrabold text-paper">
             {t.kind === 'open' && t.step.title}
             {t.kind === 'wait' && (t.finished ? 'Today’s lesson is done' : 'The course starts soon')}

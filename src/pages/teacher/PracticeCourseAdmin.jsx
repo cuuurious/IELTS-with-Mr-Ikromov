@@ -532,9 +532,29 @@ function ResultsTab({ steps }) {
 
 /* ====================== LESSONS (names + files) ====================== */
 
+/** Files from a drop, including the files inside a dropped folder. */
+async function droppedFiles(dataTransfer) {
+  // the entries must be read before the first await: the browser empties the list afterwards
+  const entries = [...(dataTransfer.items || [])].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry?.())
+  if (!entries.length || entries.some((e) => !e)) return [...dataTransfer.files]
+  const out = []
+  const walk = async (entry) => {
+    if (entry.isFile) return out.push(await new Promise((res, rej) => entry.file(res, rej)))
+    const reader = entry.createReader()
+    for (;;) {
+      const part = await new Promise((res, rej) => reader.readEntries(res, rej))
+      if (!part.length) break
+      for (const e of part) await walk(e)
+    }
+  }
+  for (const e of entries) await walk(e)
+  return out
+}
+
 function LessonsTab({ steps, reload }) {
   const [log, setLog] = useState({}) // position -> text
   const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(false) // files are being dragged over the page
   const manyRef = useRef(null)
 
   const say = (pos, text) => setLog((l) => ({ ...l, [pos]: text }))
@@ -551,11 +571,16 @@ function LessonsTab({ steps, reload }) {
     say(pos, `Uploaded: page, ${split.audios.length} recordings, 80 answers and ${split.answers.S.sets.length === 1 ? 'the speaking test' : '2 speaking tests'}.`)
   }
 
-  const onMany = async (e) => {
-    const files = [...(e.target.files || [])]
-    e.target.value = ''
-    if (!files.length) return
+  const uploadMany = async (all) => {
+    const files = all
+      .filter((f) => /\.html?$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    if (!files.length) {
+      setLog((l) => ({ ...l, _err: all.length ? 'These are not lesson files. Drop the 20 .html files, or the folder they are in.' : '' }))
+      return
+    }
     setBusy(true)
+    setLog((l) => ({ ...l, _err: '' }))
     for (const f of files) {
       try {
         await importFile(f, null)
@@ -566,6 +591,44 @@ function LessonsTab({ steps, reload }) {
     setBusy(false)
     reload()
   }
+  const onMany = (e) => {
+    const files = [...(e.target.files || [])]
+    e.target.value = ''
+    uploadMany(files)
+  }
+  // Files can be dropped anywhere on this tab. Without this the browser would
+  // open a file that missed the box and leave the page.
+  useEffect(() => {
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
+    const onOver = (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = busy ? 'none' : 'copy'
+      if (!busy) setOver(true)
+    }
+    const onLeave = (e) => {
+      if (!e.relatedTarget) setOver(false)
+    }
+    const onDrop = async (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setOver(false)
+      if (busy) return
+      try {
+        await uploadMany(await droppedFiles(e.dataTransfer))
+      } catch {
+        setLog((l) => ({ ...l, _err: 'The files could not be read. Please drop them again.' }))
+      }
+    }
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  })
   const onOne = async (e, pos) => {
     const f = e.target.files?.[0]
     e.target.value = ''
@@ -593,7 +656,10 @@ function LessonsTab({ steps, reload }) {
         Upload each original lesson file as it is. The site keeps the answers, model essays and recordings in private storage, so students cannot find them in the page.
         Students can open a lesson only on the day it unlocks for them.
       </p>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className={`mt-4 flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-4 py-6 text-center ${over ? 'border-brass bg-panel-2' : 'border-line'}`}>
+        <p className="text-base font-extrabold text-paper">
+          {busy ? 'Uploading. Keep this page open.' : over ? 'Drop the files now' : 'Drag the lesson files or their folder here'}
+        </p>
         <input ref={manyRef} type="file" accept=".html,text/html" multiple onChange={onMany} className="hidden" />
         <button type="button" className={btnMain} disabled={busy} onClick={() => manyRef.current?.click()}>
           Upload many lesson files
