@@ -17,6 +17,9 @@ import { GetReady, targets } from './speakingPrep'
  * Props: task (homework task, html_url "speaking:<set>#part"), studentId,
  * onClose, onChanged. `preview` (teachers): no hand-in, model answers at
  * the end.
+ *
+ * `course` (2026-12-18): one speaking topic of a Practice course lesson
+ * ({ title, load, voice, submit, row }), kept in pcourse_results.
  */
 
 const pickMime = () => {
@@ -95,12 +98,12 @@ function Voice({ on }) {
   )
 }
 
-export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null }) {
+export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null }) {
   // mock (2026-11-05): a speaking mock ({ id, status, band, results }) from
   // speaking_mocks instead of a homework task; marked the same way.
-  const table = mock ? 'speaking_mocks' : 'homework_attempts'
-  const markBody = (id) => (mock ? { action: 'speaking_task', mockId: id } : { action: 'speaking_task', attemptId: id })
-  const ref = useMemo(() => parseSpeakingUrl(task.html_url), [task.html_url])
+  const table = course ? 'pcourse_results' : mock ? 'speaking_mocks' : 'homework_attempts'
+  const markBody = (id) => (course ? { action: 'pcourse_speaking', resultId: id } : mock ? { action: 'speaking_task', mockId: id } : { action: 'speaking_task', attemptId: id })
+  const ref = useMemo(() => (course ? { setId: null, part: 'full' } : parseSpeakingUrl(task.html_url)), [task.html_url, course])
   const [set, setSet] = useState(null)
   const [stage, setStage] = useState('loading') // loading | intro | run | review | saving | feedback | error
   const [error, setError] = useState('')
@@ -133,7 +136,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   // Homework (2026-11-05): before each question a "Get ready" step with the
   // words, grammar and a quick practice from its Band 8 answer. Mocks and
   // the teacher preview keep the real-test flow.
-  const coached = !mock && !preview
+  const coached = !mock && !preview && !course
   const steps = useMemo(() => {
     if (!set) return []
     const base = buildSteps(set.content, part)
@@ -168,11 +171,16 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     }
     ;(async () => {
       try {
-        let s = await loadSpeakingSet(ref.setId)
+        let s = course ? await course.load() : await loadSpeakingSet(ref.setId)
         // A mock on a Part 2 & 3 topic gets its Part 1 from the Part 1 bank.
         if (mock && ref.part === 'full') s = await withMockPart1(s, mock.id).catch(() => s)
         if (cancelled) return
         setSet(s)
+        if (course) {
+          if (course.row) setAttempt(course.row)
+          setStage(course.row ? 'feedback' : 'intro')
+          return
+        }
         if (mock?.results?.speaking) {
           setAttempt({ id: mock.id, attempt_no: 1, submitted_at: mock.submitted_at, band: mock.band, results: mock.results })
           setStage('feedback')
@@ -206,7 +214,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     return () => {
       cancelled = true
     }
-  }, [ref, task.id, studentId, preview, mock])
+  }, [ref, task.id, studentId, preview, mock, course])
 
   // Prepare the examiner's voice while the student reads the intro.
   useEffect(() => {
@@ -215,7 +223,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     // Borrowed Part 1 topics (mocks) are voiced from their own sets.
     const borrowed = (set.content?.part1 || []).filter((t) => t.from)
     Promise.all([
-      fetchVoice(set.id, linesOf(steps)),
+      course ? course.voice(linesOf(steps)) : fetchVoice(set.id, linesOf(steps)),
       ...borrowed.map((t) => fetchVoice(t.from, [t.intro, ...(t.questions || []).map((q) => q.q)].map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean))),
     ]).then((all) => !cancelled && setVoice(Object.assign({}, ...all)))
     const t = setTimeout(() => !cancelled && setVoice((v) => v || {}), 45000)
@@ -223,14 +231,14 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       cancelled = true
       clearTimeout(t)
     }
-  }, [set, stage, steps, voice])
+  }, [set, stage, steps, voice, course])
 
   // While marking, check every few seconds.
   useEffect(() => {
     if (stage !== 'feedback' || attempt?.results?.ai?.status !== 'processing') return undefined
     const t = setInterval(async () => {
-      const { data } = await supabase.from(table).select(mock ? 'id, submitted_at, band, results' : 'id, attempt_no, submitted_at, band, results').eq('id', attempt.id).maybeSingle()
-      if (data && data.results?.ai?.status !== 'processing') {
+      const { data } = await supabase.from(table).select(mock || course ? 'id, submitted_at, band, results' : 'id, attempt_no, submitted_at, band, results').eq('id', attempt.id).maybeSingle()
+      if (data && data.results?.ai?.status !== 'processing' && (!course || data.results?.ai)) {
         setAttempt(data)
         onChanged?.()
       }
@@ -533,14 +541,16 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         const t = takes[s.key]
         if (!t?.blob?.size) continue
         const ext = /mp4|aac|m4a/.test(t.blob.type) ? 'm4a' : 'webm'
-        const path = `${studentId}/speaking/${mock ? `mock-${mock.id}` : task.id}-${Date.now()}-${s.key}.${ext}`
+        const path = `${studentId}/speaking/${course ? `course-${course.key}` : mock ? `mock-${mock.id}` : task.id}-${Date.now()}-${s.key}.${ext}`
         const { error: upErr } = await supabase.storage.from('submissions').upload(path, t.blob, { contentType: t.blob.type || 'audio/webm' })
         if (upErr) throw upErr
         answers.push({ key: s.key, part: s.part, q: s.q, url: supabase.storage.from('submissions').getPublicUrl(path).data.publicUrl, secs: Math.round(t.secs) })
       }
       if (!answers.length) throw new Error('Nothing was recorded. Check the microphone and take the test again.')
       const results = { speaking: { setId: set.id, set_number: set.number, part, answers, notes } }
-      const { data, error: rpcError } = mock
+      const { data, error: rpcError } = course
+        ? await course.submit(results)
+        : mock
         ? await supabase.rpc('submit_speaking_mock', { p_id: mock.id, p_set: set.id, p_details: results })
         : await supabase.rpc('submit_homework_score', { p_task_id: task.id, p_score: null, p_max: null, p_details: results })
       if (rpcError) throw rpcError
@@ -548,6 +558,8 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       if (!row.id) throw new Error('Could not save the attempt. Try again.')
       const saved = { id: row.id, attempt_no: row.attempt_no || 1, submitted_at: row.submitted_at || new Date().toISOString(), band: null, results: { ...results, ai: { status: 'processing' } } }
       setAttempt(saved)
+      // The model answers of a course topic open only now.
+      if (course) course.load().then(setSet, () => {})
       setStage('feedback')
       onChanged?.()
       // Mark it (about a minute). The screen also checks every 5 s.
@@ -592,7 +604,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     return ''
   })()
   const c = set?.content || {}
-  const title = set ? setTitle(set, part) : 'Speaking test'
+  const title = course ? course.title : set ? setTitle(set, part) : 'Speaking test'
   // A Part 2 & 3 topic opened as a whole (no Part 1) is not a full test.
   const partInfo = part === 'full' && set && !(set.content?.part1 || []).some((t) => (t.questions || []).length) ? { label: 'Parts 2 & 3', minutes: '8–9 min' } : SPEAKING_PARTS[part]
 

@@ -64,7 +64,7 @@ const fetchDraft = (taskId) =>
     new Promise((res) => setTimeout(() => res(null), 3000)),
   ])
 
-export default function PageFrame({ title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, mic = false, draftId = null }) {
+export default function PageFrame({ title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, mic = false, sameOrigin = false, draftId = null }) {
   // `cover`: a panel shown over the page (e.g. AI feedback); Back closes it first.
   const frameRef = useRef(null)
   const { profile } = useAuth()
@@ -191,7 +191,20 @@ export default function PageFrame({ title, kicker, html, error, onClose, score, 
       }
     }
     window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      // Closing the page: send the last answers to the server now instead of waiting for the timer.
+      if (draftTimer.current) {
+        window.clearTimeout(draftTimer.current)
+        draftTimer.current = 0
+        if (draftRef.current && draftData.current) {
+          supabase
+            .from('homework_drafts')
+            .upsert({ task_id: draftRef.current, data: draftData.current, updated_at: new Date().toISOString() }, { onConflict: 'student_id,task_id' })
+            .then(() => {}, () => {})
+        }
+      }
+    }
   }, [])
 
   // Back button: one history step for this page.
@@ -314,7 +327,7 @@ export default function PageFrame({ title, kicker, html, error, onClose, score, 
             data-ielts-page="1"
             title={title || 'Practice page'}
             srcDoc={html}
-            sandbox={mic ? 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin' : 'allow-scripts allow-forms allow-modals allow-popups'}
+            sandbox={mic || sameOrigin ? 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin' : 'allow-scripts allow-forms allow-modals allow-popups'}
             allow={mic ? 'microphone; autoplay; fullscreen' : undefined}
             className="block h-full w-full"
           />

@@ -1204,6 +1204,149 @@ Deno.serve(async (req) => {
 
     /*
      * ============================================================
+     * PRACTICE COURSE (2026-12-18, migration_148)
+     * ============================================================
+     * pcourse_voice    : the examiner's lines of a lesson's speaking topic.
+     * pcourse_writing  : mark one handed-in Writing task of a lesson.
+     * pcourse_speaking : mark one handed-in Speaking topic of a lesson.
+     * The question, chart and model answer come from pcourse_answers on the
+     * server, never from the student's page. Saved on pcourse_results.
+     */
+
+    if (action === 'pcourse_voice') {
+      const texts = Array.isArray(payload?.texts) ? payload.texts.slice(0, 40).map((t) => String(t || '').trim()) : []
+      const n = Number(payload?.n)
+      const { data: open } = await userClient.rpc('pcourse_speaking_set', { p_step: payload?.stepId, p_n: n })
+      if (!open || !texts.length) return jsonResponse({ error: 'This lesson is not open.' }, 403)
+      const haystack = JSON.stringify(open)
+      const allowed = [...new Set(texts)].filter(
+        (t) => t && t.length <= 900 && (haystack.includes(JSON.stringify(t).slice(1, -1)) || SPEAKING_FIXED_LINES.includes(t))
+      )
+      const urls = {}
+      for (let i = 0; i < allowed.length; i += 6) {
+        const chunk = allowed.slice(i, i + 6)
+        const got = await Promise.all(chunk.map((t) => speakingVoiceUrl(admin, supabaseUrl, openaiKey, t).catch(() => null)))
+        chunk.forEach((t, j) => {
+          if (got[j]) urls[t] = got[j]
+        })
+      }
+      return jsonResponse({ urls })
+    }
+
+    if (action === 'pcourse_writing' || action === 'pcourse_speaking') {
+      const { data: row, error: rowError } = await admin
+        .from('pcourse_results')
+        .select('id, student_id, step_id, part, results')
+        .eq('id', payload?.resultId)
+        .maybeSingle()
+      if (rowError) throw rowError
+      if (!row) return jsonResponse({ error: 'Result not found.' }, 404)
+      if (!callerIsTeacher && row.student_id !== caller.id) return jsonResponse({ error: 'Not allowed to mark this.' }, 403)
+
+      const writing = action === 'pcourse_writing'
+      const m = /^(writing|speaking)([12])$/.exec(row.part)
+      if (!m || m[1] !== (writing ? 'writing' : 'speaking')) return jsonResponse({ error: 'This part is not marked by AI.' }, 400)
+
+      // One AI call per hand-in: a finished one is returned, a running one is left alone.
+      const before = row.results?.ai
+      if (before?.status === 'done' && !callerIsTeacher) return jsonResponse({ ai: before })
+      if (before?.status === 'processing' && Date.now() - Date.parse(before.started_at || 0) < 180000) {
+        return jsonResponse({ ai: before })
+      }
+
+      const save = async (band, ai) => {
+        const { error } = await admin.rpc('pcourse_save_ai', { p_id: row.id, p_band: band, p_ai: ai })
+        if (error) throw error
+      }
+      const task = writing ? (m[2] === '1' ? 'task1' : 'task2') : undefined
+      await save(null, { status: 'processing', task, started_at: new Date().toISOString() })
+
+      try {
+        const { data: criteria } = await admin.from('grading_criteria').select('criteria_text').eq('skill', m[1]).maybeSingle()
+        let content
+        let extra = {}
+
+        if (writing) {
+          const essay = String(row.results?.texts?.[0]?.text || '').trim()
+          const words = essay ? essay.split(/\s+/).length : 0
+          const { data: source, error: sourceError } = await admin.from('pcourse_answers').select('w:content->W').eq('step_id', row.step_id).maybeSingle()
+          if (sourceError) throw sourceError
+          const w = source?.w || {}
+          const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000)
+          const image = task === 'task1' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(w.image || '') ? w.image : null
+          content = [
+            {
+              type: 'input_text',
+              text: buildWritingTaskPrompt(criteria?.criteria_text?.trim() || DEFAULT_WRITING_CRITERIA, {
+                task,
+                question: task === 'task1' ? w.q1 : w.q2,
+                taskType: '',
+                sample: strip(task === 'task1' ? w.m1 : w.m2),
+                essay,
+                words,
+                hasImage: Boolean(image),
+              }),
+            },
+          ]
+          if (image) content.push({ type: 'input_image', image_url: image, detail: 'high' })
+          extra = { task, words }
+        } else {
+          const speaking = row.results?.speaking
+          // Only recordings from this site's own storage, in the student's own folder.
+          const base = `${supabaseUrl}/storage/v1/object/public/submissions/${row.student_id}/`
+          const answers = (Array.isArray(speaking?.answers) ? speaking.answers : []).filter((a) => String(a?.url || '').startsWith(base)).slice(0, 30)
+          if (!answers.length) throw new Error('No recordings to mark.')
+          const transcripts = []
+          const problems = []
+          for (let i = 0; i < answers.length; i += 5) {
+            const chunk = answers.slice(i, i + 5)
+            const texts = await Promise.all(
+              chunk.map((a) =>
+                transcribeAudio(openaiKey, a.url, `answer-${i}`).catch((err) => {
+                  problems.push(String(err?.message || err))
+                  return ''
+                })
+              )
+            )
+            chunk.forEach((a, j) => transcripts.push({ key: a.key, text: (texts[j] || '').trim() }))
+          }
+          if (!transcripts.some((t) => t.text)) {
+            if (/credit|quota|billing|insufficient/i.test(problems.join(' '))) {
+              throw new Error('AI marking is paused: the OpenAI account has no credits left. (The recordings are fine.)')
+            }
+            throw new Error(problems.length ? `The recordings could not be sent for marking: ${problems[0].slice(0, 200)}` : 'No speech was heard in the recordings. Check the microphone and try again.')
+          }
+          content = [{ type: 'input_text', text: buildSpeakingTaskPrompt(criteria?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA, { ...speaking, part: 'Parts 2 and 3' }, answers, transcripts) }]
+          extra = { transcripts }
+        }
+
+        const evaluation = await callOpenAiResponses(openaiKey, {
+          model: TEXT_MODEL,
+          input: [{ role: 'user', content }],
+          text: {
+            format: {
+              type: 'json_schema',
+              name: writing ? 'writing_task_evaluation' : 'speaking_task_evaluation',
+              strict: true,
+              schema: writing ? WRITING_TASK_SCHEMA : SPEAKING_TASK_SCHEMA,
+            },
+          },
+        })
+        const result = parseJsonLoose(extractOutputText(evaluation))
+        const raw = Math.max(0, Math.min(9, Math.round(Number(result.overall_band) * 2) / 2))
+        const band = Number.isFinite(raw) ? raw : null
+        const ai = { status: 'done', graded_at: new Date().toISOString(), ...extra, ...result, overall_band: band }
+        await save(band, ai)
+        return jsonResponse({ ai })
+      } catch (err) {
+        const message = err?.message || 'Marking failed.'
+        await save(null, { status: 'error', error: message, task }).catch(() => {})
+        return jsonResponse({ error: message }, 500)
+      }
+    }
+
+    /*
+     * ============================================================
      * EVALUATE
      * ============================================================
      */

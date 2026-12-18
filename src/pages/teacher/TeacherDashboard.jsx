@@ -38,6 +38,7 @@ const ParentSms = lazyWithReload(() => import('./ParentSms'))
 const HowToUseGuide = lazyWithReload(() => import('../../components/HowToUseGuide'))
 const CoinsAdmin = lazyWithReload(() => import('./CoinsAdmin'))
 const CoursePlans = lazyWithReload(() => import('./CoursePlans'))
+const PracticeCourseAdmin = lazyWithReload(() => import('./PracticeCourseAdmin'))
 const PracticeBank = lazyWithReload(() => import('./PracticeBank'))
 const ReviewQueue = lazyWithReload(() => import('./ReviewQueue'))
 const ClassScreen = lazyWithReload(() => import('./ClassScreen'))
@@ -256,6 +257,7 @@ export default function TeacherDashboard() {
         // Overview of every group (2026-10-06) — the teacher's Home.
         { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
         { key: 'groups', label: 'Groups & Homework', icon: IconGroups, subtitle: 'Open a group to post homework and see who has done it.' },
+        { key: 'pcourse', label: 'Practice course', icon: IconHomework, subtitle: 'The 1-month course: enrol students, see their progress, upload the 20 lessons and set days off.' },
         { key: 'bank', label: 'Practice Bank', icon: IconHomework, subtitle: 'Your interactive Reading, Listening and Writing pages by book: preview them and give them as homework.' },
         // One queue for AI-marked writing / speaking and speaking mocks (2026-11-05).
         { key: 'review', label: 'Review', icon: IconHomework, subtitle: 'Writing and speaking the AI has marked, waiting for your band — and speaking mock requests.' },
@@ -460,6 +462,7 @@ export default function TeacherDashboard() {
       {tab === 'coins' && <CoinsAdmin />}
 
       {tab === 'plans' && <CoursePlans />}
+      {tab === 'pcourse' && <PracticeCourseAdmin />}
       {tab === 'bank' && <PracticeBank />}
       {tab === 'review' && <ReviewQueue />}
       {tab === 'class' && <ClassScreen />}

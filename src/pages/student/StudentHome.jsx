@@ -19,6 +19,7 @@ import TargetBandModal from '../../components/TargetBandModal'
 import { LearningCurve, PracticeTime, WordOfTheDay, useStudyActivity } from './HomeExtras'
 import { firstNameOf } from '../../lib/names'
 import { qtypeLabel } from '../../lib/questionTypes'
+import { CourseTodayCard } from '../../components/course/CourseTodayCard'
 
 /*
  * STUDENT HOME — "Study room" design (approved 2026-10-05).
@@ -306,6 +307,7 @@ export default function StudentHome({
   onOpenHomework,
   onNavigate,
   onOpenMockCenter,
+  onOpenCourse,
 }) {
   const bands = useReleasedBands(profile?.id)
   const [targetOpen, setTargetOpen] = useState(false)
@@ -475,6 +477,13 @@ export default function StudentHome({
           )}
         </div>
       </section>
+
+      {/* PRACTICE COURSE — only students the teacher enrolled see this (2026-12-18) */}
+      {onOpenCourse && (
+        <div className="lg:col-span-12 empty:hidden">
+          <CourseTodayCard studentId={profile?.id} onOpen={onOpenCourse} />
+        </div>
+      )}
 
       {/* MISSED WORK — can still be handed in late */}
       {overdue.length > 0 && (

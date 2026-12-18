@@ -26,6 +26,7 @@ import StudentHome from './StudentHome'
 import NotificationSetupGate from '../../components/NotificationSetupGate'
 import { useSessionState, writeSession } from '../../lib/sessionState'
 import { homeworkState } from '../../lib/skills'
+import { usePcourseEnrolled } from '../../lib/pcourse'
 
 const GroupChats = lazyWithReload(() => import('../../components/GroupChats'))
 const Leaderboard = lazyWithReload(() => import('../../components/Leaderboard'))
@@ -35,6 +36,7 @@ const MockTestCenter = lazyWithReload(() => import('../../components/MockTestCen
 const HowToUseGuide = lazyWithReload(() => import('../../components/HowToUseGuide'))
 const CoursesPage = lazyWithReload(() => import('./CoursesPage'))
 const BooksPage = lazyWithReload(() => import('./BooksPage'))
+const PracticeCoursePage = lazyWithReload(() => import('./PracticeCoursePage'))
 const MyProgress = lazyWithReload(() => import('./MyProgress'))
 
 // My progress nav icon (2026-11-02).
@@ -687,6 +689,9 @@ const messageId = linkParts[2] || null
   // A single unlabeled group is enough for now — the sidebar (see
   // Layout.jsx) only really needs section headers once there's more
   // than one natural grouping, which happens once Mock Exams lands.
+  // Practice course (2026-12-18): the tab exists only for students the teacher enrolled.
+  const inCourse = usePcourseEnrolled(profile?.id)
+
   const sections = useMemo(
     () => [
       // Menu (2026-11-05): Home · Homework · Practice · My progress ·
@@ -696,6 +701,7 @@ const messageId = linkParts[2] || null
           { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
           { key: 'homework', label: 'Homework', icon: IconHomework },
           { key: 'books', label: 'Practice', icon: IconBooks, subtitle: 'Reading and listening books to practise on your own.' },
+          ...(inCourse ? [{ key: 'pcourse', label: 'Practice course', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
           { key: 'progress', label: 'My progress', icon: IconProgress },
         ],
       },
@@ -723,7 +729,7 @@ const messageId = linkParts[2] || null
         ],
       },
     ],
-    []
+    [inCourse]
   )
 
   /*
@@ -921,6 +927,7 @@ const messageId = linkParts[2] || null
             submissions={submissions}
             onNavigate={handleTabChange}
             onOpenMockCenter={() => setMockCenterOpen(true)}
+            onOpenCourse={() => setTab('pcourse')}
             onOpenHomework={(homeworkId) => {
               setTab('homework')
               setLessonView(false)
@@ -1166,6 +1173,8 @@ const messageId = linkParts[2] || null
         )}
 
         {tab === 'books' && <BooksPage studentId={profile.id} />}
+
+        {tab === 'pcourse' && inCourse && <PracticeCoursePage studentId={profile.id} />}
 
         {tab === 'progress' && <MyProgress studentId={profile.id} />}
 
