@@ -265,12 +265,19 @@ function sending(){modalOpen('<h2>Sending your answers…</h2><p>Please keep thi
 function closeModal(){$('#modal').classList.remove('on')}
 function failed(msg,again){modalOpen('<h2>Your answers were not sent</h2><p>'+esc(msg||'Check your internet connection.')+'</p><p>Nothing is lost: your answers are still here.</p><button class="btn" id="pcagain">Send again</button>');$('#pcagain').onclick=again}
 function answers(t){var o={};for(var q=1;q<=40;q++){var g=eitherGroup(t,q);o[q]=g?chkSel(t,g):getA(t,q)}return o}
+function lmin(){var a=+(sg('pc_l0')||0);return a?Math.min(9999,Math.round((Date.now()-a)/60000)):0}
+if(AU[0])AU[0].addEventListener('play',function(){if(!+(sg('pc_l0')||0))ss('pc_l0',String(Date.now()))});
+var own='';
+[[w1,'pc_p1'],[w2,'pc_p2']].forEach(function(x){
+  function keep(){own=x[0].value.slice(x[0].selectionStart,x[0].selectionEnd)}
+  x[0].addEventListener('copy',keep);x[0].addEventListener('cut',keep);
+  x[0].addEventListener('paste',function(e){var t='';try{t=e.clipboardData.getData('text')}catch(z){}if(t&&t.trim()!==own.trim())ss(x[1],String(+(sg(x[1])||0)+t.length))})});
 var submit0=submit;
 submit=function(t){
   if(busy[t]||FIN[t])return;busy[t]=true;
   var s=EX[t];clearInterval(s.iv);s.iv=null;clearInterval(s.fi);
   if(t==='L')$$('audio').forEach(function(a){a.pause()});
-  function go(){sending();ask(t==='R'?'reading':'listening',{answers:answers(t),info:t==='R'?{minutes:Math.round((3600-Math.max(s.rem||0,0))/60)}:{practice:!!pcOn}},function(u){
+  function go(){sending();ask(t==='R'?'reading':'listening',{answers:answers(t),info:t==='R'?{minutes:Math.round((3600-Math.max(s.rem||0,0))/60)}:{practice:!!pcOn,minutes:lmin()}},function(u){
     DATA.key[t]=u.key;DATA.expl[t]=u.expl;
     LANG.forEach(function(b){var x=(u.lang||{})[b.id];if(x){b.words=x.words;b.grammar=x.grammar}});
     if(u.audscript)$('#audscript').innerHTML=u.audscript;
@@ -278,7 +285,7 @@ submit=function(t){
   go()};
 function sendW(after){
   if(busy.W)return;busy.W=true;wtimer(false);
-  function go(){sending();ask('writing',{t1:w1.value,t2:w2.value,info:{minutes:Math.round((3600-Math.max(WX.rem||0,0))/60),late:WX.rem!==null&&WX.rem<=0}},function(u){
+  function go(){sending();ask('writing',{t1:w1.value,t2:w2.value,info:{paste1:+(sg('pc_p1')||0),paste2:+(sg('pc_p2')||0),minutes:Math.round((3600-Math.max(WX.rem||0,0))/60),late:WX.rem!==null&&WX.rem<=0}},function(u){
     if(u.m1)$('#m1').innerHTML=u.m1;if(u.m2)$('#m2').innerHTML=u.m2;
     busy.W=false;closeModal();after()},function(m){busy.W=false;failed(m,function(){busy.W=true;go()})})}
   go()}
@@ -296,10 +303,19 @@ function mainScriptEnd(html) {
   return at > 0 && /^\}\)\(\);\s*<\/script>\s*$/.test(html.slice(at, lang)) ? at : -1
 }
 
-export function dressLesson(html) {
-  const head = `<script>${HOOK}</script>${PAGE_STYLE}`
+/* Only one part of the lesson, for normal homework: no tabs, no other parts, no lesson progress bar. */
+const PART_PANE = { reading: 'read', listening: 'listen' }
+export function dressPart(html, part) {
+  const keep = PART_PANE[part]
+  if (!keep) throw new Error('This lesson page cannot be opened.')
+  const style = `<style>${['start', 'listen', 'read', 'write', 'speak', 'ans'].map((k) => `#t_${k}`).join(',')},[data-go],#pt,:has(>#pb){display:none!important}</style>`
+  return dressLesson(html, style, `show('${keep}');show=function(){};`)
+}
+
+export function dressLesson(html, style = '', script = '') {
+  const head = `<script>${HOOK}</script>${PAGE_STYLE}${style}`
   const withHead = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + head) : head + html
   const at = mainScriptEnd(withHead)
   if (at < 0) throw new Error('This lesson page cannot be opened.')
-  return `${withHead.slice(0, at)}\n${PAGE_SCRIPT}\n${withHead.slice(at)}`
+  return `${withHead.slice(0, at)}\n${PAGE_SCRIPT}\n${script}\n${withHead.slice(at)}`
 }

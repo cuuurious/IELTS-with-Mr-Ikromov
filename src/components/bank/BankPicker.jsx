@@ -65,7 +65,7 @@ export default function BankPicker({ open, onClose, onPick, onLibrary, initialSk
         if ((p.skill || 'reading') !== skill) return false
         const b = String(p.collection || '').split(' · ')[0]
         if (book && b !== book) return false
-        if (notBook && b === notBook) return false
+        if (notBook && [].concat(notBook).includes(b)) return false
         return true
       }),
     [pages, skill, book, notBook]

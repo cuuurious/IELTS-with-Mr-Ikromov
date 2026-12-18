@@ -1233,6 +1233,60 @@ Deno.serve(async (req) => {
       return jsonResponse({ urls })
     }
 
+    // An extra essay (migration_149). The question comes from the page, like writing_task above.
+    if (action === 'pcourse_extra_writing') {
+      const task = payload?.task === 'task1' ? 'task1' : 'task2'
+      const { data: row, error: rowError } = await admin.from('pcourse_extras').select('id, student_id, results').eq('id', payload?.extraId).maybeSingle()
+      if (rowError) throw rowError
+      if (!row) return jsonResponse({ error: 'Extra task not found.' }, 404)
+      if (!callerIsTeacher && row.student_id !== caller.id) return jsonResponse({ error: 'Not allowed to mark this.' }, 403)
+      const before = row.results?.ai
+      if (before?.status === 'done' && !callerIsTeacher) return jsonResponse({ ai: before })
+      if (before?.status === 'processing' && Date.now() - Date.parse(before.started_at || 0) < 180000) return jsonResponse({ ai: before })
+      const essay = String(row.results?.texts?.[0]?.text || '').trim()
+      const words = essay ? essay.split(/\s+/).length : 0
+      if (words < 20) return jsonResponse({ error: 'The essay is too short to mark (under 20 words).' }, 400)
+      const save = async (band, ai) => {
+        const { error } = await admin.rpc('pcourse_save_extra_ai', { p_id: row.id, p_band: band, p_ai: ai })
+        if (error) throw error
+      }
+      await save(null, { status: 'processing', task, started_at: new Date().toISOString() })
+      try {
+        const { data: criteria } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'writing').maybeSingle()
+        const image = task === 'task1' && typeof payload?.image === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(payload.image) && payload.image.length < 2_000_000 ? payload.image : null
+        const content = [
+          {
+            type: 'input_text',
+            text: buildWritingTaskPrompt(criteria?.criteria_text?.trim() || DEFAULT_WRITING_CRITERIA, {
+              task,
+              question: String(payload?.question || '').slice(0, 3000),
+              taskType: String(payload?.taskType || '').slice(0, 120),
+              sample: String(payload?.sample || '').slice(0, 6000),
+              essay,
+              words,
+              hasImage: Boolean(image),
+            }),
+          },
+        ]
+        if (image) content.push({ type: 'input_image', image_url: image, detail: 'high' })
+        const evaluation = await callOpenAiResponses(openaiKey, {
+          model: TEXT_MODEL,
+          input: [{ role: 'user', content }],
+          text: { format: { type: 'json_schema', name: 'writing_task_evaluation', strict: true, schema: WRITING_TASK_SCHEMA } },
+        })
+        const result = parseJsonLoose(extractOutputText(evaluation))
+        const raw = Math.max(0, Math.min(9, Math.round(Number(result.overall_band) * 2) / 2))
+        const band = Number.isFinite(raw) ? raw : null
+        const ai = { status: 'done', graded_at: new Date().toISOString(), task, words, ...result, overall_band: band }
+        await save(band, ai)
+        return jsonResponse({ ai })
+      } catch (err) {
+        const message = err?.message || 'Marking failed.'
+        await save(null, { status: 'error', error: message, task }).catch(() => {})
+        return jsonResponse({ error: message }, 500)
+      }
+    }
+
     if (action === 'pcourse_writing' || action === 'pcourse_speaking') {
       const { data: row, error: rowError } = await admin
         .from('pcourse_results')

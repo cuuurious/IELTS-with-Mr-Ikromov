@@ -45,9 +45,10 @@ export function writingContext(html, url) {
 }
 
 // Mark one handed-in attempt. Resolves to { ai } or { error }.
-export async function markWriting(attemptId, ctx) {
+// extra = an extra task of Intensive IELTS (migration_149), kept outside homework.
+export async function markWriting(attemptId, ctx, extra = false) {
   try {
-    const { data, error } = await supabase.functions.invoke('ai-grading', { body: { action: 'writing_task', attemptId, ...ctx } })
+    const { data, error } = await supabase.functions.invoke('ai-grading', { body: extra ? { action: 'pcourse_extra_writing', extraId: attemptId, ...ctx } : { action: 'writing_task', attemptId, ...ctx } })
     if (data?.ai) return { ai: data.ai }
     let msg = data?.error || error?.message || 'Marking failed.'
     try {

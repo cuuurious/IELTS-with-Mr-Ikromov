@@ -10,6 +10,7 @@ const WordlistTask = lazyWithReload(() => import('./WordlistTask'))
 const HtmlTask = lazyWithReload(() => import('./HtmlTask'))
 const ShadowingTask = lazyWithReload(() => import('./ShadowingTask'))
 const SpeakingTask = lazyWithReload(() => import('../speaking/SpeakingTask'))
+const LessonPartTask = lazyWithReload(() => import('../course/LessonPartTask'))
 
 /*
  * The tasks of one homework, on the student's homework card
@@ -56,6 +57,7 @@ export default function HomeworkTasksPanel({ homework, studentId, onAllDone }) {
     if (openTask.kind === 'reading' || openTask.kind === 'listening') return <TestTask {...props} />
     if (openTask.kind === 'wordlist') return <WordlistTask {...props} />
     if (openTask.kind === 'html' && /^speaking:/.test(openTask.html_url || '')) return <SpeakingTask {...props} />
+    if (openTask.kind === 'html' && /^pcourse:/.test(openTask.html_url || '')) return <LessonPartTask {...props} />
     if (openTask.kind === 'html') return <HtmlTask {...props} />
     if (openTask.kind === 'shadowing') return <ShadowingTask {...props} />
     return null

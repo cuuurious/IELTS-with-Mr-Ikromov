@@ -6,6 +6,7 @@ import { qtypeLabel } from '../../lib/questionTypes'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 
 const SpeakingTask = lazyWithReload(() => import('../speaking/SpeakingTask'))
+const LessonPartTask = lazyWithReload(() => import('../course/LessonPartTask'))
 
 /*
  * Teacher preview of a Practice Bank page (2026-11-02). Same sealed frame
@@ -19,6 +20,15 @@ export default function PagePreview({ page, onClose }) {
     return createPortal(
       <Suspense fallback={<div className="fixed inset-0 z-[70] bg-ink/80" />}>
         <SpeakingTask task={{ id: null, html_url: page.url, title: page.title }} preview onClose={onClose} />
+      </Suspense>,
+      document.body
+    )
+  }
+  // A lesson of Intensive IELTS: its page is in private storage (2026-12-19).
+  if (/^pcourse:/.test(page.url || '')) {
+    return createPortal(
+      <Suspense fallback={<div className="fixed inset-0 z-[70] bg-ink/80" />}>
+        <LessonPartTask task={{ id: null, html_url: page.url, title: page.title }} preview onClose={onClose} />
       </Suspense>,
       document.body
     )

@@ -232,6 +232,9 @@ export function withHelper(html, replaySeed = 0) {
 }
 
 export default function HtmlTask({ task, studentId, onClose, onChanged }) {
+  // An extra task of Intensive IELTS (2026-12-19, migration_149): the same page, but handed in to
+  // pcourse_extras instead of homework.
+  const isExtra = Boolean(task.extra)
   const [html, setHtml] = useState(null)
   const rawRef = useRef('') // the page as it came, for the AI's task details
   const [fb, setFb] = useState(null) // writing: { id, results } of the latest hand-in
@@ -308,6 +311,19 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   useEffect(() => {
     if (!isWriting || !task.id || !studentId) return undefined
     let cancelled = false
+    if (isExtra) {
+      supabase
+        .from('pcourse_extras')
+        .select('id, results')
+        .eq('id', task.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!cancelled && (data?.results?.ai || data?.results?.teacher)) setFb({ id: data.id, results: data.results })
+        })
+      return () => {
+        cancelled = true
+      }
+    }
     supabase
       .from('homework_attempts')
       .select('id, results, submitted_at')
@@ -323,28 +339,28 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     return () => {
       cancelled = true
     }
-  }, [isWriting, task.id, studentId])
+  }, [isWriting, isExtra, task.id, studentId])
 
   // While the AI is marking, look again every few seconds.
   const fbStatus = fb?.results?.ai?.status
   useEffect(() => {
     if (fbStatus !== 'processing' || !fb?.id) return undefined
     const t = setInterval(async () => {
-      const { data } = await supabase.from('homework_attempts').select('id, results').eq('id', fb.id).maybeSingle()
+      const { data } = await supabase.from(isExtra ? 'pcourse_extras' : 'homework_attempts').select('id, results').eq('id', fb.id).maybeSingle()
       if (data?.results?.ai && data.results.ai.status !== 'processing') {
         setFb({ id: data.id, results: data.results })
         onChanged?.()
       }
     }, 6000)
     return () => clearInterval(t)
-  }, [fbStatus, fb?.id, onChanged])
+  }, [fbStatus, fb?.id, onChanged, isExtra])
 
   // The teacher's AI-feedback switch for this task (migration 136). Unknown
   // or not set up yet counts as ON, so nothing changes before the migration.
   const aiOnRef = useRef(null)
   const [aiOn, setAiOn] = useState(null)
   useEffect(() => {
-    if (!isWriting || !task.id) return undefined
+    if (!isWriting || !task.id || isExtra) return undefined // extras always get AI feedback
     let cancelled = false
     supabase
       .from('homework_tasks')
@@ -359,13 +375,13 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     return () => {
       cancelled = true
     }
-  }, [isWriting, task.id])
+  }, [isWriting, isExtra, task.id])
 
   const runMarking = async (attemptId, results) => {
     const ctx = writingContext(rawRef.current, task.html_url)
     setFb({ id: attemptId, results: { ...results, ai: { status: 'processing', task: ctx.task } } })
     setShowFb(true)
-    const res = await markWriting(attemptId, ctx)
+    const res = await markWriting(attemptId, ctx, isExtra)
     setFb((cur) => (cur?.id === attemptId ? { id: attemptId, results: { ...results, ai: res.ai || { status: 'error', error: res.error, task: ctx.task } } } : cur))
     onChanged?.()
   }
@@ -399,12 +415,19 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
         ? { texts, parts: isWriting ? [] : score?.parts || [], qs: isWriting ? [] : score?.qs || [], ...(check ? { check } : {}) }
         : null,
     }
-    const { data, error: rpcError } = await supabase.rpc('submit_homework_score', args).then(
+    const { data, error: rpcError } = await (isExtra
+      ? supabase.rpc('pcourse_submit_extra', { p_extra: task.id, p_score: args.p_score, p_max: args.p_max, p_details: args.p_details })
+      : supabase.rpc('submit_homework_score', args)
+    ).then(
       (r) => r,
       (err) => ({ data: null, error: err })
     )
     setSaving(false)
     if (rpcError) {
+      if (isExtra && isNetworkError(rpcError)) {
+        setError('No connection. Your work is still here: press Hand in again when the internet is back.')
+        return
+      }
       // No internet: keep it on this device and send it later (2026-11-07).
       if ((isNetworkError(rpcError) || isAuthError(rpcError)) && !isWriting) {
         queueHandIn(args)
@@ -469,10 +492,10 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     <>
     <PageFrame
       title={task.title || 'Practice page'}
-      kicker="Homework"
+      kicker={isExtra ? 'Extra task' : 'Homework'}
       html={html}
       mic={isShadow || isFullReading || pageMic}
-      draftId={task.id}
+      draftId={isExtra ? null : task.id}
       error={error}
       onClose={leave}
       score={isWriting ? null : score}
@@ -541,7 +564,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
             ? 'The internet dropped, so your work is kept on this phone/computer. It is sent automatically when the internet is back — keep the site open or open it again later.'
             : `${receipt.score != null && receipt.max ? `Score ${receipt.score} / ${receipt.max}. ` : ''}Received at ${receipt.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. ${receipt.attempt_no > 1 ? 'This was a retake — your first try still counts.' : 'Your teacher can see it now.'}`
         }
-        main="Back to homework"
+        main={isExtra ? 'Back to the course' : 'Back to homework'}
         onMain={() => {
           setReceipt(null)
           leave()

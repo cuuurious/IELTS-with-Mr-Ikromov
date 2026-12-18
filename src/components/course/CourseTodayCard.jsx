@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadPath, niceDate } from '../../lib/pcourse'
+import { waitingExtras } from '../../lib/pcourseExtras'
+import { loadBoard, loadRewards } from '../../lib/pcourseGame'
 
 /** What the course says about today, in one place (used by the page and the Home card). */
 export function courseToday(path) {
@@ -17,6 +19,8 @@ export function courseToday(path) {
 /** Card for the student Home screen: today's lesson, or when the next one opens. Nothing for students not in the course. */
 export function CourseTodayCard({ studentId, onOpen }) {
   const [path, setPath] = useState(null)
+  const [extras, setExtras] = useState(0)
+  const [game, setGame] = useState('')
   useEffect(() => {
     if (!studentId) return
     let cancelled = false
@@ -24,6 +28,14 @@ export function CourseTodayCard({ studentId, onOpen }) {
       (p) => !cancelled && setPath(p),
       () => !cancelled && setPath([])
     )
+    // "Number 3 · 2 stars"; nothing before migration_149 is run or when the leaderboard is off
+    Promise.all([loadBoard('all').catch(() => null), loadRewards()]).then(([b, r]) => {
+      if (cancelled) return
+      const me = b?.on && (b.rows || []).find((x) => x.me && x.points > 0)
+      const n = r?.stars?.length || 0
+      setGame([me && `Number ${me.rank} with ${me.points} points`, n && `${n} ${n === 1 ? 'star' : 'stars'}`].filter(Boolean).join(' · '))
+    })
+    waitingExtras(studentId).then((n) => !cancelled && setExtras(n), () => {})
     return () => {
       cancelled = true
     }
@@ -47,6 +59,8 @@ export function CourseTodayCard({ studentId, onOpen }) {
             {t.kind === 'dayoff' && (t.opens ? `Your next lesson opens on ${niceDate(t.opens)}` : 'No new lesson today')}
             {t.kind === 'done' && 'You can open any lesson again to review it.'}
           </p>
+          {game && <p className="mt-1 text-sm font-extrabold text-paper">{game}</p>}
+          {extras > 0 && <p className="mt-2 inline-block rounded-[10px] bg-brass px-2 py-1 text-xs font-extrabold text-onbrass">{extras} {extras === 1 ? 'extra' : 'extras'} waiting</p>}
         </div>
         <button
           type="button"

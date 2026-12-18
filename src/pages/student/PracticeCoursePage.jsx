@@ -4,6 +4,9 @@ import { supabase } from '../../lib/supabaseClient'
 import PageFrame from '../../components/homework/PageFrame'
 import SpeakingTask from '../../components/speaking/SpeakingTask'
 import CourseResult from '../../components/course/CourseResult'
+import CourseExtras from '../../components/course/CourseExtras'
+import CourseRewards, { Star } from '../../components/course/CourseRewards'
+import { loadRewards } from '../../lib/pcourseGame'
 import {
   PART_LABEL,
   RESULT_COLS,
@@ -48,8 +51,10 @@ function Tick({ className = 'h-4 w-4' }) {
 function useCoursePath(studentId) {
   const [path, setPath] = useState(null)
   const [results, setResults] = useState([])
+  const [rewards, setRewards] = useState(null)
   const [error, setError] = useState('')
   const reload = useCallback(async () => {
+    loadRewards().then((r) => r && setRewards(r))
     try {
       const [p, r] = await Promise.all([loadPath(), supabase.from('pcourse_results').select(RESULT_COLS).eq('student_id', studentId)])
       setPath(p)
@@ -67,7 +72,7 @@ function useCoursePath(studentId) {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [reload])
-  return { path, results, error, reload }
+  return { path, results, rewards, error, reload }
 }
 
 function missingParts(step) {
@@ -75,7 +80,7 @@ function missingParts(step) {
 }
 
 export default function PracticeCoursePage({ studentId }) {
-  const { path, results, error, reload } = useCoursePath(studentId)
+  const { path, results, rewards, error, reload } = useCoursePath(studentId)
   const [playing, setPlaying] = useState(null)
   const [speak, setSpeak] = useState(null) // { step, n, course }
   const [showing, setShowing] = useState(null) // step_id whose results are open
@@ -142,12 +147,16 @@ export default function PracticeCoursePage({ studentId }) {
 
       {error && <p className="rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>}
 
+      <CourseRewards studentId={studentId} rewards={rewards} />
+      <CourseExtras studentId={studentId} />
+
       <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
         {path.map((s) => {
           const miss = missingParts(s)
           const locked = s.state === 'locked'
           const isOpen = s.state === 'open'
           const done = s.state === 'finished'
+          const star = (rewards?.stars || []).find((x) => x.step_id === s.step_id)
           return (
             <li
               key={s.step_id}
@@ -167,6 +176,12 @@ export default function PracticeCoursePage({ studentId }) {
                     {locked && (s.opens_on ? `Opens on ${niceDate(s.opens_on)}` : s.step_no > 1 ? `Finish lesson ${s.step_no - 1} first` : 'Locked')}
                   </p>
                 </div>
+                {star && (
+                  <span title={star.status === 'confirmed' ? 'Star confirmed' : 'Star, waiting for the teacher to confirm'} className="shrink-0 text-saffron">
+                    <Star hollow={star.status !== 'confirmed'} className="h-6 w-6" />
+                    <span className="sr-only">{star.status === 'confirmed' ? 'Star confirmed' : 'Star waiting for the teacher'}</span>
+                  </span>
+                )}
                 {!locked && (
                   <button
                     type="button"
@@ -280,7 +295,7 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
             else if (x.error) setError('Your work could not be saved yet. Check your connection; it keeps trying.')
             else {
               setError('')
-              setStatus(x.finished ? 'Lesson finished. Go back to see your next lesson.' : 'Saved.')
+              setStatus(x.finished ? 'Lesson finished. Go back to see your points and your next lesson.' : 'Saved.')
             }
           },
         })

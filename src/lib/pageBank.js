@@ -189,6 +189,8 @@ export function peekPage(url) {
     }
     return peekCache[url]
   }
+  // Lessons of Intensive IELTS are in private storage (migration_149).
+  if (/^pcourse:/.test(url)) return Promise.resolve({ title: '', sub: '', text: 'A full test of 40 questions from the Intensive IELTS course, with explanations after handing in.' })
   if (!peekCache[url]) {
     peekCache[url] = fetch(url)
       .then((r) => (r.ok ? r.text() : ''))

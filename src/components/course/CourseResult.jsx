@@ -5,6 +5,23 @@ import TeacherBand from '../homework/TeacherBand'
 import SpeakingFeedback from '../speaking/SpeakingFeedback'
 import { RESULT_LABEL, courseSpeaking, isAiPart, markResult, resultText } from '../../lib/pcourse'
 
+/** The 40 answers of a Reading or Listening, right and wrong. */
+export function AnswerGrid({ results }) {
+  return (
+    <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-5">
+      {Array.from({ length: 40 }, (_, i) => String(i + 1)).map((q) => {
+        const a = results?.answers?.[q]
+        const right = results?.marks?.[q]
+        return (
+          <li key={q} className={`truncate rounded-[10px] px-2 py-1 text-xs font-bold ${right ? 'bg-reading-tint text-reading' : 'bg-urgent-tint text-coral'}`}>
+            {q}. {right ? '✓' : '✗'} {(Array.isArray(a) ? a.join(' + ') : a) || '(empty)'}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 /*
  * One handed-in part of a Practice course lesson (2026-12-18): the score and answers for Reading / Listening,
  * the essay with AI feedback for Writing, the recordings with AI feedback for Speaking. The teacher can also
@@ -80,17 +97,7 @@ export default function CourseResult({ id, step, teacher = false, onChanged }) {
       </p>
 
       {!isAiPart(part) && (
-        <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-5">
-          {Array.from({ length: 40 }, (_, i) => String(i + 1)).map((q) => {
-            const a = row.results?.answers?.[q]
-            const right = row.results?.marks?.[q]
-            return (
-              <li key={q} className={`truncate rounded-[10px] px-2 py-1 text-xs font-bold ${right ? 'bg-reading-tint text-reading' : 'bg-urgent-tint text-coral'}`}>
-                {q}. {right ? '✓' : '✗'} {(Array.isArray(a) ? a.join(' + ') : a) || '(empty)'}
-              </li>
-            )
-          })}
-        </ol>
+        <AnswerGrid results={row.results} />
       )}
 
       {isAiPart(part) && (

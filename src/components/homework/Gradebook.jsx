@@ -1,3 +1,4 @@
+import { AnswerGrid } from '../course/CourseResult'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import SkillAudioPlayer from '../SkillAudioPlayer'
@@ -589,7 +590,8 @@ function PageAnswer({ attemptId, onBand, writing = false, htmlUrl = '' }) {
       {open && (
         <div className="mt-2 flex flex-col gap-2">
           {res === undefined && <p className="text-xs font-bold text-mist">Loading…</p>}
-          {res !== undefined && !res?.texts?.length && !res?.parts?.length && <p className="text-xs font-bold text-mist">Nothing typed on this page — only the score was saved.</p>}
+          {res !== undefined && !res?.texts?.length && !res?.parts?.length && !res?.answers && <p className="text-xs font-bold text-mist">{res?.closed ? 'Only the score is saved: this student has not done this lesson in the course yet, so right and wrong answers stay closed.' : 'Nothing typed on this page — only the score was saved.'}</p>}
+          {res?.answers && res?.marks && <AnswerGrid results={res} />}
           {(res?.parts || []).length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {res.parts.map((p, i) => (

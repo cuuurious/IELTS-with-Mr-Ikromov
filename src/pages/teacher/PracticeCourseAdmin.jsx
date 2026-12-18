@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { groupColour, groupDisplayName } from '../../lib/groupLook'
 import CourseResult from '../../components/course/CourseResult'
+import CourseHomework from '../../components/course/CourseHomework'
+import ExtrasAdmin from '../../components/course/ExtrasAdmin'
+import { FlagsTab, PointsTab, StarsTab } from '../../components/course/GameAdmin'
+import { downloadCsv, readAll } from '../../lib/pcourseGame'
 import { PART_LABEL, RESULT_COLS, RESULT_LABEL, RESULT_ORDER, byPart, expectedStep, niceDate, resultText, splitLessonFile, tashkentDay, uploadLesson, ymd } from '../../lib/pcourse'
 
 /*
@@ -9,6 +13,10 @@ import { PART_LABEL, RESULT_COLS, RESULT_LABEL, RESULT_ORDER, byPart, expectedSt
  *   Students  : tick students (one, many, a whole group) and enrol them; add new group members; remove.
  *   Progress  : every enrolled student against the 20 lessons; unlock a lesson by hand; mark a part done by hand.
  *   Results   : every handed-in part by day, with scores, essays, recordings, AI feedback and the teacher's band.
+ *   Extras    : extra tasks for chosen students, outside the 20 lessons (migration_149).
+ *   Homework  : who did the normal homework and the extras, in one table.
+ *   Points    : the ranking, points by hand, leaderboard settings and point values (migration_149).
+ *   Flags     : hints about cheating, to clear or confirm. Stars : who earned stars, and the teacher's letters.
  *   Lessons   : name the 20 lessons and upload each lesson file (the original file is never changed).
  *   Calendar  : days off. Sundays are always off. On a day off no new lesson opens and nobody loses anything.
  */
@@ -17,6 +25,11 @@ const TABS = [
   ['students', 'Students'],
   ['progress', 'Progress'],
   ['results', 'Results'],
+  ['extras', 'Extras'],
+  ['homework', 'Homework'],
+  ['points', 'Points'],
+  ['flags', 'Flags'],
+  ['stars', 'Stars'],
   ['lessons', 'Lessons'],
   ['calendar', 'Calendar'],
 ]
@@ -70,6 +83,11 @@ export default function PracticeCourseAdmin() {
       {tab === 'students' && <StudentsTab course={course} />}
       {tab === 'progress' && <ProgressTab course={course} steps={steps} />}
       {tab === 'results' && <ResultsTab steps={steps} />}
+      {tab === 'extras' && <ExtrasAdmin course={course} />}
+      {tab === 'homework' && <CourseHomework course={course} />}
+      {tab === 'points' && <PointsTab course={course} />}
+      {tab === 'flags' && <FlagsTab course={course} steps={steps} />}
+      {tab === 'stars' && <StarsTab course={course} steps={steps} />}
       {tab === 'lessons' && <LessonsTab steps={steps} reload={loadCourse} />}
       {tab === 'calendar' && <CalendarTab course={course} reload={loadCourse} />}
     </div>
@@ -284,6 +302,7 @@ function ProgressTab({ course, steps }) {
   const [note, setNote] = useState('')
   const [results, setResults] = useState([])
   const [openId, setOpenId] = useState(null)
+  const [extras, setExtras] = useState({}) // student -> { done, all }
 
   const load = useCallback(async () => {
     const [e, off] = await Promise.all([
@@ -303,10 +322,18 @@ function ProgressTab({ course, steps }) {
       return
     }
     const [p, u, res] = await Promise.all([
-      supabase.from('pcourse_progress').select('student_id, step_id, parts, started_at, finished_at, updated_at').in('student_id', ids),
+      readAll(() => supabase.from('pcourse_progress').select('student_id, step_id, parts, started_at, finished_at, updated_at').in('student_id', ids).order('student_id').order('step_id')),
       supabase.from('pcourse_unlocks').select('student_id, step_id').in('student_id', ids),
-      supabase.from('pcourse_results').select(RESULT_COLS).in('student_id', ids).order('submitted_at', { ascending: false }).limit(5000),
+      readAll(() => supabase.from('pcourse_results').select(RESULT_COLS).in('student_id', ids).order('id')),
     ])
+    const x = await readAll(() => supabase.from('pcourse_extras').select('student_id, submitted_at').in('student_id', ids).order('id'))
+    const count = {}
+    ;(x.data || []).forEach((r) => {
+      const c = (count[r.student_id] ||= { done: 0, all: 0 })
+      c.all += 1
+      if (r.submitted_at) c.done += 1
+    })
+    setExtras(count)
     setResults(res.data || [])
     setRows(p.data || [])
     setUnlocks(u.data || [])
@@ -369,7 +396,10 @@ function ProgressTab({ course, steps }) {
               const behind = Math.max(0, Math.min(p.expected - 1, steps.length) - done)
               return (
                 <tr key={p.id} className="border-t border-line">
-                  <td className="sticky left-0 max-w-[180px] truncate bg-panel px-3 py-2 font-extrabold text-paper">{p.name}</td>
+                  <td className="sticky left-0 max-w-[180px] truncate bg-panel px-3 py-2 font-extrabold text-paper">
+                    {p.name}
+                    {extras[p.id] && <span className="block text-xs font-bold text-paper-dim">Extras {extras[p.id].done}/{extras[p.id].all}</span>}
+                  </td>
                   <td className="px-2 py-2 font-extrabold text-paper-dim">{done}/{steps.length}</td>
                   <td className={`px-2 py-2 font-extrabold ${behind >= 2 ? 'text-coral' : 'text-paper-dim'}`}>{behind || '–'}</td>
                   {steps.map((s) => {
@@ -481,15 +511,8 @@ function ResultsTab({ steps }) {
   const statusOf = (r) => (!/^(writing|speaking)/.test(r.part) || r.ai === 'done' ? 'Checked' : r.ai === 'error' ? 'AI check failed' : 'Being checked')
 
   const csv = () => {
-    // Quotes are doubled, and a name that starts like a formula cannot run in Excel.
-    const safe = (v) => `"${String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`
     const lines = [['Student', 'Lesson', 'Part', 'Try', 'Score', 'Band', 'Status', 'Time'], ...shown.map((r) => [r.profiles?.full_name, stepOf[r.step_id]?.title, RESULT_LABEL[r.part], r.attempt_no, r.score != null ? `${r.score} of ${r.max_score}` : '', r.band, statusOf(r), new Date(r.submitted_at).toLocaleString('en-GB', { timeZone: 'Asia/Tashkent' })])]
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(safe).join(',')).join('\r\n')], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `course-results-${day}.csv`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    downloadCsv(`course-results-${day}.csv`, lines)
   }
 
   return (

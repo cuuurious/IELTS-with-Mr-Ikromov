@@ -26,11 +26,14 @@ import { TASK_KINDS, taskMeta, taskTitle } from '../../lib/homeworkTasks'
 // Writing is two tiles too: Task 1 reports and Task 2 essays.
 const FULL_READING = 'Full Reading Tests'
 const FULL_LISTENING = 'Full Listening Tests'
+const INTENSIVE = 'Intensive IELTS' // the lessons of the course (migration 149)
 const PAGE_TILES = [
-  { id: 'reading-type', skill: 'reading', notBook: FULL_READING, label: 'Reading by type', unit: 'pages', tint: 'bg-reading-tint', text: 'text-reading' },
+  { id: 'reading-type', skill: 'reading', notBook: [FULL_READING, INTENSIVE], label: 'Reading by type', unit: 'pages', tint: 'bg-reading-tint', text: 'text-reading' },
   { id: 'reading-full', skill: 'reading', book: FULL_READING, label: 'Full reading test', unit: 'tests', tint: 'bg-reading-tint', text: 'text-reading', hideEmpty: true },
-  { id: 'listening', skill: 'listening', notBook: FULL_LISTENING, label: 'Listening by part', unit: 'parts', tint: 'bg-listening-tint', text: 'text-listening' },
+  { id: 'listening', skill: 'listening', notBook: [FULL_LISTENING, INTENSIVE], label: 'Listening by part', unit: 'parts', tint: 'bg-listening-tint', text: 'text-listening' },
   { id: 'listening-full', skill: 'listening', book: FULL_LISTENING, label: 'Full listening test', unit: 'tests', tint: 'bg-listening-tint', text: 'text-listening', hideEmpty: true },
+  { id: 'intensive-reading', skill: 'reading', book: INTENSIVE, label: 'Intensive IELTS Reading', unit: 'lessons', tint: 'bg-reading-tint', text: 'text-reading', hideEmpty: true },
+  { id: 'intensive-listening', skill: 'listening', book: INTENSIVE, label: 'Intensive IELTS Listening', unit: 'lessons', tint: 'bg-listening-tint', text: 'text-listening', hideEmpty: true },
   { id: 'writing-1', skill: 'writing', book: 'Writing Task 1', label: 'Writing Task 1', unit: 'reports', tint: 'bg-writing-tint', text: 'text-writing', hideEmpty: true },
   { id: 'writing-2', skill: 'writing', book: 'Writing Task 2', label: 'Writing Task 2', unit: 'essays', tint: 'bg-writing-tint', text: 'text-writing', hideEmpty: true },
   { id: 'task1-lessons', skill: 'writing', book: 'Task 1 Lessons', label: 'Task 1 lesson', unit: 'lessons', tint: 'bg-writing-tint', text: 'text-writing', hideEmpty: true },
@@ -63,7 +66,7 @@ async function loadBankRows() {
 const inBook = (t, collection) => {
   const book = String(collection || '').split(' · ')[0]
   if (t.book) return book === t.book
-  if (t.notBook) return book !== t.notBook
+  if (t.notBook) return ![].concat(t.notBook).includes(book)
   return true
 }
 

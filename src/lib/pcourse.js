@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { AUDIO_MARK, dressLesson, fillLesson, splitLesson } from './pcourseLesson'
+import { deviceId } from './deviceSession'
 
 /*
  * PRACTICE COURSE (2026-12-18, migration_148).
@@ -36,7 +37,7 @@ export function usePcourseEnrolled(studentId) {
 const OFFLINE = 'No connection to the site. Check your internet and try again.'
 const said = (e) => (!e?.message || /failed to fetch|networkerror|load failed|timeout/i.test(e.message) ? OFFLINE : e.message)
 
-async function rpc(name, args) {
+export async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args).then((r) => r, (error) => ({ error }))
   if (error) throw new Error(said(error))
   return data
@@ -46,11 +47,11 @@ export const loadPath = async () => (await rpc('pcourse_my_path')) || []
 
 /* ---------------- opening a lesson ---------------- */
 
-const statePrefix = (lesson) => `mri_pb${lesson}_`
+export const statePrefix = (lesson) => `mri_pb${lesson}_`
 const backupKey = (studentId, stepId) => `ielts-pcourse:${studentId}:${stepId}`
 
 /** Put the student's saved state into this browser before the page starts (and clear any other student's). */
-function applyState(lesson, state) {
+export function applyState(lesson, state) {
   const pre = statePrefix(lesson)
   try {
     const gone = []
@@ -67,7 +68,7 @@ function applyState(lesson, state) {
   }
 }
 
-async function loadLessonPage(step) {
+export async function loadLessonPage(step) {
   const folder = stepFolder(step.step_no)
   const { data, error } = await supabase.storage.from(COURSE_BUCKET).download(`${folder}/lesson.html`)
   if (error || !data) throw new Error('This lesson is not open for you yet, or its file is missing.')
@@ -158,13 +159,14 @@ export function createSaver({ stepId, studentId, rev, onStatus }) {
 /* ---------------- handing in ---------------- */
 
 export async function submitPart(stepId, part, payload) {
+  const info = { ...(payload.info || {}), device: deviceId() }
   if (part === 'writing') {
-    const r = await rpc('pcourse_submit_writing', { p_step: stepId, p_t1: payload.t1, p_t2: payload.t2, p_info: payload.info || {} })
+    const r = await rpc('pcourse_submit_writing', { p_step: stepId, p_t1: payload.t1, p_t2: payload.t2, p_info: info })
     // The AI marks both tasks in the background; the result shows on the course page.
     ;(r.ids || []).forEach((id) => markResult(id, 'writing'))
     return r
   }
-  return rpc('pcourse_submit_test', { p_step: stepId, p_part: part, p_answers: payload.answers, p_info: payload.info || {} })
+  return rpc('pcourse_submit_test', { p_step: stepId, p_part: part, p_answers: payload.answers, p_info: info })
 }
 
 /** Ask the AI to mark one handed-in Writing task or Speaking topic. Resolves to the feedback (never throws). */
