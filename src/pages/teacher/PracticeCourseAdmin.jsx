@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { groupColour, groupDisplayName } from '../../lib/groupLook'
 import CourseResult from '../../components/course/CourseResult'
+import CourseResultsBoard from '../../components/course/CourseResultsBoard'
 import CourseHomework from '../../components/course/CourseHomework'
 import ExtrasAdmin from '../../components/course/ExtrasAdmin'
 import { FlagsTab, PointsTab, StarsTab } from '../../components/course/GameAdmin'
-import { downloadCsv, readAll } from '../../lib/pcourseGame'
-import { PART_LABEL, RESULT_COLS, RESULT_LABEL, RESULT_ORDER, byPart, expectedStep, niceDate, resultText, splitLessonFile, tashkentDay, uploadLesson, ymd } from '../../lib/pcourse'
+import { readAll } from '../../lib/pcourseGame'
+import { PART_LABEL, RESULT_COLS, RESULT_LABEL, RESULT_ORDER, byPart, expectedStep, niceDate, resultText, splitLessonFile, uploadLesson, ymd } from '../../lib/pcourse'
 
 /*
  * PRACTICE COURSE — teacher side (2026-12-18).
  *   Students  : tick students (one, many, a whole group) and enrol them; add new group members; remove.
  *   Progress  : every enrolled student against the 20 lessons; unlock a lesson by hand; mark a part done by hand.
- *   Results   : every handed-in part by day, with scores, essays, recordings, AI feedback and the teacher's band.
+ *   Results   : the day's board (components/course/CourseResultsBoard.jsx): one row per student, R/L/W/S bands, summary, what needs your band.
  *   Extras    : extra tasks for chosen students, outside the 20 lessons (migration_149).
  *   Homework  : who did the normal homework and the extras, in one table.
  *   Points    : the ranking, points by hand, leaderboard settings and point values (migration_149).
@@ -82,7 +83,7 @@ export default function PracticeCourseAdmin() {
       </div>
       {tab === 'students' && <StudentsTab course={course} />}
       {tab === 'progress' && <ProgressTab course={course} steps={steps} />}
-      {tab === 'results' && <ResultsTab steps={steps} />}
+      {tab === 'results' && <CourseResultsBoard course={course} steps={steps} />}
       {tab === 'extras' && <ExtrasAdmin course={course} />}
       {tab === 'homework' && <CourseHomework course={course} />}
       {tab === 'points' && <PointsTab course={course} />}
@@ -483,75 +484,6 @@ function ProgressTab({ course, steps }) {
 const asStep = (s) => ({ step_id: s.id, step_no: s.position, title: s.title, speaking_count: s.speaking_count })
 
 /* ====================== RESULTS (by day) ====================== */
-
-function ResultsTab({ steps }) {
-  const [day, setDay] = useState(() => tashkentDay(new Date()))
-  const [rows, setRows] = useState(null)
-  const [q, setQ] = useState('')
-  const [part, setPart] = useState('')
-  const [openId, setOpenId] = useState(null)
-
-  const load = useCallback(async () => {
-    const from = new Date(`${day}T00:00:00+05:00`)
-    const { data, error } = await supabase
-      .from('pcourse_results')
-      .select(`${RESULT_COLS}, ai:results->ai->>status, profiles:student_id(full_name)`)
-      .gte('submitted_at', from.toISOString())
-      .lt('submitted_at', new Date(from.getTime() + 864e5).toISOString())
-      .order('submitted_at', { ascending: false })
-      .limit(1000)
-    setRows(error ? [] : data || [])
-  }, [day])
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const stepOf = useMemo(() => Object.fromEntries(steps.map((s) => [s.id, s])), [steps])
-  const shown = (rows || []).filter((r) => (!part || r.part.startsWith(part)) && (r.profiles?.full_name || '').toLowerCase().includes(q.trim().toLowerCase()))
-  const statusOf = (r) => (!/^(writing|speaking)/.test(r.part) || r.ai === 'done' ? 'Checked' : r.ai === 'error' ? 'AI check failed' : 'Being checked')
-
-  const csv = () => {
-    const lines = [['Student', 'Lesson', 'Part', 'Try', 'Score', 'Band', 'Status', 'Time'], ...shown.map((r) => [r.profiles?.full_name, stepOf[r.step_id]?.title, RESULT_LABEL[r.part], r.attempt_no, r.score != null ? `${r.score} of ${r.max_score}` : '', r.band, statusOf(r), new Date(r.submitted_at).toLocaleString('en-GB', { timeZone: 'Asia/Tashkent' })])]
-    downloadCsv(`course-results-${day}.csv`, lines)
-  }
-
-  return (
-    <section className={`${card} p-4 sm:p-5`}>
-      <h2 className="text-[18px] font-extrabold text-paper">Results by day</h2>
-      <p className="mt-1 text-sm font-semibold text-paper-dim">Everything handed in on {niceDate(day)}. Press a row to see the answers, the essay or the recordings, and to give your own band.</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Day" className="focus-ring h-10 rounded-[14px] border border-line bg-panel-2 px-3 text-sm font-semibold text-paper" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" aria-label="Search students" className="focus-ring h-10 min-w-[160px] flex-1 rounded-[14px] border border-line bg-panel-2 px-3 text-sm font-semibold text-paper" />
-        <select value={part} onChange={(e) => setPart(e.target.value)} aria-label="Part" className="focus-ring h-10 rounded-[14px] border border-line bg-panel-2 px-3 text-sm font-semibold text-paper">
-          <option value="">All parts</option>
-          {['reading', 'listening', 'writing', 'speaking'].map((p) => (
-            <option key={p} value={p}>{PART_LABEL[p]}</option>
-          ))}
-        </select>
-        <button type="button" className={btnSoft} onClick={csv} disabled={!shown.length}>Download for Excel</button>
-      </div>
-      {rows === null && <p className="mt-4 text-sm font-semibold text-mist">Loading…</p>}
-      {rows !== null && !shown.length && <p className="mt-4 text-sm font-semibold text-paper-dim">Nothing was handed in on this day.</p>}
-      <ul className="mt-4 flex flex-col gap-1.5">
-        {shown.map((r) => (
-          <li key={r.id} className="rounded-[14px] border border-line">
-            <button type="button" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)} className="focus-ring flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] px-3 py-2.5 text-left text-sm hover:bg-panel-2">
-              <span className="min-w-[150px] flex-1 font-extrabold text-paper">{r.profiles?.full_name || 'Student'}</span>
-              <span className="font-bold text-paper-dim">{stepOf[r.step_id]?.title} · {RESULT_LABEL[r.part]}{r.attempt_no > 1 ? ` · try ${r.attempt_no}` : ''}</span>
-              <span className="font-extrabold text-paper">{resultText(r)}</span>
-              {statusOf(r) !== 'Checked' && <span className={`rounded-[10px] px-2 py-0.5 text-xs font-extrabold ${r.ai === 'error' ? 'bg-urgent-tint text-coral' : 'bg-panel-2 text-paper-dim'}`}>{statusOf(r)}</span>}
-            </button>
-            {openId === r.id && stepOf[r.step_id] && (
-              <div className="border-t border-line p-3">
-                <CourseResult id={r.id} step={asStep(stepOf[r.step_id])} teacher onChanged={load} />
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
 
 /* ====================== LESSONS (names + files) ====================== */
 
