@@ -64,7 +64,7 @@ const fetchDraft = (taskId) =>
     new Promise((res) => setTimeout(() => res(null), 3000)),
   ])
 
-export default function PageFrame({ title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, mic = false, sameOrigin = false, draftId = null }) {
+export default function PageFrame({ body = null, title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, mic = false, sameOrigin = false, draftId = null }) {
   // `cover`: a panel shown over the page (e.g. AI feedback); Back closes it first.
   const frameRef = useRef(null)
   const { profile } = useAuth()
@@ -321,7 +321,10 @@ export default function PageFrame({ title, kicker, html, error, onClose, score, 
       {error && <p className="shrink-0 bg-urgent-tint px-4 py-2 text-sm font-bold text-coral">{error}</p>}
       {cover && <div className="min-h-0 flex-1 overflow-y-auto bg-ink">{cover}</div>}
       <div className={`min-h-0 flex-1 bg-white ${cover ? 'hidden' : ''}`}>
-        {html ? (
+        {/* The site's own screen for a page (2026-12-19): shown instead of the old HTML page. */}
+        {body ? (
+          body
+        ) : html ? (
           <iframe
             ref={frameRef}
             data-ielts-page="1"

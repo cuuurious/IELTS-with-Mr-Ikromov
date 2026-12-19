@@ -33,9 +33,9 @@ function write(list) {
   }
 }
 
-export function queueHandIn(args) {
+export function queueHandIn(args, rpc = 'submit_homework_score') {
   const list = read().filter((x) => x.args?.p_task_id !== args.p_task_id)
-  list.push({ args, at: Date.now(), tries: 0 })
+  list.push({ args, rpc, at: Date.now(), tries: 0 })
   write(list)
 }
 
@@ -50,7 +50,7 @@ export async function flushHandIns() {
     const { data } = await supabase.auth.getSession()
     if (!data?.session) return 0
     for (const item of read()) {
-      const { error } = await supabase.rpc('submit_homework_score', item.args)
+      const { error } = await supabase.rpc(item.rpc || 'submit_homework_score', item.args)
       const rest = read().filter((x) => x.args?.p_task_id !== item.args?.p_task_id)
       if (!error) {
         write(rest)

@@ -5,7 +5,9 @@ import { supabase } from '../../lib/supabaseClient'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { cleanQs, withHelper } from '../../components/homework/HtmlTask'
 import PageFrame from '../../components/homework/PageFrame'
-import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate } from '../../lib/workshopGate'
+import NativePage from '../../components/practice/NativePage'
+import { NATIVE_RE, checkOnServer, clearNativeDraft, fetchExtras, workshopWordsSource, isAnswered, loadNativeDraft, nativeContent, questionNumbers, saveNativeDraft, serverCanMark, toServerAnswers } from '../../lib/nativePages'
+import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate, workshopDoneList } from '../../lib/workshopGate'
 import WeakSpots from '../../components/WeakSpots'
 import SkillArt, { SkillIcon } from '../../components/SkillArt'
 
@@ -236,11 +238,34 @@ function BookPlayer({ item, studentId, onClose, onSaved }) {
   const scoreRef = useRef(null)
   const savedRef = useRef(null)
   // Thematic Reading: the score only counts once the Workshop is finished (2026-11-05).
-  const gate = useWorkshopGate(item.url, studentId, needsWorkshop(item.url, html))
+
+  // The site's own screen (2026-12-19): 'checking' | 'on' | 'off' (off = the old HTML page).
+  const [nativeState, setNativeState] = useState(NATIVE_RE.test(item.url || '') ? 'checking' : 'off')
+  const [native, setNative] = useState(null)
+  const [nativeAns, setNativeAns] = useState({})
+  const [review, setReview] = useState(null)
+  const [checking, setChecking] = useState(false)
+  const gate = useWorkshopGate(item.url, studentId, needsWorkshop(item.url, html) || !!native?.workshop)
   const gateRef = useRef(gate)
   gateRef.current = gate
+  useEffect(() => {
+    if (nativeState !== 'checking') return undefined
+    let cancelled = false
+    Promise.all([nativeContent(item.url), serverCanMark(item.url)]).then(([content, can]) => {
+      if (cancelled) return
+      if (content && can) {
+        setNative(content)
+        setNativeAns(loadNativeDraft(studentId, item.url))
+        setNativeState('on')
+      } else setNativeState('off')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [nativeState, item.url, studentId])
 
   useEffect(() => {
+    if (nativeState !== 'off') return undefined
     let cancelled = false
     fetchPage(item.url)
       .then((text) => !cancelled && setHtml(withHelper(text)))
@@ -248,7 +273,31 @@ function BookPlayer({ item, studentId, onClose, onSaved }) {
     return () => {
       cancelled = true
     }
-  }, [item.url])
+  }, [item.url, nativeState])
+
+  const checkNative = async () => {
+    if (review) {
+      setReview(null)
+      setNativeAns({})
+      setScore(null)
+      return
+    }
+    setChecking(true)
+    setError('')
+    try {
+      const r = await checkOnServer(item.url, toServerAnswers(native, nativeAns))
+      setReview(r)
+      clearNativeDraft(studentId, item.url)
+      const right = new Set((r.right || []).map(String))
+      const s = { score: r.score, max: r.max, qs: questionNumbers(native).map((q) => ({ n: q, ok: right.has(String(q)) })) }
+      scoreRef.current = s
+      setScore(s)
+      save(s)
+    } catch (err) {
+      setError(err.message)
+    }
+    setChecking(false)
+  }
 
   const save = async (s) => {
     if (!s || !gateRef.current.complete) return
@@ -291,12 +340,51 @@ function BookPlayer({ item, studentId, onClose, onSaved }) {
 
 
   useEffect(() => {
-    if (gate.on && gate.complete && html) saveWorkshopWords(supabase, { url: item.url, html, title: item.title, studentId })
+    const src = html || workshopWordsSource(native)
+    if (gate.on && gate.complete && src) saveWorkshopWords(supabase, { url: item.url, html: src, title: item.title, studentId })
     if (gate.complete && scoreRef.current) save(scoreRef.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gate.complete])
 
   const waiting = gate.on && !gate.complete
+  if (native) {
+    const total = questionNumbers(native).length
+    const answered = questionNumbers(native).filter((q) => isAnswered(native, nativeAns, q)).length
+    return (
+      <PageFrame
+        title={item.title}
+        kicker={`Practice · ${qtypeLabel(item.question_type)}`}
+        error={error}
+        onClose={onClose}
+        score={score}
+        status={review ? (saved ? 'Score saved. It counts toward your weak-spot report.' : waiting ? `${gate.label} — finish the Workshop's word parts and your score is saved.` : 'Your answers are marked.') : `${answered} of ${total} answered — press Check when you finish.`}
+        body={
+          <NativePage
+            content={native}
+            answers={nativeAns}
+            onChange={(next) => {
+              setNativeAns(next)
+              saveNativeDraft(studentId, item.url, next)
+            }}
+            review={review}
+            locked={checking}
+            workshopDone={workshopDoneList(item.url, studentId)}
+            loadExtras={() => fetchExtras(item.url)}
+          />
+        }
+        action={
+          <button
+            type="button"
+            onClick={checkNative}
+            disabled={checking}
+            className="focus-ring h-10 shrink-0 rounded-[12px] bg-saffron px-3.5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:px-5"
+          >
+            {checking ? 'Checking…' : review ? 'Try again' : 'Check answers'}
+          </button>
+        }
+      />
+    )
+  }
   return (
     <PageFrame
       title={item.title}

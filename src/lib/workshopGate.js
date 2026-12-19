@@ -32,6 +32,9 @@ function readSaved(key) {
   return { total: null, done: [] }
 }
 
+/** Workshop parts already finished on this device (the site's own Reading screen shows their ticks). */
+export const workshopDoneList = (url, studentId) => readSaved(keyFor(url, studentId)).done
+
 export function useWorkshopGate(url, studentId, on) {
   const key = keyFor(url, studentId)
   const [prog, setProg] = useState(() => readSaved(key))
@@ -122,6 +125,12 @@ export function useWorkshopGate(url, studentId, on) {
 
 // Ask the page to open its Workshop.
 export function openWorkshop() {
+  // The site's own Reading screen (2026-12-19) listens for this; the old pages get the message below.
+  try {
+    window.dispatchEvent(new Event('ielts-open-workshop'))
+  } catch {
+    /* ignore */
+  }
   try {
     document.querySelector('iframe[data-ielts-page]')?.contentWindow?.postMessage({ type: 'ielts-open-workshop' }, '*')
   } catch {

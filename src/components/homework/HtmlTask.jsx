@@ -5,8 +5,10 @@ import PageFrame, { deleteDraft, forgetAutosave } from './PageFrame'
 import { createPortal } from 'react-dom'
 import { dropQueued, flushHandIns, isAuthError, isNetworkError, queueHandIn } from '../../lib/handinQueue'
 import { fetchPage } from '../../lib/fetchPage'
+import NativePage from '../practice/NativePage'
+import { NATIVE_RE, checkOnServer, clearNativeDraft, fetchExtras, workshopWordsSource, isAnswered, loadNativeDraft, nativeContent, questionNumbers, saveNativeDraft, serverCanMark, toServerAnswers } from '../../lib/nativePages'
 import WritingFeedback from './WritingFeedback'
-import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate } from '../../lib/workshopGate'
+import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate, workshopDoneList } from '../../lib/workshopGate'
 
 /*
  * One of Mr Ikromov's interactive HTML workshops set as homework
@@ -19,7 +21,7 @@ import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate } from 
  * or call window.reportScore(14, 18). Pages with a #scoreBig box
  * (the thematic Reading book, 2026-11-05) are read from that box only,
  * so the workshop games' own scores never count. The student then presses
- * "Hand in". If no score is found, it is handed in as done.
+ * "Hand in". If no score is found, it is handed in as done (not for the server-checked pages, see SERVER_CHECKED).
  */
 
 // Homework with a score is accepted from this percentage (2026-11-23).
@@ -47,6 +49,7 @@ found=found.filter(function(f){return f.m>0&&f.s>=0&&f.s<=f.m&&f.m<=200&&!/words
 var best=found[0];found.forEach(function(f){if(f.m>best.m||(f.m===best.m&&f.at>best.at))best=f});
 var seen={};var parts=found.filter(function(f){var k=f.label;if(seen[k])return false;seen[k]=1;return true}).slice(0,8).map(function(f){return{score:f.s,max:f.m,label:f.label.slice(0,80)}});
 post(best.s,best.m,parts)}
+var pgLast='';function progTell(){var d=0,t=0,m,pt=document.getElementById('pt');if(pt&&(m=(pt.textContent||'').match(/(\\d+)\\s*\\/\\s*(\\d+)\\s*exercises/i))){d=+m[1];t=+m[2]}else{var hs=document.querySelectorAll('[data-ex]');hs.forEach(function(h){if(h.classList.contains('quick'))return;if(/^\\s*Extra\\b/i.test((h.textContent||'').slice(0,40)))return;t++;if(h.classList.contains('complete'))d++})}if(!t)return;var k=d+'/'+t;if(k===pgLast)return;pgLast=k;parent.postMessage({type:'ielts-progress',done:d,total:t},'*')}
 var tt;function texts(){clearTimeout(tt);tt=setTimeout(function(){var out=[];document.querySelectorAll('textarea:not([data-noreport]),[contenteditable="true"]').forEach(function(el,i){var v=el.tagName==='TEXTAREA'?el.value:el.innerText;if(v&&v.trim().length>20)out.push({id:el.id||('box'+(i+1)),text:v.slice(0,20000)})});if(out.length)parent.postMessage({type:'ielts-workshop-text',texts:out},'*')},600)}
 function ovOpen(){var cf=document.getElementById('confirm');if(t1()&&cf&&cf.classList.contains('show'))return true;if(t1Res())return true;var wv=document.getElementById('workshopView');if(wv&&!wv.classList.contains('hidden')&&document.getElementById('essay'))return true;var o=document.getElementById('ws-overlay');if(o&&getComputedStyle(o).display!=='none')return true;var ms=document.querySelectorAll('.modal-overlay');for(var i=0;i<ms.length;i++){if(getComputedStyle(ms[i]).display!=='none')return true}return false}
 var mk=[];function marks(){if(!mk.length)return;if(!document.getElementById('ielts-mk-st')){var st=document.createElement('style');st.id='ielts-mk-st';st.textContent='.ielts-mk{box-shadow:0 0 0 3px #dc2626!important;border-radius:6px}'+mk.map(function(n){return '[data-q="'+n+'"]'}).join(',')+'{box-shadow:0 0 0 3px #dc2626!important;border-radius:6px}';document.head.appendChild(st)}document.querySelectorAll('.q-num,.footer__navbtn,.navbtn,.nb').forEach(function(el){var n=parseInt((el.textContent||'').replace(/[^0-9]/g,''),10);if(n&&mk.indexOf(n)>=0)el.classList.add('ielts-mk')})}
@@ -199,8 +202,8 @@ return false}
 function step(){var n=0;while(i<log.length){var s=log[i++];try{adv(vt+Math.min(+(s&&s[4])||0,600000));one(s)}catch(_){}n++;if(!s||s[0]!=='i'&&s[0]!=='g')break;if(n>40)break}if(i>=log.length){rst(fin,30);return}rst(step,2)}
 rst(step,0)}
 document.addEventListener('input',texts,true);
-document.addEventListener('click',function(){setTimeout(scan,500);setTimeout(scan,1500);texts();setTimeout(ovTell,80);setTimeout(wsProg,120)},true);
-document.addEventListener('DOMContentLoaded',function(){try{parent.postMessage({type:'ielts-ready'},'*')}catch(_){}try{mobile()}catch(_){}try{wsPhone()}catch(_){}try{hlSetup()}catch(_){}try{preSubmit()}catch(_){}try{fitTables()}catch(_){}try{new MutationObserver(function(){clearTimeout(window.__ielts_t);window.__ielts_t=setTimeout(function(){scan();try{fitTables()}catch(_){}try{wsProg()}catch(_){}try{wsProg2()}catch(_){}try{marks()}catch(_){}},400)}).observe(document.body,{subtree:true,childList:true,characterData:true})}catch(_){}});
+document.addEventListener('click',function(){setTimeout(scan,500);setTimeout(scan,1500);setTimeout(function(){try{progTell()}catch(_){}},600);texts();setTimeout(ovTell,80);setTimeout(wsProg,120)},true);
+document.addEventListener('DOMContentLoaded',function(){try{parent.postMessage({type:'ielts-ready'},'*')}catch(_){}try{mobile()}catch(_){}try{wsPhone()}catch(_){}try{hlSetup()}catch(_){}try{preSubmit()}catch(_){}try{fitTables()}catch(_){}try{new MutationObserver(function(){clearTimeout(window.__ielts_t);window.__ielts_t=setTimeout(function(){scan();try{progTell()}catch(_){}try{fitTables()}catch(_){}try{wsProg()}catch(_){}try{wsProg2()}catch(_){}try{marks()}catch(_){}},400)}).observe(document.body,{subtree:true,childList:true,characterData:true})}catch(_){}});
 document.addEventListener('drop',function(e){var el=e.target;if(!el||el.tagName!=='INPUT'||!el.classList.contains('gap'))return;var d='';try{d=e.dataTransfer.getData('text/plain')||''}catch(_){}var p=d.split('|');if(p.length!==2||p[0].charAt(0)!=='g'||!p[1])return;e.preventDefault();e.stopPropagation();el.value=p[1];el.dispatchEvent(new Event('input',{bubbles:true}));try{el.focus()}catch(_){}},true);
 var chipSel=null;document.addEventListener('click',function(e){var t=e.target;var c=t&&t.closest&&t.closest('.chip');if(c&&c.dataset&&c.dataset.id){chipSel=c.dataset.id;return}if(chipSel&&t&&t.tagName==='INPUT'&&t.classList.contains('gap')&&!t.value){t.value=chipSel;t.dispatchEvent(new Event('input',{bubbles:true}))}chipSel=null},true);
 /* AUDIO SAFETY NET (2026-11-09): some phones and in-app browsers (Telegram, Instagram) refuse to start audio inside the page, or lose it on a weak connection, and the student just hears nothing. Now a refused start shows a big "Tap to play the audio" button (a fresh tap is what those browsers need), a file that will not load says so with a Try again button, and both are reported to the site. */
@@ -231,6 +234,10 @@ export function withHelper(html, replaySeed = 0) {
   return helper + html
 }
 
+// Pages whose hand-in is checked by the server (anti-cheat, 2026-12-19, migration_150): the server writes the start
+// time, enforces the minimum time and the pass mark, and marks the answers where it has the keys.
+export const SERVER_CHECKED = /\/practice\/(grammar|vocabulary|vocabulary-advanced|listening|listening-pretest|reading|reading-single|reading-full)\//
+
 export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   // An extra task of Intensive IELTS (2026-12-19, migration_149): the same page, but handed in to
   // pcourse_extras instead of homework.
@@ -247,7 +254,61 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   const [check, setCheck] = useState(null) // Task 1 self-check: { got, tot }
   const [hasSubmit, setHasSubmit] = useState(false) // the page has its own Submit
   const [ask, setAsk] = useState(false) // 'Hand in without Submit?' sheet
+  // Until migration_150 is run on the database the new functions do not exist: then the page keeps the old
+  // hand-in route, so pushing this code before the SQL breaks nothing (2026-12-19).
+  const [legacy, setLegacy] = useState(false)
+  const serverChecked = !legacy && !task.extra && SERVER_CHECKED.test(task.html_url || '')
+  const [progress, setProgress] = useState(null) // Grammar / Vocabulary: { done, total } exercises finished
+  const [opened, setOpened] = useState(!serverChecked) // the server has written the start time
+  // The start time is written by the server, not by this page: it cannot be skipped or forged.
+  useEffect(() => {
+    if (!serverChecked || !task.id) return undefined
+    let cancelled = false
+    supabase.rpc('homework_open_page', { p_task_id: task.id }).then(({ error: e2 }) => {
+      if (cancelled) return
+      if (e2 && (e2.code === 'PGRST202' || /could not find the function/i.test(e2.message || ''))) {
+        setLegacy(true)
+        setOpened(true)
+      } else if (e2) setError(e2.message)
+      else setOpened(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [serverChecked, task.id])
   const [receipt, setReceipt] = useState(null) // { at, score, max, attempt_no, pending }
+  // The site's own screen for this page (2026-12-19): 'checking' | 'on' | 'off'. 'on' only when the page has
+  // site content AND the server can mark it; otherwise the old HTML page is shown as before.
+  const nativeCandidate = !task.extra && NATIVE_RE.test(task.html_url || '')
+  const [nativeState, setNativeState] = useState(nativeCandidate ? 'checking' : 'off')
+  const [native, setNative] = useState(null)
+  const [nativeAns, setNativeAns] = useState({})
+  const [nativeReview, setNativeReview] = useState(null)
+  useEffect(() => {
+    if (nativeState !== 'checking') return undefined
+    if (!serverChecked) {
+      setNativeState('off')
+      return undefined
+    }
+    if (!opened) return undefined
+    let cancelled = false
+    Promise.all([nativeContent(task.html_url), serverCanMark(task.html_url)]).then(([content, can]) => {
+      if (cancelled) return
+      if (content && can) {
+        rawRef.current = workshopWordsSource(content) // Workshop words -> My words, as with the old pages
+        setNative(content)
+        setNativeAns(loadNativeDraft(studentId, task.html_url))
+        setNativeState('on')
+      } else setNativeState('off')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [nativeState, serverChecked, opened, task.html_url, studentId])
+  const onNativeAns = (next) => {
+    setNativeAns(next)
+    saveNativeDraft(studentId, task.html_url, next)
+  }
   // Shadowing Studio pages: the student records their voice, so the frame
   // is given the microphone (these pages are our own files).
   const isShadow = /\/practice\/shadowing\//.test(task.html_url || '')
@@ -259,7 +320,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   // microphone; without it the sealed frame blocked the microphone even when the phone
   // had allowed it (2026-11-25).
   const [pageMic, setPageMic] = useState(false)
-  const gate = useWorkshopGate(task.html_url, studentId, needsWorkshop(task.html_url, html))
+  const gate = useWorkshopGate(task.html_url, studentId, needsWorkshop(task.html_url, html) || !!native?.workshop)
   useEffect(() => {
     if (gate.on && gate.complete) setError((e) => (/Workshop/.test(e) ? '' : e))
     // The Workshop's words go into the student's own list (My words).
@@ -267,6 +328,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   }, [gate.on, gate.complete, task.html_url, task.title, studentId])
 
   useEffect(() => {
+    if (nativeState !== 'off') return undefined // the site's own screen, or still deciding
     let cancelled = false
     fetchPage(task.html_url)
       .then((text) => {
@@ -289,13 +351,14 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     return () => {
       cancelled = true
     }
-  }, [task.html_url, isShadow, isFullReading, studentId])
+  }, [task.html_url, isShadow, isFullReading, studentId, nativeState])
 
   useEffect(() => {
     const onMessage = (e) => {
       const d = e.data
       if (d && d.type === 'ielts-workshop-score' && Number(d.max) > 0) setScore({ score: Number(d.score), max: Number(d.max), parts: Array.isArray(d.parts) ? d.parts.slice(0, 8) : [], qs: cleanQs(d.qs) })
       if (d && d.type === 'ielts-has-submit') setHasSubmit(true)
+      if (d && d.type === 'ielts-progress' && Number(d.total) > 0) setProgress({ done: Math.min(Number(d.done) || 0, Number(d.total)), total: Number(d.total) })
       if (d && d.type === 'ielts-writing-check' && Number(d.tot) > 0) setCheck({ got: Number(d.got) || 0, tot: Number(d.tot) })
       if (d && d.type === 'ielts-workshop-text' && Array.isArray(d.texts)) setTexts(d.texts.slice(0, 4).map((t) => ({ id: String(t.id || '').slice(0, 40), text: String(t.text || '').slice(0, 20000) })))
     }
@@ -386,9 +449,65 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     onChanged?.()
   }
 
+  // Hand-in from the site's own screen: only the answers are sent; the server marks them (2026-12-19).
+  const handInNative = async () => {
+    // Reading: the Workshop's word parts come first (the parts that show answers open after the hand-in).
+    if (!gate.complete) {
+      setError(`Finish the Workshop's word parts first (${gate.label}). Then hand in.`)
+      openWorkshop()
+      return
+    }
+    setSaving(true)
+    setError('')
+    const args = { p_task_id: task.id, p_score: null, p_max: null, p_details: { answers: toServerAnswers(native, nativeAns), screen: 'site' } }
+    const { data, error: rpcError } = await supabase.rpc('submit_homework_score2', args).then(
+      (r) => r,
+      (err) => ({ data: null, error: err })
+    )
+    setSaving(false)
+    if (rpcError) {
+      if (isNetworkError(rpcError) || isAuthError(rpcError)) {
+        queueHandIn(args, 'submit_homework_score2')
+        setDone({ attempt_no: 1, pending: true })
+        setReceipt({ at: new Date(), score: null, max: null, pending: true })
+        return
+      }
+      setError(rpcError.message)
+      return
+    }
+    dropQueued(task.id)
+    clearNativeDraft(studentId, task.html_url)
+    const row = Array.isArray(data) ? data[0] : data
+    setDone(row || { attempt_no: 1 })
+    setReceipt({ at: new Date(), score: row?.score ?? null, max: row?.max_score ?? null, attempt_no: row?.attempt_no || 1 })
+    checkOnServer(task.html_url, args.p_details.answers).then(setNativeReview, () => {})
+    supabase.rpc('homework_open_page', { p_task_id: task.id }).then(() => {}, () => {}) // a retake starts its own clock
+    flushHandIns()
+    onChanged?.()
+  }
+  const retryNative = () => {
+    setNativeReview(null)
+    setNativeAns({})
+    setDone(null)
+  }
+
   const handIn = async (force = false) => {
+    if (native) return handInNative()
+    // Pages checked by the server: no hand-in without the page's own score (2026-12-19).
+    if (serverChecked && !opened) {
+      setError('The page is still opening. Wait a moment, or reload the page, then hand in.')
+      return
+    }
+    if (serverChecked && progress && progress.done < progress.total) {
+      setError(`${progress.done} of ${progress.total} exercises finished. Finish every exercise, then hand in.`)
+      return
+    }
+    if (serverChecked && !score && !progress && hasSubmit) {
+      setError("Press the page's own Submit button first, so your answers are checked. Then hand in.")
+      return
+    }
     // The page's own Submit not pressed yet: nothing is checked (2026-11-07).
-    if (!force && !score && !isWriting && hasSubmit) {
+    if (!serverChecked && !force && !score && !isWriting && hasSubmit) {
       setAsk(true)
       return
     }
@@ -411,13 +530,14 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       // Writing has no score: the teacher marks the essay itself.
       p_score: score && !isWriting ? score.score : null,
       p_max: score && !isWriting ? score.max : null,
-      p_details: texts.length || score?.parts?.length || score?.qs?.length || check
-        ? { texts, parts: isWriting ? [] : score?.parts || [], qs: isWriting ? [] : score?.qs || [], ...(check ? { check } : {}) }
+      p_details: texts.length || score?.parts?.length || score?.qs?.length || check || progress
+        ? { texts, parts: isWriting ? [] : score?.parts || [], qs: isWriting ? [] : score?.qs || [], ...(check ? { check } : {}), ...(progress ? { progress } : {}) }
         : null,
     }
+    const rpcName = serverChecked ? 'submit_homework_score2' : 'submit_homework_score'
     const { data, error: rpcError } = await (isExtra
       ? supabase.rpc('pcourse_submit_extra', { p_extra: task.id, p_score: args.p_score, p_max: args.p_max, p_details: args.p_details })
-      : supabase.rpc('submit_homework_score', args)
+      : supabase.rpc(rpcName, args)
     ).then(
       (r) => r,
       (err) => ({ data: null, error: err })
@@ -430,7 +550,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       }
       // No internet: keep it on this device and send it later (2026-11-07).
       if ((isNetworkError(rpcError) || isAuthError(rpcError)) && !isWriting) {
-        queueHandIn(args)
+        queueHandIn(args, rpcName)
         setDone({ attempt_no: 1, pending: true })
         setReceipt({ at: new Date(), score: score?.score ?? null, max: score?.max ?? null, pending: true })
         return
@@ -451,6 +571,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     const row = Array.isArray(data) ? data[0] : data
     setDone(row || { attempt_no: 1 })
     if (!isWriting) setReceipt({ at: new Date(), score: score?.score ?? null, max: score?.max ?? null, attempt_no: row?.attempt_no || 1 })
+    if (serverChecked) supabase.rpc('homework_open_page', { p_task_id: task.id }).then(() => {}, () => {}) // a retake starts its own clock
     flushHandIns()
     onChanged?.()
     // Writing: the AI marks the essay (about a minute).
@@ -459,7 +580,15 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   }
 
   const words = texts.length ? texts[0].text.trim().split(/\s+/).filter(Boolean).length : 0
-  const status = done?.pending
+  const nativeTotal = native ? questionNumbers(native).length : 0
+  const nativeDone = native ? questionNumbers(native).filter((q) => isAnswered(native, nativeAns, q)).length : 0
+  const status = native && !done && gate.on && !gate.complete
+    ? `${gate.label} — finish the Workshop's word parts, then hand in.`
+    : native && !done
+    ? `${nativeDone} of ${nativeTotal} answered — press Hand in when you finish. Your answers are marked by the site.`
+    : native && nativeReview
+    ? `${nativeReview.score} / ${nativeReview.max} — look at your answers below.`
+    : done?.pending
     ? 'Saved on this device — it is sent as soon as the internet is back.'
     : done
     ? isWriting && aiOn === false
@@ -471,6 +600,8 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       ? words
         ? `${words} words${check ? ` · self-check ${check.got}/${check.tot}` : ''} — press Hand in when you finish. Your essay is sent with it.`
         : 'Write your essay in the page, then press Hand in.'
+      : serverChecked && progress && progress.done < progress.total
+      ? `${progress.done} of ${progress.total} exercises finished — finish every exercise, then hand in.`
       : gate.on && !gate.complete
         ? `${gate.label} — finish every Workshop part, then hand in.${score ? ' Your score is waiting.' : ''}`
         : score && score.max > 0 && Math.round((score.score / score.max) * 100) < PASS_PERCENT
@@ -493,16 +624,17 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     <PageFrame
       title={task.title || 'Practice page'}
       kicker={isExtra ? 'Extra task' : 'Homework'}
-      html={html}
+      html={native ? null : html}
       mic={isShadow || isFullReading || pageMic}
       draftId={isExtra ? null : task.id}
       error={error}
       onClose={leave}
-      score={isWriting ? null : score}
+      score={native ? (nativeReview ? { score: nativeReview.score, max: nativeReview.max } : null) : isWriting ? null : score}
       badge={isWriting ? `${words}w` : null}
       status={showFb ? 'AI feedback on your hand-in' : status}
       cover={showFb && fb ? <FeedbackCover fb={fb} onBack={() => setShowFb(false)} onRetry={() => runMarking(fb.id, fb.results)} /> : null}
       onCloseCover={() => setShowFb(false)}
+      body={native ? <NativePage content={native} answers={nativeAns} onChange={onNativeAns} review={nativeReview} locked={saving || (!!done && !nativeReview)} workshopDone={workshopDoneList(task.html_url, studentId)} loadExtras={() => fetchExtras(task.html_url)} /> : null}
       action={
         <>
           {fb && !showFb && (
@@ -534,12 +666,12 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
           ) : (
             <button
               type="button"
-              onClick={() => handIn()}
-              disabled={saving || !html}
+              onClick={() => (native && nativeReview ? retryNative() : handIn())}
+              disabled={saving || (!html && !native)}
               title={status}
               className="focus-ring h-10 shrink-0 rounded-[12px] bg-saffron px-3.5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:px-5"
             >
-              {saving ? 'Handing in…' : done ? '✓ Hand in again' : 'Hand in'}
+              {saving ? 'Handing in…' : native && nativeReview ? 'Try again' : done ? '✓ Hand in again' : 'Hand in'}
             </button>
           )}
         </>
