@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { groupColour, groupDisplayName } from '../../lib/groupLook'
-import CourseResult from '../../components/course/CourseResult'
 import CourseResultsBoard from '../../components/course/CourseResultsBoard'
+import CourseProgressBoard from '../../components/course/CourseProgressBoard'
 import CourseHomework from '../../components/course/CourseHomework'
 import ExtrasAdmin from '../../components/course/ExtrasAdmin'
 import { FlagsTab, PointsTab, StarsTab } from '../../components/course/GameAdmin'
-import { readAll } from '../../lib/pcourseGame'
-import { PART_LABEL, RESULT_COLS, RESULT_LABEL, RESULT_ORDER, byPart, expectedStep, niceDate, resultText, splitLessonFile, uploadLesson, ymd } from '../../lib/pcourse'
+import { niceDate, splitLessonFile, uploadLesson, ymd } from '../../lib/pcourse'
 
 /*
  * PRACTICE COURSE — teacher side (2026-12-18).
  *   Students  : tick students (one, many, a whole group) and enrol them; add new group members; remove.
- *   Progress  : every enrolled student against the 20 lessons; unlock a lesson by hand; mark a part done by hand.
+ *   Progress  : components/course/CourseProgressBoard.jsx: each student as a track of the 20 lessons; unlock a lesson or mark a part done by hand.
  *   Results   : the day's board (components/course/CourseResultsBoard.jsx): one row per student, R/L/W/S bands, summary, what needs your band.
  *   Extras    : extra tasks for chosen students, outside the 20 lessons (migration_149).
  *   Homework  : who did the normal homework and the extras, in one table.
@@ -82,7 +81,7 @@ export default function PracticeCourseAdmin() {
         ))}
       </div>
       {tab === 'students' && <StudentsTab course={course} />}
-      {tab === 'progress' && <ProgressTab course={course} steps={steps} />}
+      {tab === 'progress' && <CourseProgressBoard course={course} steps={steps} />}
       {tab === 'results' && <CourseResultsBoard course={course} steps={steps} />}
       {tab === 'extras' && <ExtrasAdmin course={course} />}
       {tab === 'homework' && <CourseHomework course={course} />}
@@ -292,198 +291,6 @@ function StudentsTab({ course }) {
     </section>
   )
 }
-
-/* ====================== PROGRESS ====================== */
-
-function ProgressTab({ course, steps }) {
-  const [rows, setRows] = useState(null)
-  const [people, setPeople] = useState([])
-  const [unlocks, setUnlocks] = useState([])
-  const [sel, setSel] = useState(null) // { student, step }
-  const [note, setNote] = useState('')
-  const [results, setResults] = useState([])
-  const [openId, setOpenId] = useState(null)
-  const [extras, setExtras] = useState({}) // student -> { done, all }
-
-  const load = useCallback(async () => {
-    const [e, off] = await Promise.all([
-      supabase.from('pcourse_enrolments').select('student_id, enrolled_at, profiles:student_id(full_name)').eq('course_id', course.id),
-      supabase.from('pcourse_days_off').select('day'),
-    ])
-    const daysOff = new Set((off.data || []).map((d) => d.day))
-    const ids = (e.data || []).map((r) => r.student_id)
-    setPeople(
-      (e.data || [])
-        .map((r) => ({ id: r.student_id, name: r.profiles?.full_name || 'Student', expected: expectedStep(r.enrolled_at, course.starts_on, daysOff) }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    )
-    if (!ids.length) {
-      setRows([])
-      setUnlocks([])
-      return
-    }
-    const [p, u, res] = await Promise.all([
-      readAll(() => supabase.from('pcourse_progress').select('student_id, step_id, parts, started_at, finished_at, updated_at').in('student_id', ids).order('student_id').order('step_id')),
-      supabase.from('pcourse_unlocks').select('student_id, step_id').in('student_id', ids),
-      readAll(() => supabase.from('pcourse_results').select(RESULT_COLS).in('student_id', ids).order('id')),
-    ])
-    const x = await readAll(() => supabase.from('pcourse_extras').select('student_id, submitted_at').in('student_id', ids).order('id'))
-    const count = {}
-    ;(x.data || []).forEach((r) => {
-      const c = (count[r.student_id] ||= { done: 0, all: 0 })
-      c.all += 1
-      if (r.submitted_at) c.done += 1
-    })
-    setExtras(count)
-    setResults(res.data || [])
-    setRows(p.data || [])
-    setUnlocks(u.data || [])
-  }, [course.id, course.starts_on])
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const cell = useMemo(() => {
-    const m = {}
-    ;(rows || []).forEach((r) => {
-      m[`${r.student_id}:${r.step_id}`] = r
-    })
-    return m
-  }, [rows])
-  const unlocked = useMemo(() => new Set(unlocks.map((u) => `${u.student_id}:${u.step_id}`)), [unlocks])
-
-  const unlock = async (studentId, stepId) => {
-    const { error } = await supabase.from('pcourse_unlocks').upsert({ student_id: studentId, step_id: stepId }, { onConflict: 'student_id,step_id' })
-    setNote(error ? `Could not unlock: ${error.message}` : 'Unlocked. The student can open it now.')
-    load()
-  }
-  const markPart = async (studentId, stepId, part) => {
-    const { error } = await supabase.rpc('pcourse_teacher_mark_part', { p_student: studentId, p_step: stepId, p_part: part })
-    setNote(error ? `Could not mark: ${error.message}` : `${PART_LABEL[part] || part} marked as done.`)
-    load()
-  }
-
-  if (rows === null) return <p className="text-sm font-semibold text-mist">Loading…</p>
-  if (!people.length) return <p className={`${card} p-5 text-sm font-semibold text-paper-dim`}>Nobody is enrolled yet. Enrol students in the Students tab.</p>
-
-  const selStep = sel && steps.find((s) => s.id === sel.step)
-  const selRow = sel && cell[`${sel.student}:${sel.step}`]
-  const selResults = sel ? byPart(results.filter((r) => r.student_id === sel.student && r.step_id === sel.step)) : {}
-  const selName = sel && people.find((p) => p.id === sel.student)?.name
-
-  return (
-    <section className={`${card} p-4 sm:p-5`}>
-      <h2 className="text-[18px] font-extrabold text-paper">Progress</h2>
-      <p className="mt-1 text-sm font-semibold text-paper-dim">
-        ✓ finished · ● started · empty = not started. Click a box to see scores and essays, unlock the lesson, or mark a part done by hand.
-      </p>
-      <div className="mt-4 overflow-x-auto rounded-[16px] border border-line">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead>
-            <tr className="bg-panel-2 text-left text-xs font-extrabold text-paper-dim">
-              <th className="sticky left-0 bg-panel-2 px-3 py-2">Student</th>
-              <th className="px-2 py-2">Done</th>
-              <th className="px-2 py-2">Behind</th>
-              {steps.map((s) => (
-                <th key={s.id} className="px-1 py-2 text-center" title={s.title}>
-                  {s.position}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((p) => {
-              const done = steps.filter((s) => cell[`${p.id}:${s.id}`]?.finished_at).length
-              const behind = Math.max(0, Math.min(p.expected - 1, steps.length) - done)
-              return (
-                <tr key={p.id} className="border-t border-line">
-                  <td className="sticky left-0 max-w-[180px] truncate bg-panel px-3 py-2 font-extrabold text-paper">
-                    {p.name}
-                    {extras[p.id] && <span className="block text-xs font-bold text-paper-dim">Extras {extras[p.id].done}/{extras[p.id].all}</span>}
-                  </td>
-                  <td className="px-2 py-2 font-extrabold text-paper-dim">{done}/{steps.length}</td>
-                  <td className={`px-2 py-2 font-extrabold ${behind >= 2 ? 'text-coral' : 'text-paper-dim'}`}>{behind || '–'}</td>
-                  {steps.map((s) => {
-                    const r = cell[`${p.id}:${s.id}`]
-                    const k = `${p.id}:${s.id}`
-                    const on = sel && sel.student === p.id && sel.step === s.id
-                    return (
-                      <td key={s.id} className="px-0.5 py-1 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSel({ student: p.id, step: s.id })
-                            setOpenId(null)
-                          }}
-                          title={`${p.name} · ${s.title}`}
-                          className={`focus-ring h-7 w-7 rounded-[8px] text-xs font-extrabold ${r?.finished_at ? 'bg-brass text-onbrass' : r ? 'bg-saffron text-[#17213a]' : unlocked.has(k) ? 'bg-panel-2 text-paper ring-1 ring-inset ring-brass' : 'bg-panel-2 text-mist ring-1 ring-inset ring-line'} ${on ? 'outline outline-2 outline-offset-1 outline-brass' : ''}`}
-                        >
-                          {r?.finished_at ? '✓' : r ? '●' : unlocked.has(k) ? '🔓' : ''}
-                        </button>
-                      </td>
-                    )
-                  })}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {sel && selStep && (
-        <div className="mt-4 rounded-[16px] bg-panel-2 p-4">
-          <p className="text-sm font-extrabold text-paper">
-            {selName} · {selStep.title}
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-1.5">
-            {(selStep.required_parts || []).map((part) => {
-              const ok = (selRow?.parts || []).includes(part)
-              return (
-                <li key={part} className="flex items-center gap-1">
-                  <span className={`rounded-[10px] px-2 py-1 text-xs font-extrabold ${ok ? 'bg-brass text-onbrass' : 'bg-panel text-paper-dim ring-1 ring-inset ring-line'}`}>
-                    {ok ? '✓ ' : ''}
-                    {PART_LABEL[part] || part}
-                  </span>
-                  {!ok && (
-                    <button type="button" className="focus-ring rounded-[8px] px-1.5 py-1 text-xs font-extrabold text-brass underline" onClick={() => markPart(sel.student, sel.step, part)}>
-                      mark done
-                    </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {Object.keys(selResults).length > 0 && (
-            <div className="mt-3 flex flex-col gap-3">
-              <div className="flex flex-wrap gap-1.5">
-                {RESULT_ORDER.filter((p) => selResults[p]).map((p) => (
-                  <button key={p} type="button" aria-pressed={openId === selResults[p].id} onClick={() => setOpenId(openId === selResults[p].id ? null : selResults[p].id)} className={`focus-ring h-9 rounded-[12px] px-3 text-xs font-extrabold ${openId === selResults[p].id ? 'bg-brass text-onbrass' : 'bg-panel text-paper ring-1 ring-inset ring-line'}`}>
-                    {RESULT_LABEL[p]}: {resultText(selResults[p])}
-                  </button>
-                ))}
-              </div>
-              {openId && <CourseResult key={openId} id={openId} step={asStep(selStep)} teacher onChanged={load} />}
-            </div>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={btnSoft} onClick={() => unlock(sel.student, sel.step)}>
-              Unlock this lesson for {selName?.split(' ')[0]}
-            </button>
-            <button type="button" className={btnSoft} onClick={() => setSel(null)}>
-              Close
-            </button>
-          </div>
-        </div>
-      )}
-      {note && <p className="mt-3 rounded-[12px] bg-panel-2 px-3 py-2 text-sm font-bold text-paper">{note}</p>}
-    </section>
-  )
-}
-
-// A course row in the form the shared student components use.
-const asStep = (s) => ({ step_id: s.id, step_no: s.position, title: s.title, speaking_count: s.speaking_count })
-
-/* ====================== RESULTS (by day) ====================== */
 
 /* ====================== LESSONS (names + files) ====================== */
 
