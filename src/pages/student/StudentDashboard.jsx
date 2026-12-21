@@ -27,6 +27,7 @@ import NotificationSetupGate from '../../components/NotificationSetupGate'
 import { useSessionState, writeSession } from '../../lib/sessionState'
 import { homeworkState } from '../../lib/skills'
 import { usePcourseEnrolled } from '../../lib/pcourse'
+import { useFoundationEnrolled } from '../../lib/fcourse'
 
 const GroupChats = lazyWithReload(() => import('../../components/GroupChats'))
 const Leaderboard = lazyWithReload(() => import('../../components/Leaderboard'))
@@ -37,6 +38,7 @@ const HowToUseGuide = lazyWithReload(() => import('../../components/HowToUseGuid
 const CoursesPage = lazyWithReload(() => import('./CoursesPage'))
 const BooksPage = lazyWithReload(() => import('./BooksPage'))
 const PracticeCoursePage = lazyWithReload(() => import('./PracticeCoursePage'))
+const FoundationCoursePage = lazyWithReload(() => import('./FoundationCoursePage'))
 const MyProgress = lazyWithReload(() => import('./MyProgress'))
 
 // My progress nav icon (2026-11-02).
@@ -691,6 +693,7 @@ const messageId = linkParts[2] || null
   // than one natural grouping, which happens once Mock Exams lands.
   // Practice course (2026-12-18): the tab exists only for students the teacher enrolled.
   const inCourse = usePcourseEnrolled(profile?.id)
+  const inFoundation = useFoundationEnrolled(profile?.id)
 
   const sections = useMemo(
     () => [
@@ -702,6 +705,7 @@ const messageId = linkParts[2] || null
           { key: 'homework', label: 'Homework', icon: IconHomework },
           { key: 'books', label: 'Practice', icon: IconBooks, subtitle: 'Reading and listening books to practise on your own.' },
           ...(inCourse ? [{ key: 'pcourse', label: 'Intensive IELTS', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
+          ...(inFoundation ? [{ key: 'fcourse', label: 'IELTS Foundation', icon: IconBooks, subtitle: '36 lessons in 3 months: class page and Workbook.' }] : []),
           { key: 'progress', label: 'My progress', icon: IconProgress },
         ],
       },
@@ -729,7 +733,7 @@ const messageId = linkParts[2] || null
         ],
       },
     ],
-    [inCourse]
+    [inCourse, inFoundation]
   )
 
   /*
@@ -1175,6 +1179,7 @@ const messageId = linkParts[2] || null
         {tab === 'books' && <BooksPage studentId={profile.id} />}
 
         {tab === 'pcourse' && inCourse && <PracticeCoursePage studentId={profile.id} />}
+        {tab === 'fcourse' && inFoundation && <FoundationCoursePage user={{ id: profile.id }} profile={profile} />}
 
         {tab === 'progress' && <MyProgress studentId={profile.id} />}
 

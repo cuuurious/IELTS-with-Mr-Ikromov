@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { handleFcourse } from './fcourse.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -1398,6 +1399,10 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: message }, 500)
       }
     }
+
+    // Foundation course (migration_153): handles action 'fcourse_mark' only
+    const fc = await handleFcourse({ action, payload, admin, caller, callerIsTeacher, openaiKey, jsonResponse, deps: { TEXT_MODEL, DEFAULT_WRITING_CRITERIA, DEFAULT_SPEAKING_CRITERIA, WRITING_TASK_SCHEMA, SPEAKING_TASK_SCHEMA, callOpenAiResponses, extractOutputText, parseJsonLoose, transcribeAudio, buildWritingTaskPrompt, buildSpeakingTaskPrompt } })
+    if (fc) return fc
 
     /*
      * ============================================================
