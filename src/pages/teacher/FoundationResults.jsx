@@ -203,12 +203,12 @@ function Setup({ group }) {
 const deckPath = (n, kind) => `lesson-${String(n).padStart(2, '0')}/deck-${kind}.pptx`
 function Decks() {
   const [month, setMonth] = useState(1)
-  const [have, setHave] = useState({}) // 'n:kind' -> size in MB
+  const [have, setHave] = useState(null) // null while loading, then 'n:kind' -> size in MB
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   useEffect(() => {
     let off = false
-    setHave({})
+    setHave(null)
     const lessons = Array.from({ length: 12 }, (_, i) => (month - 1) * 12 + i + 1)
     Promise.all(
       lessons.map((n) =>
@@ -237,9 +237,9 @@ function Decks() {
     setMsg(`Lesson ${n} (${kind === 'class' ? 'class' : 'Workbook'}) is downloading. Open the file in PowerPoint and press F5 to show it on the screen.`)
   }
   const Btn = ({ n, kind, label }) => {
-    const size = have[`${n}:${kind}`]
+    const size = have?.[`${n}:${kind}`]
     return size === undefined
-      ? <span className="flex h-10 items-center rounded-[14px] border border-dashed border-line px-3 text-xs font-bold text-mist">{label}: not uploaded</span>
+      ? <span className="flex h-10 items-center rounded-[14px] border border-dashed border-line px-3 text-xs font-bold text-mist">{label}: {have ? 'not uploaded' : 'checking…'}</span>
       : <button type="button" disabled={busy === `${n}:${kind}`} onClick={() => open(n, kind)} className="h-10 rounded-[14px] bg-brass px-4 text-sm font-extrabold text-onbrass disabled:opacity-60">{busy === `${n}:${kind}` ? 'Preparing…' : `${label} · ${size} MB`}</button>
   }
   return (
@@ -270,10 +270,6 @@ export default function FoundationResults() {
   const tabs = useMemo(() => [['day', 'Day'], ['course', 'Course'], ['setup', 'Setup'], ['decks', 'Decks']], [])
   return (
     <div className="flex flex-col gap-5 pb-16">
-      <section className="registan-band rounded-[28px] px-5 py-6 sm:px-8 sm:py-7">
-        <h1 className="font-brand text-[24px] font-semibold leading-tight text-onband sm:text-[30px]">Foundation results</h1>
-        <p className="mt-1 text-sm font-semibold text-onband-dim">Day view, whole course, group schedule</p>
-      </section>
       <div>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <select value={group} onChange={(e) => setGroup(e.target.value)} className="h-10 rounded-[14px] border border-line bg-transparent px-3 text-sm font-extrabold" aria-label="Group">{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>

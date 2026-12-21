@@ -15,6 +15,7 @@ const TONE = {
   open: 'bg-panel-2 text-brass',
   none: 'bg-panel-2 text-mist',
 }
+const lessonName = (l) => (!l.title || l.title === `Lesson ${l.lesson}` ? `Lesson ${l.lesson}` : `Lesson ${l.lesson} · ${l.title}`)
 const Chip = ({ chip }) => <span className={`inline-flex h-7 items-center rounded-xl px-2.5 text-[12px] font-extrabold ${TONE[chip.tone]}`}>{chip.text}</span>
 
 function Padlock({ className = 'h-5 w-5' }) {
@@ -79,17 +80,13 @@ export default function FoundationCoursePage({ user, profile }) {
 
   return (
     <div className="flex flex-col gap-5 pb-16">
-      <section className="registan-band rounded-[28px] px-5 py-6 sm:px-8 sm:py-7">
-        <h1 className="font-brand text-[24px] font-semibold leading-tight text-onband sm:text-[30px]">Foundation course</h1>
-        <p className="mt-1 text-sm font-semibold text-onband-dim">36 lessons · class page and Workbook for each</p>
-        <div className="mt-4 flex gap-2" role="tablist">
-          {[['lessons', 'Lessons'], ['progress', 'My progress']].map(([k, t]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`focus-ring h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-white text-[#17213a]' : 'bg-white/15 text-onband'}`}>
-              {t}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="flex gap-2" role="tablist">
+        {[['lessons', 'Lessons'], ['progress', 'My progress']].map(([k, t]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`focus-ring h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-saffron text-onsaffron' : 'border border-line'}`}>
+            {t}
+          </button>
+        ))}
+      </div>
 
       {tab === 'progress' ? (
         <FoundationProgress />
@@ -102,7 +99,7 @@ export default function FoundationCoursePage({ user, profile }) {
           {today && (
             <div className="mb-8 rounded-[20px] border border-line bg-panel p-5">
               <p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">{today.catchup ? 'Catch-up lesson' : 'Today'}</p>
-              <p className="mt-1 font-brand text-[20px] font-semibold">Lesson {today.lesson} · {today.title}</p>
+              <p className="mt-1 font-brand text-[20px] font-semibold">{lessonName(today)}</p>
               <p className="mt-1 text-sm font-semibold text-mist">{partsDone(today)} of {TOTAL_PARTS} parts finished{today.due_at && !today.catchup ? ` · due ${fmtWhen(today.due_at)}` : ''}</p>
               <button type="button" onClick={() => setPlay({ lesson: today.lesson, kind: (today.class_parts?.length || 0) >= PARTS_OF.class.length ? 'workbook' : 'class' })} className="focus-ring mt-4 h-12 rounded-[14px] bg-saffron px-6 text-[15px] font-extrabold text-onsaffron">
                 Continue
@@ -123,9 +120,9 @@ export default function FoundationCoursePage({ user, profile }) {
                         <div className="flex items-center gap-3">
                           {locked ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-panel-2 text-mist"><Padlock /></span> : <Ring done={partsDone(l)} />}
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[15px] font-extrabold">{l.lesson}. {l.title}</p>
+                            <p className="truncate text-[15px] font-extrabold">{lessonName(l)}</p>
                             <p className="text-[12px] font-semibold text-mist">
-                              {locked ? `Opens ${fmtWhen(l.open_at)}` : l.finished ? `${l.points || 0} points${l.pct != null ? ` · ${Math.round(l.pct)}%` : ''}` : l.catchup ? 'No deadline' : l.due_at ? `Due ${fmtWhen(l.due_at)}` : ''}
+                              {locked ? (l.open_at ? `Opens ${fmtWhen(l.open_at)}` : `Opens after you finish Lesson ${l.lesson - 1}`) : l.finished ? `${l.points || 0} points${l.pct != null ? ` · ${Math.round(l.pct)}%` : ''}` : l.catchup ? 'No deadline' : l.due_at ? `Due ${fmtWhen(l.due_at)}` : ''}
                             </p>
                           </div>
                           <Chip chip={chip} />
