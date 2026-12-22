@@ -248,6 +248,7 @@ export const LABELS = {
   good: { text: 'Good', tone: 'pass', hint: 'Every opened lesson passed.' },
   needs_attention: { text: 'Needs attention', tone: 'prog', hint: 'One or two lessons not passed, or a Late lesson.' },
   behind: { text: 'Behind', tone: 'fail', hint: 'Three or more lessons not passed or not done.' },
+  started: { text: 'In progress', tone: 'open', hint: 'The lessons of this month are still before their deadline.' },
 }
 
 /* ---------------- teacher ---------------- */

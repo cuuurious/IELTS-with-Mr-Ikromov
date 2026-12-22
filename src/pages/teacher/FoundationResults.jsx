@@ -15,8 +15,8 @@ const SHORT = { listen: 'Listening', read: 'Reading', lb_listen: 'Lang. box L', 
 const shortName = (kind, part) => (kind === 'workbook' && part === 'write' ? 'Essay' : SHORT[part])
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const STATUS_WORD = { open: 'Open', catchup: 'Catch-up', locked: 'Not open yet' }
-const LABEL_TONE = { pass: 'bg-reading-tint text-reading', prog: 'bg-writing-tint text-writing', fail: 'bg-urgent-tint text-coral' }
-const LABEL_ORDER = { behind: 0, needs_attention: 1, good: 2, on_track: 3 }
+const LABEL_TONE = { pass: 'bg-reading-tint text-reading', prog: 'bg-writing-tint text-writing', fail: 'bg-urgent-tint text-coral', open: 'bg-listening-tint text-listening' }
+const LABEL_ORDER = { behind: 0, needs_attention: 1, started: 2, good: 3, on_track: 4 }
 const cellText = (kind, part, c) => {
   if (!c) return ''
   return isBandPart(kind, part) ? (c.band != null ? Number(c.band).toFixed(1) : '') : c.pct != null ? `${Math.round(c.pct)}%` : ''
@@ -185,7 +185,7 @@ function Work({ a, kind, part, keys }) {
       <Box title="Answers">
         <div className="overflow-x-auto rounded-[14px] border border-line">
           <table className="w-full text-left text-[13px] font-semibold">
-            <thead className="text-[12px] text-mist"><tr className="border-b border-line"><th className="p-2">#</th><th className="p-2">Student wrote</th><th className="p-2">Correct answer</th></tr></thead>
+            <thead className="text-[12px] text-mist"><tr className="border-b border-line"><th className="p-2">#</th><th className="p-2">Student wrote</th>{keys && <th className="p-2">Correct answer</th>}</tr></thead>
             <tbody>{ids.map((id) => {
               const given = showAns(ans[id])
               const ok = keys?.items?.[id]?.a || []
@@ -193,13 +193,14 @@ function Work({ a, kind, part, keys }) {
               return (
                 <tr key={id} className="border-b border-line last:border-0">
                   <td className="p-2 text-mist">{/^\d+$/.test(id) ? Number(id) + (ids.includes('0') ? 1 : 0) : /^g\d+$/.test(id) ? `Group ${Number(id.slice(1)) + 1}` : id}</td>
-                  <td className={`p-2 ${!given ? 'text-mist' : same ? 'text-reading' : 'text-coral'}`}>{given || '(empty)'}</td>
-                  <td className="p-2">{ok.map(showAns).join(' / ')}</td>
+                  <td className={`p-2 ${!given ? 'text-mist' : !keys ? '' : same ? 'text-reading' : 'text-coral'}`}>{given || '(empty)'}</td>
+                  {keys && <td className="p-2">{ok.map(showAns).join(' / ')}</td>}
                 </tr>)
             })}</tbody>
           </table>
         </div>
-        <p className="mt-1 text-[12px] font-semibold text-mist">Green: the same as a correct answer. Red: different (the site's marking also accepts small spelling variants, so check these yourself).</p>
+        {!keys && <p className="mt-1 text-[12px] font-semibold text-mist">The correct answers cannot be shown yet.</p>}
+        {keys && <p className="mt-1 text-[12px] font-semibold text-mist">Green: the same as a correct answer. Red: different (the site's marking also accepts small spelling variants, so check these yourself).</p>}
       </Box>
     )
   }
@@ -214,7 +215,8 @@ function Attempts({ row, lesson, kind, part, onClose }) {
   useEffect(() => { teacherAttempts(row.student_id, lesson, kind, part).then((l) => { setList(l); setShown((s) => s ?? l[l.length - 1]?.id ?? null) }, (e) => setMsg(e.message)) }, [row, lesson, kind, part])
   useEffect(() => {
     if (!needsKeys(kind, part)) return
-    supabase.from('fcourse_keys').select('keys').eq('lesson', lesson).eq('kind', kind).eq('part', part).maybeSingle().then(({ data }) => setKeys(data?.keys || null))
+    // migration 161: students can never read keys; teachers read them through this function
+    supabase.rpc('fcourse_teacher_keys', { p_lesson: lesson, p_kind: kind, p_part: part }).then(({ data }) => setKeys(data || null), () => setKeys(null))
   }, [lesson, kind, part])
   const [busy, setBusy] = useState('')
   // the AI could not mark it (no credits, no connection): the teacher can send the same work again
@@ -283,7 +285,7 @@ async function loadOverview(running, groupName) {
         student_id: r.student_id, name: r.name, group_id: s.group_id, group: groupName(s.group_id), lessonNow: now,
         cls: (at(now, 'class')?.parts || []).length, wb: (at(now, 'workbook')?.parts || []).length,
         todayDone: !!boxes.find((b) => b.lesson === now)?.finished,
-        finished: done.length, opened: boxes.filter((b) => b.status !== 'locked').length,
+        finished: done.length, opened: boxes.filter((b) => b.finished || b.status === 'open').length,
         late: boxes.filter((b) => b.late).length,
         avg: done.length ? Math.round(done.reduce((a, b) => a + (b.pct || 0), 0) / done.length) : null,
         points: r.points || 0, last, label: (r.labels || [])[monthOf(now) - 1] || null, labels: r.labels || [], boxes,
