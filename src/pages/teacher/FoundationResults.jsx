@@ -1,29 +1,221 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import {
-  LABELS, PARTS_OF, announceDayOff, courseState, markAttempt, startCourse, stopCourse, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
+  LABELS, PARTS_OF, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
   teach, teacherAttempts, teacherCourse, teacherDay, unlockRetake,
 } from '../../lib/fcourse'
 
 /*
- * FOUNDATION: teacher results, group setup, Teach, retake unlock (2026-12-20).
- * Design: boards "Teacher day" and "Teacher course" in the Foundation design artifact.
- * Tabs: Day (one lesson, 9+9 part columns), Course (36 boxes per student), Setup (schedule, end date, days off), Decks (teacher-only PowerPoint decks).
- * A retake unlock gives practice only: no new points.
+ * FOUNDATION: teacher page (2026-12-20, made clearer 2026-12-22).
+ * Tabs: All students (every Foundation student of every running group, one row each, click for the details),
+ * One lesson (one group, one lesson, every part), Course map (36 boxes per student), Setup (schedule, start, days off),
+ * Decks (teacher-only PowerPoint decks). A retake unlock gives practice only: no new points.
  */
-const SHORT = { listen: 'Listen', read: 'Read', lb_listen: 'LB listen', lb_read: 'LB read', translation: 'Transl.', script: 'Script', art: 'Ideas', lab: 'Lab', write: 'Write', speak: 'Speak' }
+const SHORT = { listen: 'Listening', read: 'Reading', lb_listen: 'Lang. box L', lb_read: 'Lang. box R', translation: 'Translation', script: 'Script', art: 'Ideas talk', lab: 'Vocab lab', write: 'Writing', speak: 'Speaking' }
+const shortName = (kind, part) => (kind === 'workbook' && part === 'write' ? 'Essay' : SHORT[part])
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const STATUS_WORD = { open: 'Open', catchup: 'Catch-up', locked: 'Not open yet' }
+const LABEL_TONE = { pass: 'bg-reading-tint text-reading', prog: 'bg-writing-tint text-writing', fail: 'bg-urgent-tint text-coral' }
+const LABEL_ORDER = { behind: 0, needs_attention: 1, good: 2, on_track: 3 }
 const cellText = (kind, part, c) => {
   if (!c) return ''
-  const v = isBandPart(kind, part) ? (c.band != null ? Number(c.band).toFixed(1) : '') : c.pct != null ? `${Math.round(c.pct)}%` : ''
-  return v
+  return isBandPart(kind, part) ? (c.band != null ? Number(c.band).toFixed(1) : '') : c.pct != null ? `${Math.round(c.pct)}%` : ''
 }
 const tone = (c) => (!c ? 'bg-panel-2 text-mist' : c.passed ? 'bg-reading-tint text-reading' : 'bg-urgent-tint text-coral')
+const boxTone = (b) => (b.status === 'locked' ? 'bg-panel-2 text-mist' : b.late ? 'bg-urgent-tint text-coral' : b.finished ? 'bg-reading-tint text-reading' : 'bg-listening-tint text-listening')
+const ago = (iso) => {
+  if (!iso) return 'Never'
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (m < 2) return 'Just now'
+  if (m < 60) return `${m} min ago`
+  if (m < 48 * 60) return `${Math.round(m / 60)} h ago`
+  return `${Math.round(m / 1440)} days ago`
+}
+const monthOf = (lesson) => Math.min(3, Math.ceil(lesson / 12))
+
+function Label({ k }) {
+  const l = LABELS[k]
+  if (!l) return <span className="text-mist">No lesson yet</span>
+  return <span title={l.hint} className={`inline-flex h-7 items-center whitespace-nowrap rounded-xl px-2.5 text-[12px] font-extrabold ${LABEL_TONE[l.tone]}`}>{l.text}</span>
+}
+
+function Legend({ items }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-semibold text-mist">
+      {items.map(([cls, text]) => <span key={text} className="flex items-center gap-1.5"><span className={`inline-block h-3.5 w-3.5 rounded ${cls}`} />{text}</span>)}
+    </div>
+  )
+}
+
+function Empty({ title, children }) {
+  return (
+    <div className="rounded-[20px] border border-dashed border-line bg-panel p-6">
+      <h3 className="font-brand text-[17px] font-semibold">{title}</h3>
+      <div className="mt-1 text-sm font-semibold text-mist">{children}</div>
+    </div>
+  )
+}
+
+/** Supabase gives at most 1000 rows per request. */
+async function allRows(make) {
+  let out = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await make().range(from, from + 999)
+    if (error) throw new Error(error.message)
+    out = out.concat(data || [])
+    if (!data || data.length < 1000) return out
+  }
+}
+
+/* ---------- The student's own work in one try: answers, texts, recordings and the AI feedback ---------- */
+const plain = (s) => String(s ?? '').replace(/<[^>]+>/g, '')
+const norm = (s) => plain(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const showAns = (v) => (Array.isArray(v) ? v.join(', ') : v == null || v === '' ? '' : String(v))
+const byId = (a, b) => (Number(a) - Number(b)) || String(a).localeCompare(String(b))
+const OBJECTIVE = ['listen', 'read', 'lb_listen', 'lb_read', 'lab']
+const isObjective = (kind, part) => OBJECTIVE.includes(part) || (kind === 'class' && part === 'write')
+const needsKeys = (kind, part) => isObjective(kind, part) || part === 'translation' || part === 'script'
+
+function Box({ title, children }) {
+  return <div className="mt-3"><p className="mb-1 text-[12px] font-extrabold uppercase tracking-wide text-mist">{title}</p>{children}</div>
+}
+function Bullets({ items }) {
+  if (!items?.length) return null
+  return <ul className="list-disc pl-5 text-[13px] font-semibold">{items.map((t, i) => <li key={i}>{plain(typeof t === 'string' ? t : t.tip || t.text || JSON.stringify(t))}</li>)}</ul>
+}
+function Criteria({ d }) {
+  if (!d?.criteria?.length) return null
+  return (
+    <Box title="Marks">
+      <div className="grid gap-2">
+        {d.criteria.map((c) => (
+          <div key={c.name} className="rounded-[14px] border border-line p-2.5 text-[13px] font-semibold">
+            <b>{c.name}: {c.band != null ? Number(c.band).toFixed(1) : ''}</b>
+            <p className="mt-0.5 text-paper-dim">{plain(c.comment)}</p>
+          </div>
+        ))}
+      </div>
+    </Box>
+  )
+}
+function AiSummary({ d }) {
+  if (!d) return null
+  return (
+    <>
+      {d.summary && <Box title="AI summary"><p className="text-[13px] font-semibold">{plain(d.summary)}</p></Box>}
+      <Criteria d={d} />
+      {d.strengths?.length > 0 && <Box title="What was good"><Bullets items={d.strengths} /></Box>}
+      {d.improvements?.length > 0 && <Box title="What to improve"><Bullets items={d.improvements} /></Box>}
+    </>
+  )
+}
+function Clip({ clip, transcript, ai }) {
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  const play = async () => {
+    const { data, error } = await supabase.storage.from('fcourse-rec').createSignedUrl(clip.path, 3600)
+    if (error || !data?.signedUrl) setErr('This recording is no longer kept.'); else setUrl(data.signedUrl)
+  }
+  return (
+    <div className="rounded-[14px] border border-line p-2.5 text-[13px] font-semibold">
+      <p className="font-extrabold">{plain(clip.q)}</p>
+      <div className="mt-1.5">{url ? <audio src={url} controls autoPlay className="h-9 w-full" /> : <button type="button" onClick={play} className="h-9 rounded-[14px] bg-brass px-3 text-[13px] font-extrabold text-onbrass">▶ Listen{clip.secs ? ` (${clip.secs} s)` : ''}</button>}{err && <span className="ml-2 text-coral">{err}</span>}</div>
+      {transcript && <p className="mt-1.5"><span className="text-mist">What the AI heard: </span>{plain(transcript)}</p>}
+      {ai?.comment && <p className="mt-1"><span className="text-mist">Comment: </span>{plain(ai.comment)}</p>}
+      {ai?.better && <details className="mt-1"><summary className="cursor-pointer text-brass">A better answer</summary><p className="mt-1 whitespace-pre-wrap">{plain(ai.better)}</p></details>}
+    </div>
+  )
+}
+function Work({ a, kind, part, keys }) {
+  const ans = a.answers || {}
+  const d = a.detail || {}
+  if (part === 'speak' || part === 'art') {
+    const tr = Object.fromEntries((d.transcripts || []).map((t) => [t.key, t.text]))
+    const ai = Object.fromEntries((d.answers || []).map((t) => [t.key, t]))
+    return (
+      <div>
+        <Box title="Recordings"><div className="grid gap-2">{(ans.clips || []).map((c) => <Clip key={c.key + c.path} clip={c} transcript={tr[c.key]} ai={ai[c.key]} />)}</div></Box>
+        <AiSummary d={d} />
+      </div>
+    )
+  }
+  if (kind === 'workbook' && part === 'write') {
+    return (
+      <div>
+        <Box title={`The essay${d.words ? ` · ${d.words} words` : ''}`}><p className="whitespace-pre-wrap rounded-[14px] border border-line p-3 text-[13px] font-semibold leading-relaxed">{ans.text || '(empty)'}</p></Box>
+        <AiSummary d={d} />
+        {d.corrections?.length > 0 && (
+          <Box title="Corrections">
+            <div className="grid gap-2">{d.corrections.map((c, i) => (
+              <div key={i} className="rounded-[14px] border border-line p-2.5 text-[13px] font-semibold">
+                <p className="text-coral line-through decoration-1">{plain(c.original)}</p><p className="text-reading">{plain(c.better)}</p>{c.why && <p className="text-mist">{plain(c.why)}</p>}
+              </div>))}</div>
+          </Box>
+        )}
+        {d.better_version && <details className="mt-3"><summary className="cursor-pointer text-[13px] font-extrabold text-brass">The AI's better version</summary><p className="mt-1 whitespace-pre-wrap text-[13px] font-semibold">{plain(d.better_version)}</p></details>}
+      </div>
+    )
+  }
+  if (part === 'script') {
+    return (
+      <div>
+        <Box title={`What the student typed${d.words ? ` · ${d.words} words` : ''}`}><p className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[14px] border border-line p-3 text-[13px] font-semibold">{ans.text || '(empty)'}</p></Box>
+        {keys?.script && <details className="mt-2"><summary className="cursor-pointer text-[13px] font-extrabold text-brass">The real script</summary><p className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap text-[13px] font-semibold">{plain(keys.script)}</p></details>}
+      </div>
+    )
+  }
+  if (part === 'translation') {
+    const items = d.items || Object.keys(ans).sort(byId).map((id) => ({ id }))
+    return (
+      <Box title="Sentences">
+        <div className="grid gap-2">{items.map((it) => (
+          <div key={it.id} className="rounded-[14px] border border-line p-2.5 text-[13px] font-semibold">
+            {keys?.items?.[it.id]?.src && <p className="text-mist">{plain(keys.items[it.id].src)}</p>}
+            <p><span className="text-mist">Student: </span>{ans[it.id] || '(empty)'}</p>
+            {it.model && <p><span className="text-mist">Model: </span>{plain(it.model)}</p>}
+            {it.pct != null && <p className={it.pct >= 70 ? 'text-reading' : 'text-coral'}>Meaning {Math.round(it.pct)}%{it.note ? ` · ${plain(it.note)}` : ''}</p>}
+          </div>))}</div>
+      </Box>
+    )
+  }
+  if (isObjective(kind, part)) {
+    const ids = [...new Set([...Object.keys(keys?.items || {}), ...Object.keys(ans)])].sort(byId)
+    if (!ids.length) return <p className="mt-2 text-[13px] font-semibold text-mist">No answers were saved.</p>
+    return (
+      <Box title="Answers">
+        <div className="overflow-x-auto rounded-[14px] border border-line">
+          <table className="w-full text-left text-[13px] font-semibold">
+            <thead className="text-[12px] text-mist"><tr className="border-b border-line"><th className="p-2">#</th><th className="p-2">Student wrote</th><th className="p-2">Correct answer</th></tr></thead>
+            <tbody>{ids.map((id) => {
+              const given = showAns(ans[id])
+              const ok = keys?.items?.[id]?.a || []
+              const same = given && ok.some((x) => norm(showAns(x)) === norm(given))
+              return (
+                <tr key={id} className="border-b border-line last:border-0">
+                  <td className="p-2 text-mist">{/^\d+$/.test(id) ? Number(id) + (ids.includes('0') ? 1 : 0) : /^g\d+$/.test(id) ? `Group ${Number(id.slice(1)) + 1}` : id}</td>
+                  <td className={`p-2 ${!given ? 'text-mist' : same ? 'text-reading' : 'text-coral'}`}>{given || '(empty)'}</td>
+                  <td className="p-2">{ok.map(showAns).join(' / ')}</td>
+                </tr>)
+            })}</tbody>
+          </table>
+        </div>
+        <p className="mt-1 text-[12px] font-semibold text-mist">Green: the same as a correct answer. Red: different (the site's marking also accepts small spelling variants, so check these yourself).</p>
+      </Box>
+    )
+  }
+  return null
+}
 
 function Attempts({ row, lesson, kind, part, onClose }) {
   const [list, setList] = useState(null)
   const [msg, setMsg] = useState('')
-  useEffect(() => { teacherAttempts(row.student_id, lesson, kind, part).then(setList, (e) => setMsg(e.message)) }, [row, lesson, kind, part])
+  const [keys, setKeys] = useState(null)
+  const [shown, setShown] = useState(null)
+  useEffect(() => { teacherAttempts(row.student_id, lesson, kind, part).then((l) => { setList(l); setShown((s) => s ?? l[l.length - 1]?.id ?? null) }, (e) => setMsg(e.message)) }, [row, lesson, kind, part])
+  useEffect(() => {
+    if (!needsKeys(kind, part)) return
+    supabase.from('fcourse_keys').select('keys').eq('lesson', lesson).eq('kind', kind).eq('part', part).maybeSingle().then(({ data }) => setKeys(data?.keys || null))
+  }, [lesson, kind, part])
   const [busy, setBusy] = useState('')
   // the AI could not mark it (no credits, no connection): the teacher can send the same work again
   const remark = async (a) => {
@@ -37,23 +229,27 @@ function Attempts({ row, lesson, kind, part, onClose }) {
     try { await unlockRetake(row.student_id, lesson, kind, part); setMsg('Retake unlocked. It is practice only: no new points.') } catch (e) { setMsg(e.message) }
   }
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
-      <div className="max-h-[85vh] w-full max-w-lg overflow-auto rounded-[20px] bg-panel p-5">
-        <h3 className="font-brand text-[17px] font-semibold">{row.name} · L{lesson} {kind} · {partLabel(kind, part)}</h3>
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-[20px] bg-panel p-5">
+        <h3 className="font-brand text-[17px] font-semibold">{row.name}</h3>
+        <p className="text-sm font-semibold text-mist">Lesson {lesson} · {kind === 'class' ? 'Class page' : 'Workbook'} · {partLabel(kind, part)}</p>
         {!list && !msg && <p className="mt-3 text-sm font-semibold text-mist">Loading…</p>}
+        {list && list.length === 0 && <p className="mt-3 text-sm font-semibold text-mist">No tries yet.</p>}
         <ul className="mt-3 grid gap-2">
           {(list || []).map((a) => (
             <li key={a.id} className="rounded-[14px] border border-line p-3 text-sm font-semibold">
-              <b>#{a.attempt_no ?? ''}</b> {fmtWhen(a.created_at)} · {a.status === 'failed_check' ? 'could not be marked' : a.status}{a.practice ? ' · practice' : ''}{a.is_first ? ' · first' : ''}
+              <b>Try {a.attempt_no ?? ''}</b> · {fmtWhen(a.created_at)} · {a.status === 'failed_check' ? 'could not be marked' : a.status === 'pending' ? 'waiting for the AI' : a.status}{a.practice ? ' · practice' : ''}{a.is_first ? ' · first try (gives the points)' : ''}
               <br />{a.band != null ? `Band ${Number(a.band).toFixed(1)}` : a.pct != null ? `${Math.round(a.pct)}%` : ''}{a.status !== 'marked' ? '' : a.passed == null ? ' · not marked (practice)' : a.passed ? ' · passed' : ' · not passed'}
               {a.status === 'failed_check' && a.detail?.error && <><br /><span className="text-coral">{a.detail.error}</span></>}
               {(a.status === 'failed_check' || a.status === 'pending') && <><br /><button type="button" disabled={!!busy} onClick={() => remark(a)} className="focus-ring mt-2 h-10 rounded-[14px] bg-brass px-4 text-sm font-extrabold text-onbrass disabled:opacity-60">{busy === a.id ? 'Marking…' : 'Mark again'}</button></>}
-            </li>
+              <button type="button" onClick={() => setShown(shown === a.id ? null : a.id)} className="mt-2 block text-[13px] font-extrabold text-brass underline">{shown === a.id ? 'Hide the work' : 'Show the work'}</button>
+              {shown === a.id && <Work a={a} kind={kind} part={part} keys={keys} />}
+             </li>
           ))}
         </ul>
         {msg && <p className="mt-3 text-sm font-extrabold">{msg}</p>}
-        <div className="mt-4 flex gap-2">
-          <button type="button" onClick={unlock} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Unlock a retake</button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={unlock} title="The student can do this part again. It is practice only: no new points." className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Unlock a retake</button>
           <button type="button" onClick={onClose} className="focus-ring h-11 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
         </div>
       </div>
@@ -61,71 +257,351 @@ function Attempts({ row, lesson, kind, part, onClose }) {
   )
 }
 
-function Day({ group }) {
-  const [lesson, setLesson] = useState(1)
+/* ---------- All students: every Foundation student of every running group ---------- */
+async function loadOverview(running, groupName) {
+  const groupsData = await Promise.all(running.map(async (s) => {
+    const [st, rows] = await Promise.all([courseState(s.group_id), teacherCourse(s.group_id)])
+    return { s, st, rows }
+  }))
+  const ids = groupsData.flatMap((g) => g.rows.map((r) => r.student_id))
+  if (!ids.length) return { students: [], waiting: [] }
+  const [prog, waitingRaw] = await Promise.all([
+    allRows(() => supabase.from('fcourse_progress').select('student_id,lesson,kind,parts,updated_at').in('student_id', ids)),
+    supabase.from('fcourse_attempts').select('id,student_id,lesson,kind,part,status,created_at').in('status', ['pending', 'failed_check']).in('student_id', ids).order('created_at', { ascending: false }).limit(100)
+      .then(({ data, error }) => { if (error) throw new Error(error.message); return data || [] }),
+  ])
+  const students = []
+  for (const { s, st, rows } of groupsData) {
+    const now = st?.lesson_now || 1
+    for (const r of rows) {
+      const mine = prog.filter((p) => p.student_id === r.student_id)
+      const at = (lesson, kind) => mine.find((p) => p.lesson === lesson && p.kind === kind)
+      const boxes = r.boxes || []
+      const done = boxes.filter((b) => b.finished)
+      const last = mine.reduce((m, p) => (!m || p.updated_at > m ? p.updated_at : m), null)
+      students.push({
+        student_id: r.student_id, name: r.name, group_id: s.group_id, group: groupName(s.group_id), lessonNow: now,
+        cls: (at(now, 'class')?.parts || []).length, wb: (at(now, 'workbook')?.parts || []).length,
+        todayDone: !!boxes.find((b) => b.lesson === now)?.finished,
+        finished: done.length, opened: boxes.filter((b) => b.status !== 'locked').length,
+        late: boxes.filter((b) => b.late).length,
+        avg: done.length ? Math.round(done.reduce((a, b) => a + (b.pct || 0), 0) / done.length) : null,
+        points: r.points || 0, last, label: (r.labels || [])[monthOf(now) - 1] || null, labels: r.labels || [], boxes,
+      })
+    }
+  }
+  const byId = Object.fromEntries(students.map((x) => [x.student_id, x]))
+  const old = Date.now() - 5 * 60000 // a try sent in the last 5 minutes is still being marked
+  const waiting = waitingRaw.filter((a) => a.status === 'failed_check' || new Date(a.created_at).getTime() < old).map((a) => ({ ...a, who: byId[a.student_id] })).filter((a) => a.who)
+  return { students, waiting }
+}
+
+function StudentDetail({ s, onClose }) {
+  const [lesson, setLesson] = useState(s.lessonNow)
+  const [cells, setCells] = useState(null)
+  const [open, setOpen] = useState(null)
+  const [err, setErr] = useState('')
+  const load = useCallback(() => {
+    setCells(null)
+    supabase.from('fcourse_best').select('kind,part,best_pct,best_band,passed,attempts').eq('student_id', s.student_id).eq('lesson', lesson)
+      .then(({ data, error }) => { if (error) setErr(error.message); else setCells(Object.fromEntries((data || []).map((b) => [`${b.kind}.${b.part}`, { pct: b.best_pct, band: b.best_band, passed: b.passed, attempts: b.attempts }]))) })
+  }, [s.student_id, lesson])
+  useEffect(load, [load])
+  const box = s.boxes.find((b) => b.lesson === lesson)
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-[20px] bg-panel p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-brand text-[20px] font-semibold">{s.name}</h3>
+            <p className="text-sm font-semibold text-mist">Group {s.group} · {s.points} points · {s.finished} of {s.opened} opened lessons finished · last active {ago(s.last).toLowerCase()}</p>
+          </div>
+          <button type="button" onClick={onClose} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3].map((m) => <span key={m} className="flex items-center gap-1.5 text-[12px] font-extrabold text-mist">Month {m}: <Label k={s.labels[m - 1]} /></span>)}</div>
+
+        <h4 className="mt-5 text-sm font-extrabold">All 36 lessons <span className="font-semibold text-mist">(click one to see its parts)</span></h4>
+        <div className="mt-2 grid grid-cols-12 gap-1">
+          {s.boxes.map((b) => (
+            <button key={b.lesson} type="button" onClick={() => setLesson(b.lesson)} title={`Lesson ${b.lesson}`}
+              className={`grid h-8 place-items-center rounded-lg text-[11px] font-extrabold ${boxTone(b)} ${b.lesson === lesson ? 'ring-2 ring-brass ring-offset-1' : ''}`}>{b.lesson}</button>
+          ))}
+        </div>
+        <div className="mt-2"><Legend items={[['bg-reading-tint', 'Finished'], ['bg-listening-tint', 'Open, not finished'], ['bg-urgent-tint', 'Late'], ['bg-panel-2', 'Not open yet']]} /></div>
+
+        <h4 className="mt-5 text-sm font-extrabold">Lesson {lesson}{box ? ` · ${box.finished ? 'finished' : STATUS_WORD[box.status] || box.status}${box.pct != null ? ` · ${Math.round(box.pct)}%` : ''}` : ''}</h4>
+        {err && <p className="mt-2 text-sm font-semibold text-coral">{err}</p>}
+        {!cells ? <p className="mt-2 text-sm font-semibold text-mist">Loading…</p> : (
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {['class', 'workbook'].map((k) => (
+              <div key={k} className="rounded-[20px] border border-line p-3">
+                <p className="mb-1 text-[13px] font-extrabold">{k === 'class' ? 'Class page' : 'Workbook (homework)'}</p>
+                {PARTS_OF[k].map((p) => {
+                  const c = cells[`${k}.${p}`]
+                  return (
+                    <button key={p} type="button" onClick={() => setOpen({ k, p })} className="flex w-full items-center justify-between gap-2 border-b border-line py-1.5 text-left text-[13px] font-semibold last:border-0 hover:bg-panel-2">
+                      <span>{partLabel(k, p)}</span>
+                      <span className="flex items-center gap-2">
+                        {c?.attempts > 1 && <span className="text-[11px] text-mist">{c.attempts} tries</span>}
+                        <span className={`inline-flex h-7 min-w-[64px] items-center justify-center rounded-xl px-2 text-[12px] font-extrabold ${tone(c)}`}>{c ? `${cellText(k, p, c) || '–'}${c.passed ? '' : ' ✗'}` : 'Not done'}</span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mt-3 text-[12px] font-semibold text-mist">Each result is the student's best try. Click a part to see every try, send work the AI could not mark again, or unlock a retake.</p>
+      </div>
+      {open && <Attempts row={s} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}
+    </div>
+  )
+}
+
+function AllStudents({ sched, groupName, goSetup, one = null }) {
+  const running = useMemo(() => sched.filter((s) => s.started_at && (!one || s.group_id === one)), [sched, one])
+  const [data, setData] = useState(null)
+  const [err, setErr] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState('attention')
+  const [open, setOpen] = useState(null)
+  const [openTry, setOpenTry] = useState(null)
+  const load = useCallback(() => { setErr(''); loadOverview(running, groupName).then(setData, (e) => setErr(e.message)) }, [running, groupName])
+  useEffect(() => { load() }, [load])
+
+  if (!running.length) {
+    return (
+      <Empty title={one ? `Group ${groupName(one)} has not started the Foundation course` : 'No group has started the Foundation course yet'}>
+        <p>{one ? 'Its course is set up but not started. Check its class days in Setup and press "Start the course".' : 'Choose a group in Setup, save its class days and press "Start the course".'} Its students will then appear here with all their results.</p>
+        <button type="button" onClick={goSetup} className="focus-ring mt-3 h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-onsaffron">Go to Setup</button>
+      </Empty>
+    )
+  }
+  if (err) return <p className="text-sm font-semibold text-coral">{err} <button type="button" onClick={load} className="underline">Try again</button></p>
+  if (!data) return <p className="text-sm font-semibold text-mist">Loading every student's results…</p>
+
+  const list = data.students
+    .filter((s) => (filter === 'all' || s.group_id === filter) && (!q || s.name.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (sort === 'points' ? b.points - a.points : sort === 'name' ? a.name.localeCompare(b.name)
+      : (LABEL_ORDER[a.label] ?? 9) - (LABEL_ORDER[b.label] ?? 9) || b.late - a.late || a.name.localeCompare(b.name)))
+  const all = data.students
+  const attention = all.filter((s) => s.label === 'needs_attention' || s.label === 'behind').length
+  const cards = [
+    ['Students', all.length, one ? `in group ${groupName(one)}` : `in ${running.length} group${running.length === 1 ? '' : 's'}`],
+    ['Finished today\'s lesson', all.filter((s) => s.todayDone).length, `of ${all.length}`],
+    ['Need attention', attention, 'not passed, late or behind'],
+    ['Waiting for AI marks', data.waiting.length, data.waiting.length ? 'see the list below' : 'nothing waiting'],
+  ]
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cards.map(([t, n, sub]) => (
+          <div key={t} className="rounded-[20px] border border-line bg-panel p-4">
+            <p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">{t}</p>
+            <p className="mt-1 font-brand text-[28px] font-semibold leading-none">{n}</p>
+            <p className="mt-1 text-[12px] font-semibold text-mist">{sub}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {!one && running.length > 1 && [['all', 'All groups'], ...running.map((s) => [s.group_id, groupName(s.group_id)])].map(([k, t]) => (
+          <button key={k} type="button" onClick={() => setFilter(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${filter === k ? 'bg-brass text-onbrass' : 'border border-line'}`}>{t}</button>
+        ))}
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a student" aria-label="Find a student" className="h-10 w-48 rounded-[14px] border border-line bg-transparent px-3 text-sm font-semibold" />
+        <label className="text-sm font-extrabold">Sort <select value={sort} onChange={(e) => setSort(e.target.value)} className="ml-1 h-10 rounded-[14px] border border-line bg-transparent px-2">
+          <option value="attention">Needs attention first</option><option value="points">Most points</option><option value="name">Name</option>
+        </select></label>
+        <button type="button" onClick={() => { setData(null); load() }} className="ml-auto h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Refresh</button>
+      </div>
+
+      {list.length === 0 ? <Empty title="No students here">{q ? 'No name matches your search.' : 'This group has no students in the Foundation course yet. Students join automatically when they are added to the group.'}</Empty> : (
+        <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
+          <table className="w-full min-w-[860px] text-left text-[13px] font-semibold">
+            <thead className="text-[12px] font-extrabold text-mist">
+              <tr className="border-b border-line">
+                <th className="p-3">Student</th>{!one && <th className="p-3">Group</th>}<th className="p-3">Today's lesson</th>
+                <th className="p-3">Lessons finished</th><th className="p-3">Average</th><th className="p-3">Points</th><th className="p-3">Last active</th><th className="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.student_id} onClick={() => setOpen(s)} className="cursor-pointer border-b border-line last:border-0 hover:bg-panel-2">
+                  <td className="p-3 text-[14px] font-extrabold">{s.name}{s.late > 0 && <span className="ml-2 rounded-xl bg-urgent-tint px-2 py-0.5 text-[11px] text-coral">{s.late} late</span>}</td>
+                  {!one && <td className="p-3">{s.group}</td>}
+                  <td className="p-3">
+                    <span className="font-extrabold">Lesson {s.lessonNow}</span>
+                    <span className="block text-[12px] text-mist">{s.todayDone ? 'Finished' : `Class ${s.cls}/9 · Workbook ${s.wb}/9`}</span>
+                  </td>
+                  <td className="p-3">{s.finished} of {s.opened}</td>
+                  <td className="p-3">{s.avg != null ? `${s.avg}%` : '–'}</td>
+                  <td className="p-3">{s.points}</td>
+                  <td className="p-3">{ago(s.last)}</td>
+                  <td className="p-3"><Label k={s.label} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-[12px] font-semibold text-mist">Click a student to see all 36 lessons and every part. Status, for this month: {Object.values(LABELS).map((l) => `${l.text} = ${l.hint.replace(/\.$/, '').toLowerCase()}`).join('; ')}.</p>
+
+      {data.waiting.length > 0 && (
+        <section className="rounded-[20px] border border-line bg-panel p-4">
+          <h3 className="font-brand text-[16px] font-semibold">Work the AI has not marked</h3>
+          <p className="text-sm font-semibold text-mist">Usually the AI marks in under a minute. Open a try and press "Mark again".</p>
+          <ul className="mt-2 grid gap-1">
+            {data.waiting.map((a) => (
+              <li key={a.id}><button type="button" onClick={() => setOpenTry(a)} className="w-full rounded-[14px] px-2 py-1.5 text-left text-sm font-semibold hover:bg-panel-2">
+                <b>{a.who.name}</b> · Lesson {a.lesson} {a.kind === 'class' ? 'class page' : 'Workbook'} · {partLabel(a.kind, a.part)} · {fmtWhen(a.created_at)} · <span className="text-coral">{a.status === 'failed_check' ? 'could not be marked' : 'still waiting'}</span>
+              </button></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {open && <StudentDetail s={open} onClose={() => setOpen(null)} />}
+      {openTry && <Attempts row={openTry.who} lesson={openTry.lesson} kind={openTry.kind} part={openTry.part} onClose={() => { setOpenTry(null); load() }} />}
+    </div>
+  )
+}
+
+/* ---------- One lesson: one group, one lesson, every part ---------- */
+function Day({ group, started, goSetup }) {
+  const [lesson, setLesson] = useState(null)
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
   const [open, setOpen] = useState(null)
-  const load = useCallback(() => teacherDay(group, lesson).then((r) => { setRows(r); setErr('') }, (e) => setErr(e.message)), [group, lesson])
+  useEffect(() => { setLesson(null); setRows(null); if (started) courseState(group).then((s) => setLesson(s?.lesson_now || 1), () => setLesson(1)) }, [group, started])
+  const load = useCallback(() => { if (lesson) teacherDay(group, lesson).then((r) => { setRows(r); setErr('') }, (e) => setErr(e.message)) }, [group, lesson])
   useEffect(() => { setRows(null); load() }, [load])
-  const doTeach = async () => { try { const n = await teach(group); if (n) setLesson(n); load() } catch (e) { setErr(e.message) } }
+  const doTeach = async () => { try { const n = await teach(group); setMsg(`Lesson ${n} is now open for every student of this group.`); if (n) setLesson(n); load() } catch (e) { setErr(e.message) } }
+  if (!started) return <Empty title="This group has not started the Foundation course">Results appear here once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-extrabold">Lesson <input type="number" min="1" max="36" value={lesson} onChange={(e) => setLesson(Math.min(36, Math.max(1, +e.target.value || 1)))} className="ml-1 h-10 w-20 rounded-[14px] border border-line bg-transparent px-3" /></label>
-        <button type="button" onClick={doTeach} className="focus-ring h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Teach</button>
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-semibold text-mist">One lesson, every student of the group. Each box is the student's best result for that part. Click a box to see every try.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!lesson || lesson <= 1} onClick={() => setLesson(lesson - 1)} className="h-10 rounded-[14px] border border-line px-3 text-sm font-extrabold disabled:opacity-40" aria-label="Previous lesson">‹</button>
+        <label className="text-sm font-extrabold">Lesson <input type="number" min="1" max="36" value={lesson || ''} onChange={(e) => setLesson(Math.min(36, Math.max(1, +e.target.value || 1)))} className="ml-1 h-10 w-20 rounded-[14px] border border-line bg-transparent px-3" /></label>
+        <button type="button" disabled={!lesson || lesson >= 36} onClick={() => setLesson(lesson + 1)} className="h-10 rounded-[14px] border border-line px-3 text-sm font-extrabold disabled:opacity-40" aria-label="Next lesson">›</button>
+        <button type="button" onClick={doTeach} title="Opens today's lesson for every student now, even before the class time." className="focus-ring ml-auto h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Open today's lesson now</button>
       </div>
-      {err && <p className="mb-2 text-sm font-semibold text-coral">{err}</p>}
-      {!rows ? <p className="text-sm font-semibold text-mist">Loading…</p> : (
-        <div className="overflow-x-auto rounded-[20px] border border-line">
-          <table className="w-full min-w-[900px] text-left text-[12px] font-semibold">
-            <thead>
-              <tr><th rowSpan={2} className="p-2 align-bottom">Student</th><th colSpan={9} className="border-l border-line p-1 text-center">Class page</th><th colSpan={9} className="border-l border-line p-1 text-center">Workbook</th><th rowSpan={2} className="p-2 align-bottom">%</th><th rowSpan={2} className="p-2 align-bottom">Status</th></tr>
+      {msg && <p className="text-sm font-extrabold">{msg}</p>}
+      {err && <p className="text-sm font-semibold text-coral">{err}</p>}
+      {!rows ? <p className="text-sm font-semibold text-mist">Loading…</p> : rows.length === 0 ? <Empty title="No students yet">This group has no students in the Foundation course.</Empty> : (
+        <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
+          <table className="w-full min-w-[1100px] text-left text-[12px] font-semibold">
+            <thead className="text-mist">
+              <tr><th rowSpan={2} className="sticky left-0 z-10 bg-panel p-2 align-bottom text-[12px]">Student</th><th colSpan={9} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Class page</th><th colSpan={9} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Workbook (homework)</th><th rowSpan={2} className="border-l border-line p-2 align-bottom">Lesson %</th><th rowSpan={2} className="p-2 align-bottom">Lesson</th></tr>
               <tr className="border-b border-line">
-                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p, i) => <th key={k + p} className={`p-1 text-center ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel(k, p)}>{k === 'workbook' && p === 'write' ? 'Essay' : SHORT[p]}</th>))}
+                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p, i) => <th key={k + p} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel(k, p)}>{shortName(k, p)}</th>))}
               </tr>
             </thead>
             <tbody>{rows.map((r) => (
               <tr key={r.student_id} className="border-b border-line last:border-0">
-                <td className="p-2 text-[13px] font-extrabold">{r.name}{r.late && <span className="ml-1 rounded-xl bg-urgent-tint px-1.5 text-coral">Late</span>}</td>
-                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p) => {
+                <td className="sticky left-0 z-10 bg-panel p-2 text-[13px] font-extrabold">{r.name}{r.late && <span className="ml-1 rounded-xl bg-urgent-tint px-1.5 text-coral">Late</span>}</td>
+                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p, i) => {
                   const c = r.cells?.[`${k}.${p}`]
-                  return <td key={k + p} className="p-0.5 text-center"><button type="button" onClick={() => setOpen({ r, k, p })} className={`h-8 w-full min-w-[34px] rounded-xl ${tone(c)}`}>{cellText(k, p, c) || '·'}</button></td>
+                  return <td key={k + p} className={`p-0.5 text-center ${i === 0 ? 'border-l border-line' : ''}`}><button type="button" title={`${partLabel(k, p)}${c?.attempts ? ` · ${c.attempts} tries` : ''}`} onClick={() => setOpen({ r, k, p })} className={`h-8 w-full min-w-[44px] rounded-xl ${tone(c)}`}>{cellText(k, p, c) || '·'}</button></td>
                 }))}
-                <td className="p-2">{r.lesson_pct != null ? `${Math.round(r.lesson_pct)}%` : ''}</td>
-                <td className="p-2">{r.status}</td>
+                <td className="border-l border-line p-2">{r.lesson_pct != null ? `${Math.round(r.lesson_pct)}%` : ''}</td>
+                <td className="p-2">{STATUS_WORD[r.status] || r.status}</td>
               </tr>))}</tbody>
           </table>
         </div>
       )}
+      <Legend items={[['bg-reading-tint', 'Passed'], ['bg-urgent-tint', 'Not passed'], ['bg-panel-2', 'Not done yet']]} />
+      <p className="text-[12px] font-semibold text-mist">Percent for tests, band for Speaking, the Ideas talk and the essay. Lang. box = language box. Point at a column name to see its full name.</p>
       {open && <Attempts row={open.r} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}
     </div>
   )
 }
 
-function Course({ group }) {
+/* ---------- Course map: 36 boxes per student ---------- */
+function Course({ group, started, goSetup }) {
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
-  useEffect(() => { teacherCourse(group).then(setRows, (e) => setErr(e.message)) }, [group])
+  useEffect(() => { setRows(null); if (started) teacherCourse(group).then(setRows, (e) => setErr(e.message)) }, [group, started])
+  if (!started) return <Empty title="This group has not started the Foundation course">The course map appears once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
   if (err) return <p className="text-sm font-semibold text-coral">{err}</p>
   if (!rows) return <p className="text-sm font-semibold text-mist">Loading…</p>
-  const needs = rows.filter((r) => (r.labels || []).some((l) => l === 'needs_attention' || l === 'behind'))
-  const box = (b) => b.status === 'locked' ? 'bg-panel-2 text-mist' : b.late ? 'bg-urgent-tint text-coral' : b.finished ? 'bg-reading-tint text-reading' : 'bg-panel-2 text-brass'
+  if (!rows.length) return <Empty title="No students yet">This group has no students in the Foundation course.</Empty>
   return (
-    <div>
-      {needs.length > 0 && <p className="mb-3 rounded-[14px] bg-urgent-tint p-3 text-sm font-extrabold">Needs attention: {needs.map((r) => r.name).join(', ')}</p>}
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-semibold text-mist">The whole course at a glance: one row per student, one box per lesson, and the status for each month.</p>
+      <Legend items={[['bg-reading-tint', 'Finished'], ['bg-listening-tint', 'Open, not finished'], ['bg-urgent-tint', 'Late'], ['bg-panel-2', 'Not open yet']]} />
       <div className="grid gap-3">
         {rows.map((r) => (
           <div key={r.student_id} className="rounded-[20px] border border-line bg-panel p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <b className="text-sm">{r.name}</b>
-              <span className="text-xs font-semibold">{(r.labels || []).map((l, i) => <span key={i} className="mr-2">M{i + 1}: {LABELS[l]?.text || '–'}</span>)}· {r.points} pts</span>
+              <span className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-mist">{[0, 1, 2].map((i) => <span key={i} className="flex items-center gap-1">M{i + 1} <Label k={(r.labels || [])[i]} /></span>)}<span>{r.points} pts</span></span>
             </div>
-            <div className="mt-2 grid grid-cols-12 gap-1">{(r.boxes || []).map((b) => <div key={b.lesson} title={`L${b.lesson} · ${b.finished ? 'finished' : b.status}${b.pct != null ? ` · ${Math.round(b.pct)}%` : ''}`} className={`grid h-7 place-items-center rounded-lg text-[10px] font-extrabold ${box(b)}`}>{b.lesson}</div>)}</div>
+            <div className="mt-2 grid grid-cols-12 gap-1">{(r.boxes || []).map((b) => <div key={b.lesson} title={`Lesson ${b.lesson} · ${b.finished ? 'finished' : STATUS_WORD[b.status] || b.status}${b.pct != null ? ` · ${Math.round(b.pct)}%` : ''}`} className={`grid h-7 place-items-center rounded-lg text-[10px] font-extrabold ${boxTone(b)}`}>{b.lesson}</div>)}</div>
           </div>
         ))}
       </div>
     </div>
+  )
+}
+
+/* ---------- Setup, right column: the next classes with their lesson numbers, and the days off ---------- */
+function NextClasses({ group, st, ver }) {
+  const [list, setList] = useState(null)
+  const [off, setOff] = useState([])
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setList(null); setErr('')
+    if (!st?.saved) return
+    Promise.all([
+      calendar(group, null, 70),
+      supabase.from('foundation_days_off').select('id,group_id,from_date,to_date,reason').or(`group_id.eq.${group},group_id.is.null`).gte('to_date', new Date().toISOString().slice(0, 10)).order('from_date')
+        .then(({ data }) => data || []),
+    ]).then(([cal, o]) => {
+      const now = Date.now()
+      const begin = st.started ? now : new Date(`${String(st.course_start).slice(0, 10)}T00:00:00`).getTime()
+      let n = st.started ? (st.lesson_now || 1) : (st.first_lesson || 1) - 1
+      const rows = []
+      for (const c of cal) {
+        const t = new Date(c.class_time).getTime()
+        if (t < begin) continue
+        if (c.is_off) { rows.push({ t: c.class_time, off: true, reason: c.reason }); continue }
+        n += 1
+        if (n > 36) break
+        rows.push({ t: c.class_time, lesson: n })
+        if (rows.filter((r) => !r.off).length >= 10) break
+      }
+      setList(rows); setOff(o)
+    }, (e) => setErr(e.message))
+  }, [group, st, ver])
+  return (
+    <section className="rounded-[20px] border border-line bg-panel p-4">
+      <h3 className="font-brand text-[16px] font-semibold">Next classes</h3>
+      {!st ? <p className="mt-2 text-sm font-semibold text-mist">Loading…</p> : !st.saved ? <p className="mt-2 text-sm font-semibold text-mist">Save the class days and times first. The next classes with their lesson numbers will appear here.</p> : (
+        <>
+          <p className="mt-1 text-sm font-semibold text-mist">{st.started ? `Today is lesson ${st.lesson_now}. Each lesson opens for the students at its class time.` : 'This is the plan once you press Start.'}</p>
+          {err && <p className="mt-2 text-sm font-semibold text-coral">{err}</p>}
+          {!list ? <p className="mt-2 text-sm font-semibold text-mist">Loading…</p> : list.length === 0 ? <p className="mt-2 text-sm font-semibold text-mist">No more classes: the course is finished.</p> : (
+            <ul className="mt-2 grid gap-1">
+              {list.map((r) => (
+                <li key={r.t} className={`flex items-center justify-between rounded-[14px] px-3 py-2 text-sm font-semibold ${r.off ? 'bg-panel-2 text-mist line-through' : 'border border-line'}`}>
+                  <span>{fmtWhen(r.t)}</span>
+                  <span className="font-extrabold">{r.off ? `Day off${r.reason ? `: ${r.reason}` : ''}` : `Lesson ${r.lesson}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {off.length > 0 && (
+            <>
+              <h4 className="mt-4 text-sm font-extrabold">Days off coming up</h4>
+              <ul className="mt-1 grid gap-1 text-sm font-semibold">{off.map((o) => <li key={o.id}>{fmtDay(o.from_date)}{o.to_date !== o.from_date ? ` to ${fmtDay(o.to_date)}` : ''}{o.reason ? ` · ${o.reason}` : ''}{!o.group_id ? ' · all groups' : ''}</li>)}</ul>
+            </>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
@@ -138,19 +614,22 @@ function Setup({ group }) {
   const [msg, setMsg] = useState('')
   const [st, setSt] = useState(null)
   const [ask, setAsk] = useState(false)
+  const [askStop, setAskStop] = useState(false)
+  const [ver, setVer] = useState(0)
   const load = useCallback(() => courseState(group).then((r) => {
     setSt(r)
     if (r.saved) { setSlots(r.slots); setStart(String(r.course_start).slice(0, 10)); setFirst(r.first_lesson); setEnd(String(r.course_end).slice(0, 10)) }
   }, (e) => setMsg(e.message)), [group])
-  useEffect(() => { setAsk(false); load() }, [load])
+  useEffect(() => { setAsk(false); setAskStop(false); load() }, [load])
   const valid = start && slots.length > 0
-  const doStart = async () => { try { const r = await startCourse(group, start || null, first); setMsg(`Started. ${r.students} students can open lesson ${r.first_lesson} from ${String(r.course_start).slice(0, 10)}. Course end: ${String(r.course_end).slice(0, 10)}.`); setAsk(false); load() } catch (e) { setMsg(e.message) } }
-  const doStop = async () => { try { await stopCourse(group); setMsg('Paused. Students see "not started yet". Their progress is kept.'); load() } catch (e) { setMsg(e.message) } }
+  const doStart = async () => { try { const r = await startCourse(group, start || null, first); setMsg(`Started. ${r.students} students can open lesson ${r.first_lesson} from ${String(r.course_start).slice(0, 10)}. Course end: ${String(r.course_end).slice(0, 10)}.`); setAsk(false); load(); setVer((v) => v + 1) } catch (e) { setMsg(e.message) } }
+  const doStop = async () => { try { await stopCourse(group); setMsg('Paused. Students see "not started yet". Their progress is kept.'); setAskStop(false); load(); setVer((v) => v + 1) } catch (e) { setMsg(e.message) } }
   const suggest = async () => { try { const e = await suggestEnd(slots, start, first); setEnd(String(e).slice(0, 10)) } catch (e) { setMsg(e.message) } }
-  const save = async () => { try { await setupGroup(group, slots, start, first, end || null); setMsg(st && st.started ? 'Saved. The course is running.' : 'Saved. The course has NOT started yet: press "Start the course" when the group begins.'); load() } catch (e) { setMsg(e.message) } }
-  const dayOff = async () => { try { await announceDayOff(group, off.from, off.to || off.from, off.reason); setMsg('Day off saved. The end date moved.') } catch (e) { setMsg(e.message) } }
+  const save = async () => { try { await setupGroup(group, slots, start, first, end || null); setMsg(st && st.started ? 'Saved. The course is running.' : 'Saved. The course has NOT started yet: press "Start the course" when the group begins.'); load(); setVer((v) => v + 1) } catch (e) { setMsg(e.message) } }
+  const dayOff = async () => { try { await announceDayOff(group, off.from, off.to || off.from, off.reason); setMsg('Day off saved. Classes on those days are skipped and the end date moved.'); setOff({ from: '', to: '', reason: '' }); load(); setVer((v) => v + 1) } catch (e) { setMsg(e.message) } }
   return (
-    <div className="grid max-w-xl gap-5">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+    <div className="grid gap-5">
       <section className={`rounded-[20px] border border-line p-4 ${st && st.started ? 'bg-reading-tint text-reading' : 'bg-writing-tint text-writing'}`}>
         <h3 className="font-brand text-[16px] font-semibold">{!st ? 'Loading…' : st.started ? 'The course is running' : 'The course has not started'}</h3>
         {st && st.started && <p className="mt-1 text-sm font-semibold">Started {String(st.started_at).slice(0, 10)} · lesson {st.lesson_now} today · {st.students} students · ends {String(st.course_end).slice(0, 10)}</p>}
@@ -164,7 +643,15 @@ function Setup({ group }) {
               <button type="button" onClick={() => setAsk(false)} className="h-11 rounded-[14px] border border-line px-5">Not yet</button>
             </div>
           </div>)}
-        {st && st.started && <button type="button" onClick={doStop} className="mt-3 h-11 rounded-[14px] border border-line px-5 text-sm font-extrabold">Pause the course</button>}
+        {st && st.started && !askStop && <button type="button" onClick={() => setAskStop(true)} className="mt-3 h-11 rounded-[14px] border border-line px-5 text-sm font-extrabold">Pause the course</button>}
+        {st && st.started && askStop && (
+          <div className="mt-3 text-sm font-extrabold">
+            <p>Pause the course? Students will see "not started yet" and cannot open any lesson until you start it again. Their work is kept.</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={doStop} className="h-11 rounded-[14px] bg-coral px-5 text-white">Yes, pause</button>
+              <button type="button" onClick={() => setAskStop(false)} className="h-11 rounded-[14px] border border-line px-5">Keep it running</button>
+            </div>
+          </div>)}
       </section>
       <section className="rounded-[20px] border border-line bg-panel p-4">
         <h3 className="font-brand text-[16px] font-semibold">Class days and times</h3>
@@ -196,13 +683,24 @@ function Setup({ group }) {
       </section>
       {msg && <p className="text-sm font-extrabold">{msg}</p>}
     </div>
+    <NextClasses group={group} st={st} ver={ver} />
+    </div>
   )
 }
 
 /* ---------- Decks (teacher only): the 36 + 36 PowerPoint decks. Students can never read them (storage rule: names starting "deck"). ---------- */
 const deckPath = (n, kind) => `lesson-${String(n).padStart(2, '0')}/deck-${kind}.pptx`
-function Decks() {
+function Decks({ sched, groupName }) {
   const [month, setMonth] = useState(1)
+  const [today, setToday] = useState([])
+  useEffect(() => {
+    const run = (sched || []).filter((s) => s.started_at)
+    Promise.all(run.map((s) => courseState(s.group_id).then((st) => ({ group: groupName(s.group_id), lesson: st?.lesson_now || 1 }), () => null))).then((l) => {
+      const ok = l.filter(Boolean)
+      setToday(ok)
+      if (ok[0]) setMonth(monthOf(ok[0].lesson))
+    })
+  }, [sched, groupName])
   const [have, setHave] = useState(null) // null while loading, then 'n:kind' -> size in MB
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
@@ -245,6 +743,17 @@ function Decks() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm font-semibold text-mist">Teacher only. A deck downloads to your computer (videos and audio inside the deck keep working). Open it in PowerPoint and press F5 to show it on the screen. The link stops working after 15 minutes.</p>
+      {today.length > 0 && (
+        <div className="grid gap-2">
+          {today.map((d) => (
+            <div key={d.group} className="flex flex-wrap items-center gap-3 rounded-[20px] border-2 border-saffron bg-panel px-4 py-3">
+              <span className="font-brand text-[15px] font-semibold text-paper">Today · group {d.group} · Lesson {d.lesson}</span>
+              <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'class')} className="h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron disabled:opacity-60">{busy === `${d.lesson}:class` ? 'Preparing…' : 'Class deck'}</button>
+              <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'workbook')} className="h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold disabled:opacity-60">{busy === `${d.lesson}:workbook` ? 'Preparing…' : 'Workbook deck'}</button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex gap-2">
         {[1, 2, 3].map((m) => <button key={m} type="button" onClick={() => setMonth(m)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${month === m ? 'bg-brass text-onbrass' : 'border border-line'}`}>Month {m}</button>)}
       </div>
@@ -264,22 +773,47 @@ function Decks() {
 
 export default function FoundationResults() {
   const [groups, setGroups] = useState([])
+  const [sched, setSched] = useState(null)
   const [group, setGroup] = useState('')
-  const [tab, setTab] = useState('day')
-  useEffect(() => { supabase.from('groups').select('id,name').order('created_at').then(({ data }) => { setGroups(data || []); if (data?.[0]) setGroup(data[0].id) }) }, [])
-  const tabs = useMemo(() => [['day', 'Day'], ['course', 'Course'], ['setup', 'Setup'], ['decks', 'Decks']], [])
+  const [tab, setTab] = useState('group')
+  const loadSched = useCallback(() => supabase.from('foundation_group_schedule').select('group_id,started_at,course_start,course_end').then(({ data }) => data || []), [])
+  useEffect(() => {
+    Promise.all([supabase.from('groups').select('id,name').order('created_at').then(({ data }) => data || []), loadSched()]).then(([g, s]) => {
+      setGroups(g); setSched(s)
+      const run = s.find((x) => x.started_at) || s[0]
+      setGroup(run?.group_id || g[0]?.id || '')
+    })
+  }, [loadSched])
+  // Setup can start or pause a course: read the schedules again when leaving it
+  const go = (k) => { if (tab === 'setup' && k !== 'setup') loadSched().then(setSched); setTab(k) }
+  const groupName = useCallback((id) => groups.find((g) => g.id === id)?.name || '?', [groups])
+  const stateOf = (id) => { const s = (sched || []).find((x) => x.group_id === id); return !s ? 'not set up' : s.started_at ? 'running' : 'set up, not started' }
+  const sortedGroups = [...groups].sort((a, b) => ['running', 'set up, not started', 'not set up'].indexOf(stateOf(a.id)) - ['running', 'set up, not started', 'not set up'].indexOf(stateOf(b.id)))
+  const started = stateOf(group) === 'running'
+  const tabs = [['group', 'Group students'], ['all', 'All students'], ['day', 'One lesson'], ['course', 'Course map'], ['setup', 'Setup'], ['decks', 'Decks']]
+  const needsGroup = tab === 'group' || tab === 'day' || tab === 'course' || tab === 'setup'
   return (
-    <div className="flex flex-col gap-5 pb-16">
-      <div>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <select value={group} onChange={(e) => setGroup(e.target.value)} className="h-10 rounded-[14px] border border-line bg-transparent px-3 text-sm font-extrabold" aria-label="Group">{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-          {tabs.map(([k, t]) => <button key={k} type="button" onClick={() => setTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-brass text-onbrass' : 'border border-line'}`}>{t}</button>)}
-        </div>
-        {group && tab === 'day' && <Day group={group} />}
-        {group && tab === 'course' && <Course group={group} />}
-        {group && tab === 'setup' && <Setup group={group} />}
-        {tab === 'decks' && <Decks />}
+    <div className="flex flex-col gap-4 pb-16">
+      <div className="flex flex-wrap items-center gap-2" role="tablist">
+        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-saffron text-onsaffron' : 'border border-line'}`}>{t}</button>)}
+        {needsGroup && groups.length > 0 && (
+          <label className="ml-auto flex items-center gap-2 text-sm font-extrabold">Group
+            <select value={group} onChange={(e) => setGroup(e.target.value)} className="h-10 rounded-[14px] border border-line bg-transparent px-3 text-sm font-extrabold" aria-label="Group">
+              {sortedGroups.map((g) => <option key={g.id} value={g.id}>{g.name} · {stateOf(g.id)}</option>)}
+            </select>
+          </label>
+        )}
       </div>
+      {!sched ? <p className="text-sm font-semibold text-mist">Loading…</p> : (
+        <>
+          {group && tab === 'group' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => go('setup')} />}
+          {tab === 'all' && <AllStudents sched={sched} groupName={groupName} goSetup={() => go('setup')} />}
+          {group && tab === 'day' && <Day group={group} started={started} goSetup={() => go('setup')} />}
+          {group && tab === 'course' && <Course group={group} started={started} goSetup={() => go('setup')} />}
+          {group && tab === 'setup' && <Setup group={group} />}
+          {tab === 'decks' && <Decks sched={sched} groupName={groupName} />}
+        </>
+      )}
     </div>
   )
 }

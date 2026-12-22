@@ -259,7 +259,7 @@ export default function TeacherDashboard() {
         { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
         { key: 'groups', label: 'Groups & Homework', icon: IconGroups, subtitle: 'Open a group to post homework and see who has done it.' },
         { key: 'pcourse', label: 'Intensive IELTS', icon: IconHomework, subtitle: 'The 1-month course: enrol students, see their progress, upload the 20 lessons and set days off.' },
-        { key: 'fcourse', label: 'Foundation', icon: IconHomework, subtitle: 'Results, group schedule and the PowerPoint decks.' },
+        { key: 'fcourse', label: 'Foundation', icon: IconHomework, subtitle: 'Results of every student, the group schedule and the PowerPoint decks.' },
         { key: 'bank', label: 'Practice Bank', icon: IconHomework, subtitle: 'Your interactive Reading, Listening and Writing pages by book: preview them and give them as homework.' },
         // One queue for AI-marked writing / speaking and speaking mocks (2026-11-05).
         { key: 'review', label: 'Review', icon: IconHomework, subtitle: 'Writing and speaking the AI has marked, waiting for your band — and speaking mock requests.' },
