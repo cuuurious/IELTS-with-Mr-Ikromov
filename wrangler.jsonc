@@ -2,14 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ielts-app",
   "compatibility_date": "2026-09-21",
-  // worker/index.js runs only for /assets/*: a missing script file gets a 404 instead of the home page (2026-12-23)
-  "main": "worker/index.js",
   "observability": {
     "enabled": true
   },
   "assets": {
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/assets/*"]
+    "not_found_handling": "single-page-application"
   }
 }
