@@ -94,6 +94,8 @@ export function installErrorReporter() {
   // 2026-11-11: how long this device could not reach the database
   // (sent once it can again — see supabaseClient.js).
   window.addEventListener('ielts-connection-restored', (event) => {
+    // 2026-12-23: not when the page was hidden during the gap (a phone asleep, another app): see supabaseClient.js
+    if (event.detail?.hidden) return
     const s = event.detail?.seconds || 0
     const span = s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`
     reportError(

@@ -96,6 +96,18 @@ function reliableFetch(input, init = {}) {
 // failing and later get through again, this tells the error reporter how
 // long the gap was, so the Errors page shows it.
 let downSince = 0
+// 2026-12-23: 1,615 such reports a week, nearly all from phones that went to sleep (or switched to another app) with the
+// site open: the browser stops the requests, they "fail", and the gap lasts until the student comes back. Those are not
+// outages, and they buried the real errors on the Errors page. A gap during which the page was hidden is marked
+// "hidden", and the error reporter skips it (the event itself still fires, because sign-in retries listen for it).
+let lastHiddenAt = 0
+try {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') lastHiddenAt = Date.now()
+  })
+} catch {
+  /* no document (never in the browser) */
+}
 
 async function clockSafeFetch(input, init) {
   let res
@@ -107,10 +119,11 @@ async function clockSafeFetch(input, init) {
   }
   if (downSince) {
     const seconds = Math.round((Date.now() - downSince) / 1000)
+    const wasHidden = lastHiddenAt >= downSince - 5000 || document.visibilityState === 'hidden'
     downSince = 0
     if (seconds >= 20) {
       try {
-        window.dispatchEvent(new CustomEvent('ielts-connection-restored', { detail: { seconds, online: navigator.onLine } }))
+        window.dispatchEvent(new CustomEvent('ielts-connection-restored', { detail: { seconds, online: navigator.onLine, hidden: wasHidden } }))
       } catch {
         /* ignore */
       }
