@@ -5,7 +5,7 @@ import LoadingScreen from './components/LoadingScreen'
 import HtmlFileViewerHost from './components/HtmlFileViewer'
 import Login from './pages/Login'
 import PendingApproval from './pages/PendingApproval'
-import { lazyWithReload } from './lib/lazyWithReload'
+import { lazyWithReload, refreshAssetCopies } from './lib/lazyWithReload'
 import { reportError, setErrorUser } from './lib/errorReporter'
 import { useDeviceGuard } from './lib/deviceSession'
 
@@ -134,7 +134,11 @@ class ChunkErrorBoundary extends Component {
       return (
         <LoadingScreen
           label="Couldn't load this page — please check your internet connection."
-          onRetry={() => window.location.reload()}
+          onRetry={() => {
+            // 2026-12-23: replace any wrong copy of a script file first (see lazyWithReload.js)
+            try { window.sessionStorage.removeItem('ielts:chunkReloaded') } catch { /* ignore */ }
+            refreshAssetCopies().then(() => window.location.reload())
+          }}
           retryLabel="Reload"
         />
       )

@@ -12,6 +12,31 @@ import { lazy } from 'react'
  */
 const FLAG = 'ielts:chunkReloaded'
 
+/*
+ * 2026-12-23: a reload alone was not enough. During a push, Cloudflare answers a script file that is not there yet with
+ * the home page (status 200), and a browser without the site's helper (sw.js) keeps that wrong copy for 4 hours, so the
+ * reload loads the same broken copy and shows "Couldn't load this page". Before reloading, every script and style file
+ * this page asked for is fetched again past the browser's copy (cache: 'reload'), which replaces any wrong copy.
+ * Only runs after a failure, so normal visits download nothing extra.
+ */
+export async function refreshAssetCopies() {
+  try {
+    const urls = new Set()
+    for (const e of performance.getEntriesByType('resource')) {
+      if (e.name.startsWith(`${location.origin}/assets/`)) urls.add(e.name.split('#')[0])
+    }
+    document.querySelectorAll('script[src*="/assets/"], link[href*="/assets/"]').forEach((el) => {
+      urls.add(new URL(el.getAttribute('src') || el.getAttribute('href'), location.href).href)
+    })
+    await Promise.race([
+      Promise.all([...urls].slice(0, 200).map((u) => fetch(u, { cache: 'reload' }).catch(() => null))),
+      new Promise((r) => setTimeout(r, 8000)),
+    ])
+  } catch {
+    // best effort: the reload still happens
+  }
+}
+
 export function lazyWithReload(factory) {
   return lazy(async () => {
     try {
@@ -31,6 +56,7 @@ export function lazyWithReload(factory) {
         alreadyReloaded = true
       }
       if (!alreadyReloaded) {
+        await refreshAssetCopies()
         window.location.reload()
         // Never resolves — the page is reloading.
         return new Promise(() => {})
