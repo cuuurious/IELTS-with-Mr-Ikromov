@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import {
   LABELS, PARTS_OF, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
-  teach, teacherAttempts, teacherCourse, teacherDay, unlockRetake,
+  teach, teacherAttempts, teacherCourse, teacherDay, unlockRetake, removeStudent, readdStudent, removedList,
 } from '../../lib/fcourse'
 
 /*
@@ -298,11 +298,18 @@ async function loadOverview(running, groupName) {
   return { students, waiting }
 }
 
-function StudentDetail({ s, onClose }) {
+function StudentDetail({ s, onClose, onRemoved }) {
   const [lesson, setLesson] = useState(s.lessonNow)
   const [cells, setCells] = useState(null)
   const [open, setOpen] = useState(null)
   const [err, setErr] = useState('')
+  const [removing, setRemoving] = useState(false)
+  // 2026-12-24: take the student out of this group's course. Their marks stay; "Add back" below the table undoes it.
+  const remove = async () => {
+    if (!window.confirm(`Remove ${s.name} from the Foundation course of group ${s.group}?\n\nThey will no longer see the course. Their marks and points are kept, and you can add them back from the "Removed from the course" list.`)) return
+    setRemoving(true)
+    try { await removeStudent(s.student_id, s.group_id); onRemoved() } catch (e) { setErr(e.message); setRemoving(false) }
+  }
   const load = useCallback(() => {
     setCells(null)
     supabase.from('fcourse_best').select('kind,part,best_pct,best_band,passed,attempts').eq('student_id', s.student_id).eq('lesson', lesson)
@@ -318,7 +325,10 @@ function StudentDetail({ s, onClose }) {
             <h3 className="font-brand text-[20px] font-semibold">{s.name}</h3>
             <p className="text-sm font-semibold text-mist">Group {s.group} · {s.points} points · {s.finished} of {s.opened} opened lessons finished · last active {ago(s.last).toLowerCase()}</p>
           </div>
-          <button type="button" onClick={onClose} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
+          <div className="flex gap-2">
+            <button type="button" disabled={removing} onClick={remove} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold text-coral disabled:opacity-60">{removing ? 'Removing…' : 'Remove from the course'}</button>
+            <button type="button" onClick={onClose} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3].map((m) => <span key={m} className="flex items-center gap-1.5 text-[12px] font-extrabold text-mist">Month {m}: <Label k={s.labels[m - 1]} /></span>)}</div>
 
@@ -370,8 +380,19 @@ function AllStudents({ sched, groupName, goSetup, one = null }) {
   const [sort, setSort] = useState('attention')
   const [open, setOpen] = useState(null)
   const [openTry, setOpenTry] = useState(null)
-  const load = useCallback(() => { setErr(''); loadOverview(running, groupName).then(setData, (e) => setErr(e.message)) }, [running, groupName])
+  const [removed, setRemoved] = useState([])
+  const [removedMsg, setRemovedMsg] = useState('')
+  const load = useCallback(() => {
+    setErr('')
+    loadOverview(running, groupName).then(setData, (e) => setErr(e.message))
+    const ids = new Set(running.map((s) => s.group_id))
+    removedList().then((l) => setRemoved(l.filter((r) => ids.has(r.group_id))), () => setRemoved([]))
+  }, [running, groupName])
   useEffect(() => { load() }, [load])
+  const addBack = async (r) => {
+    setRemovedMsg('')
+    try { await readdStudent(r.student_id, r.group_id); setRemovedMsg(`${r.name} is back in the course of group ${groupName(r.group_id)}.`); setData(null); load() } catch (e) { setRemovedMsg(e.message) }
+  }
 
   if (!running.length) {
     return (
@@ -463,7 +484,22 @@ function AllStudents({ sched, groupName, goSetup, one = null }) {
           </ul>
         </section>
       )}
-      {open && <StudentDetail s={open} onClose={() => setOpen(null)} />}
+      {(removed.length > 0 || removedMsg) && (
+        <section className="rounded-[20px] border border-line bg-panel p-4">
+          <h3 className="font-brand text-[16px] font-semibold">Removed from the course</h3>
+          <p className="text-sm font-semibold text-mist">These students no longer see the course. Their marks are kept: "Add back" shows everything again.</p>
+          {removedMsg && <p className="mt-2 text-sm font-extrabold">{removedMsg}</p>}
+          <ul className="mt-2 grid gap-1">
+            {removed.map((r) => (
+              <li key={r.student_id + r.group_id} className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] px-2 py-1.5 text-sm font-semibold hover:bg-panel-2">
+                <span><b>{r.name}</b>{!one && ` · Group ${groupName(r.group_id)}`} · removed {ago(r.removed_at).toLowerCase()}</span>
+                <button type="button" onClick={() => addBack(r)} className="focus-ring h-9 rounded-[14px] bg-brass px-3 text-[13px] font-extrabold text-onbrass">Add back</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {open && <StudentDetail s={open} onClose={() => setOpen(null)} onRemoved={() => { setRemovedMsg(`${open.name} was removed from the course.`); setOpen(null); setData(null); load() }} />}
       {openTry && <Attempts row={openTry.who} lesson={openTry.lesson} kind={openTry.kind} part={openTry.part} onClose={() => { setOpenTry(null); load() }} />}
     </div>
   )

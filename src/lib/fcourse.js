@@ -257,6 +257,10 @@ export const teacherCourse = async (group) => (await rpc('fcourse_teacher_course
 export const teacherAttempts = async (student, lesson, kind, part) => (await rpc('fcourse_teacher_attempts', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })) || []
 export const unlockRetake = (student, lesson, kind, part) => rpc('fcourse_unlock_retake', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })
 export const teach = (group) => rpc('foundation_teach', { p_group: group })
+// migration 163: take a student out of a group's course (marks are kept) and put them back
+export const removeStudent = (student, group) => rpc('foundation_remove_student', { p_student: student, p_group: group })
+export const readdStudent = (student, group) => rpc('foundation_readd_student', { p_student: student, p_group: group })
+export const removedList = async () => (await rpc('foundation_removed_list')) || []
 export const courseState = (group) => rpc('foundation_course_state', { p_group: group })
 export const startCourse = (group, start, first) => rpc('foundation_start_course', { p_group: group, p_start: start || null, p_first: first || null })
 export const stopCourse = (group) => rpc('foundation_stop_course', { p_group: group })
