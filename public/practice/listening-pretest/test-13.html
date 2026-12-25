@@ -109,9 +109,13 @@ const N=TEST.n;const ans={},flags={};let part=0,cur=1,submitted=false;
 const aud=$('#aud');
 // ---------- normalisation ----------
 function norm(s){s=(s||'').toLowerCase().replace(/[£$]/g,'').replace(/[.,;:!?]+$/,'').replace(/\s+/g,' ').trim();s=s.replace(/^(a|an|the)\s+/,'');return s}
+function loose(s){var t=String(s||'').toLowerCase().replace(/[’‘]/g,"'");t=t.replace(/\([^)]*\)/g,' ').replace(/[£$€]/g,'').replace(/(\d)\s*(%|per ?cent\b)/g,'$1').replace(/\b[ap]\.?\s?m\b\.?/g,' ').replace(/\bo'?clock\b/g,' ').replace(/(\d):(\d)/g,'$1.$2').replace(/(\d),(?=\d{3}\b)/g,'$1');
+ var d=t.replace(/\D/g,'');if(/^[\d\s().+\-–—]+$/.test(t.trim())&&d.length>=6)return d;
+ t=t.replace(/(\d)\.(?=\d)/g,'$1\u0001').replace(/[-–—]/g,' ').replace(/[.,;:!?"“”]+/g,'').replace(/\u0001/g,'.').replace(/\s+/g,' ').trim().replace(/^(a|an|the)\s+/,'');
+ if(/\d/.test(t))t=t.replace(/ /g,'');return t}
 function isOK(q,v){
   const k=TEST.key[q];
-  if(k.type==='gap'){const n=norm(v);if(!n)return false;if(k.all){return k.all.every(g=>g.some(a=>n.split(' ').includes(norm(a))||n.includes(norm(a))))}return k.accept.some(a=>norm(a)===n)}
+  if(k.type==='gap'){const n=norm(v);if(!n)return false;if(k.all){return k.all.every(g=>g.some(a=>n.split(' ').includes(norm(a))||n.includes(norm(a))))}var lv=loose(v);return k.accept.some(a=>norm(a)===n||(lv!==''&&loose(a)===lv))}
   if(k.type==='letter'){return (v||'')===k.accept}
   if(k.type==='set'){return k.set.includes(v||'')}
   if(k.type==='pick'){return false}
