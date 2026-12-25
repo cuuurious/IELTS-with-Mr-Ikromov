@@ -298,6 +298,61 @@ async function loadOverview(running, groupName) {
   return { students, waiting }
 }
 
+/* ---------- Writing Task 1 (pages of 25 Dec): the pages check it themselves, so it is read from the saved page ----------
+ * Class page: ST.t1.lab = { intro: {t, ok}, ov: {t, ok}, ... } practice sentences, ST.t1.done when the tab is finished.
+ * Workbook:   ST.w1 = { t0 (timer start), text (the report), over, res: {w words, p paragraphs, f word-card pieces, a, b, c points} }.
+ * The page saves its whole object to fcourse_progress.state every few seconds, so this is what the student wrote. */
+const T1_LAB = { intro: 'Introduction', ov: 'Overview' }
+function TaskOne({ studentId, lesson }) {
+  const [st, setSt] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setSt(null); setErr('')
+    supabase.from('fcourse_progress').select('kind,t1:state->t1,w1:state->w1').eq('student_id', studentId).eq('lesson', lesson)
+      .then(({ data, error }) => { if (error) setErr(error.message); else setSt(Object.fromEntries((data || []).map((r) => [r.kind, r]))) })
+  }, [studentId, lesson])
+  if (err) return <p className="mt-2 text-sm font-semibold text-coral">{err}</p>
+  if (!st) return null
+  const t1 = st.class?.t1 && typeof st.class.t1 === 'object' ? st.class.t1 : null
+  const w1 = st.workbook?.w1 && typeof st.workbook.w1 === 'object' ? st.workbook.w1 : null
+  const lab = Object.entries(t1?.lab || {}).filter(([, v]) => v && typeof v.t === 'string' && v.t.trim())
+  const res = w1?.res && typeof w1.res === 'object' ? w1.res : null
+  const words = (t) => (String(t || '').match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || []).length
+  return (
+    <div className="mt-4 rounded-[20px] border border-line p-3">
+      <p className="text-[13px] font-extrabold">Writing Task 1 <span className="font-semibold text-mist">(the page checks it itself; it gives no course points)</span></p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div className="text-[13px] font-semibold">
+          <p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Class page practice</p>
+          {!t1 ? <p className="text-mist">Not started.</p> : (
+            <>
+              <p className={t1.done ? 'text-reading' : 'text-mist'}>{t1.done ? 'Finished' : 'Started, not finished'}</p>
+              {lab.map(([k, v]) => (
+                <div key={k} className="mt-1.5 rounded-[14px] border border-line p-2">
+                  <b>{T1_LAB[k] || k}</b>{v.ok === true ? <span className="ml-2 text-reading">checked: good</span> : v.ok === false ? <span className="ml-2 text-coral">checked: needs work</span> : null}
+                  <p className="mt-0.5 whitespace-pre-wrap">{v.t}</p>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+        <div className="text-[13px] font-semibold">
+          <p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Workbook report (20 minutes)</p>
+          {!w1 || (!w1.t0 && !w1.text) ? <p className="text-mist">Not started.</p> : (
+            <>
+              <p className={res ? 'text-reading' : 'text-mist'}>
+                {res ? `Sent · ${res.w} words · ${res.p} paragraphs · page points ${(res.a || 0) + (res.b || 0) + (res.c || 0)} / 10` : `${w1.over ? 'Time is up, not sent yet' : 'Writing now or not sent'} · ${words(w1.text)} words`}
+              </p>
+              {res?.f?.length > 0 && <p className="text-mist">Word-card pieces used: {res.f.join(', ')}</p>}
+              <p className="mt-1.5 max-h-72 overflow-auto whitespace-pre-wrap rounded-[14px] border border-line p-3 leading-relaxed">{w1.text || '(empty)'}</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function StudentDetail({ s, onClose, onRemoved }) {
   const [lesson, setLesson] = useState(s.lessonNow)
   const [cells, setCells] = useState(null)
@@ -365,6 +420,7 @@ function StudentDetail({ s, onClose, onRemoved }) {
           </div>
         )}
         <p className="mt-3 text-[12px] font-semibold text-mist">Each result is the student's best try. Click a part to see every try, send work the AI could not mark again, or unlock a retake.</p>
+        <TaskOne studentId={s.student_id} lesson={lesson} />
       </div>
       {open && <Attempts row={s} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}
     </div>
