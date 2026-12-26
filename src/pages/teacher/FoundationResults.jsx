@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import {
-  LABELS, PARTS_OF, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
+  LABELS, PARTS_OF, TABLE_PARTS, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
   teach, teacherAttempts, teacherCourse, teacherDay, unlockRetake, removeStudent, readdStudent, removedList,
 } from '../../lib/fcourse'
 
@@ -11,7 +11,7 @@ import {
  * One lesson (one group, one lesson, every part), Course map (36 boxes per student), Setup (schedule, start, days off),
  * Decks (teacher-only PowerPoint decks). A retake unlock gives practice only: no new points.
  */
-const SHORT = { listen: 'Listening', read: 'Reading', lb_listen: 'Lang. box L', lb_read: 'Lang. box R', translation: 'Translation', script: 'Script', art: 'Ideas talk', lab: 'Vocab lab', write: 'Writing', speak: 'Speaking' }
+const SHORT = { t1: 'Task 1', t1intro: 'T1 intro', t1ov: 'T1 over.', listen: 'Listening', read: 'Reading', lb_listen: 'Lang. box L', lb_read: 'Lang. box R', translation: 'Translation', script: 'Script', art: 'Ideas talk', lab: 'Vocab lab', write: 'Writing', speak: 'Speaking' }
 const shortName = (kind, part) => (kind === 'workbook' && part === 'write' ? 'Essay' : SHORT[part])
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const STATUS_WORD = { open: 'Open', catchup: 'Catch-up', locked: 'Not open yet' }
@@ -139,10 +139,19 @@ function Work({ a, kind, part, keys }) {
       </div>
     )
   }
-  if (kind === 'workbook' && part === 'write') {
+  if (part === 't1intro' || part === 't1ov') {
     return (
       <div>
-        <Box title={`The essay${d.words ? ` · ${d.words} words` : ''}`}><p className="whitespace-pre-wrap rounded-[14px] border border-line p-3 text-[13px] font-semibold leading-relaxed">{ans.text || '(empty)'}</p></Box>
+        <Box title={part === 't1intro' ? 'The introduction' : 'The overview'}><p className="whitespace-pre-wrap rounded-[14px] border border-line p-3 text-[13px] font-semibold leading-relaxed">{ans.text || '(empty)'}</p></Box>
+        {d.comment && <Box title="AI comment"><p className="text-[13px] font-semibold">{plain(d.comment)}</p></Box>}
+        {d.fixes?.length > 0 && <Box title="Hints given to the student"><Bullets items={d.fixes} /></Box>}
+      </div>
+    )
+  }
+  if (kind === 'workbook' && (part === 'write' || part === 't1')) {
+    return (
+      <div>
+        <Box title={`${part === 't1' ? 'The Task 1 report' : 'The essay'}${d.words ? ` · ${d.words} words` : ''}`}><p className="whitespace-pre-wrap rounded-[14px] border border-line p-3 text-[13px] font-semibold leading-relaxed">{ans.text || '(empty)'}</p></Box>
         <AiSummary d={d} />
         {d.corrections?.length > 0 && (
           <Box title="Corrections">
@@ -283,7 +292,7 @@ async function loadOverview(running, groupName) {
       const last = mine.reduce((m, p) => (!m || p.updated_at > m ? p.updated_at : m), null)
       students.push({
         student_id: r.student_id, name: r.name, group_id: s.group_id, group: groupName(s.group_id), lessonNow: now,
-        cls: (at(now, 'class')?.parts || []).length, wb: (at(now, 'workbook')?.parts || []).length,
+        cls: (at(now, 'class')?.parts || []).filter((p) => PARTS_OF.class.includes(p)).length, wb: (at(now, 'workbook')?.parts || []).filter((p) => PARTS_OF.workbook.includes(p)).length,
         todayDone: !!boxes.find((b) => b.lesson === now)?.finished,
         finished: done.length, opened: boxes.filter((b) => b.finished || b.status === 'open').length,
         late: boxes.filter((b) => b.late).length,
@@ -353,6 +362,34 @@ function TaskOne({ studentId, lesson }) {
   )
 }
 
+/* Task 1 boxes for the one-lesson table: read from the saved pages of every student of the lesson */
+function useTaskOneCells(ids, lesson) {
+  const [cells, setCells] = useState({})
+  const key = (ids || []).join(',')
+  useEffect(() => {
+    setCells({})
+    if (!lesson || !key) return
+    supabase.from('fcourse_progress').select('student_id,kind,t1:state->t1,w1:state->w1').eq('lesson', lesson).in('student_id', key.split(','))
+      .then(({ data }) => {
+        const o = {}
+        for (const r of data || []) {
+          const c = (o[r.student_id] = o[r.student_id] || {})
+          if (r.kind === 'class' && r.t1 && typeof r.t1 === 'object') {
+            const lab = r.t1.lab || {}, done = ['intro', 'ov'].filter((k) => lab[k]?.ok === true).length, tried = ['intro', 'ov'].filter((k) => lab[k]?.ok !== undefined).length
+            c.class = r.t1.done ? { text: 'Done', pass: true } : tried ? { text: `${done}/2`, pass: done === 2 ? true : false } : (lab.intro?.t || lab.ov?.t) ? { text: 'Draft' } : null
+          }
+          if (r.kind === 'workbook' && r.w1 && typeof r.w1 === 'object') {
+            const res = r.w1.res && typeof r.w1.res === 'object' ? r.w1.res : null
+            c.workbook = res ? { text: res.band != null ? Number(res.band).toFixed(1) : `${res.w || 0}w`, pass: res.band != null ? !!res.passed : true } : (r.w1.t0 || r.w1.text) ? { text: 'Draft' } : null
+          }
+        }
+        setCells(o)
+      })
+  }, [key, lesson])
+  return cells
+}
+const t1Tone = (c) => !c ? 'bg-panel-2 text-mist' : c.pass === true ? 'bg-reading-tint' : c.pass === false ? 'bg-urgent-tint' : 'bg-listening-tint'
+
 function StudentDetail({ s, onClose, onRemoved }) {
   const [lesson, setLesson] = useState(s.lessonNow)
   const [cells, setCells] = useState(null)
@@ -403,7 +440,7 @@ function StudentDetail({ s, onClose, onRemoved }) {
             {['class', 'workbook'].map((k) => (
               <div key={k} className="rounded-[20px] border border-line p-3">
                 <p className="mb-1 text-[13px] font-extrabold">{k === 'class' ? 'Class page' : 'Workbook (homework)'}</p>
-                {PARTS_OF[k].map((p) => {
+                {TABLE_PARTS[k].map((p) => {
                   const c = cells[`${k}.${p}`]
                   return (
                     <button key={p} type="button" onClick={() => setOpen({ k, p })} className="flex w-full items-center justify-between gap-2 border-b border-line py-1.5 text-left text-[13px] font-semibold last:border-0 hover:bg-panel-2">
@@ -568,9 +605,11 @@ function Day({ group, started, goSetup }) {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [open, setOpen] = useState(null)
+  const [t1open, setT1open] = useState(null)
   useEffect(() => { setLesson(null); setRows(null); if (started) courseState(group).then((s) => setLesson(s?.lesson_now || 1), () => setLesson(1)) }, [group, started])
   const load = useCallback(() => { if (lesson) teacherDay(group, lesson).then((r) => { setRows(r); setErr('') }, (e) => setErr(e.message)) }, [group, lesson])
   useEffect(() => { setRows(null); load() }, [load])
+  const t1 = useTaskOneCells(rows?.map((r) => r.student_id), lesson)
   const doTeach = async () => { try { const n = await teach(group); setMsg(`Lesson ${n} is now open for every student of this group.`); if (n) setLesson(n); load() } catch (e) { setErr(e.message) } }
   if (!started) return <Empty title="This group has not started the Foundation course">Results appear here once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
   return (
@@ -588,18 +627,18 @@ function Day({ group, started, goSetup }) {
         <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
           <table className="w-full min-w-[1100px] text-left text-[12px] font-semibold">
             <thead className="text-mist">
-              <tr><th rowSpan={2} className="sticky left-0 z-10 bg-panel p-2 align-bottom text-[12px]">Student</th><th colSpan={9} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Class page</th><th colSpan={9} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Workbook (homework)</th><th rowSpan={2} className="border-l border-line p-2 align-bottom">Lesson %</th><th rowSpan={2} className="p-2 align-bottom">Lesson</th></tr>
+              <tr><th rowSpan={2} className="sticky left-0 z-10 bg-panel p-2 align-bottom text-[12px]">Student</th><th colSpan={TABLE_PARTS.class.length + 1} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Class page</th><th colSpan={TABLE_PARTS.workbook.length + 1} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Workbook (homework)</th><th rowSpan={2} className="border-l border-line p-2 align-bottom">Lesson %</th><th rowSpan={2} className="p-2 align-bottom">Lesson</th></tr>
               <tr className="border-b border-line">
-                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p, i) => <th key={k + p} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel(k, p)}>{shortName(k, p)}</th>))}
+                {['class', 'workbook'].flatMap((k) => [...TABLE_PARTS[k].map((p, i) => <th key={k + p} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel(k, p)}>{shortName(k, p)}</th>), <th key={k + 't1'} className="p-1 text-center text-[11px] leading-tight" title={k === 'class' ? 'Writing Task 1 practice: read what the student wrote' : 'Writing Task 1 report: read what the student wrote'}>T1 text</th>])}
               </tr>
             </thead>
             <tbody>{rows.map((r) => (
               <tr key={r.student_id} className="border-b border-line last:border-0">
                 <td className="sticky left-0 z-10 bg-panel p-2 text-[13px] font-extrabold">{r.name}{r.late && <span className="ml-1 rounded-xl bg-urgent-tint px-1.5 text-coral">Late</span>}</td>
-                {['class', 'workbook'].flatMap((k) => PARTS_OF[k].map((p, i) => {
+                {['class', 'workbook'].flatMap((k) => TABLE_PARTS[k].map((p, i) => {
                   const c = r.cells?.[`${k}.${p}`]
                   return <td key={k + p} className={`p-0.5 text-center ${i === 0 ? 'border-l border-line' : ''}`}><button type="button" title={`${partLabel(k, p)}${c?.attempts ? ` · ${c.attempts} tries` : ''}`} onClick={() => setOpen({ r, k, p })} className={`h-8 w-full min-w-[44px] rounded-xl ${tone(c)}`}>{cellText(k, p, c) || '·'}</button></td>
-                }))}
+                }).concat(<td key={k + 't1'} className="p-0.5 text-center"><button type="button" title="Writing Task 1: click to read what the student wrote" onClick={() => setT1open(r)} className={`h-8 w-full min-w-[44px] rounded-xl ${t1Tone(t1[r.student_id]?.[k])}`}>{t1[r.student_id]?.[k]?.text || '·'}</button></td>))}
                 <td className="border-l border-line p-2">{r.lesson_pct != null ? `${Math.round(r.lesson_pct)}%` : ''}</td>
                 <td className="p-2">{STATUS_WORD[r.status] || r.status}</td>
               </tr>))}</tbody>
@@ -607,8 +646,16 @@ function Day({ group, started, goSetup }) {
         </div>
       )}
       <Legend items={[['bg-reading-tint', 'Passed'], ['bg-urgent-tint', 'Not passed'], ['bg-panel-2', 'Not done yet']]} />
-      <p className="text-[12px] font-semibold text-mist">Percent for tests, band for Speaking, the Ideas talk and the essay. Lang. box = language box. Point at a column name to see its full name.</p>
+      <p className="text-[12px] font-semibold text-mist">Percent for tests, band for Speaking, the Ideas talk and the essay. Lang. box = language box. Task 1: 1/2 = Introduction or Overview passed, Draft = started, a band or word count = report sent; click it to read the writing. Point at a column name to see its full name.</p>
       {open && <Attempts row={open.r} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}
+      {t1open && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-3" onClick={() => setT1open(null)}>
+          <div role="dialog" aria-label="Writing Task 1" className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-[20px] bg-panel p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2"><b className="text-[15px]">{t1open.name} · Lesson {lesson} · Writing Task 1</b><button type="button" onClick={() => setT1open(null)} className="h-9 rounded-[14px] border border-line px-3 text-sm font-extrabold">Close</button></div>
+            <TaskOne studentId={t1open.student_id} lesson={lesson} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

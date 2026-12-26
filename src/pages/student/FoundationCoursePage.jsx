@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import FoundationPlayer from '../../components/foundation/FoundationPlayer'
 import FoundationProgress from './FoundationProgress'
-import { PARTS_OF, TOTAL_PARTS, fmtWhen, lessonChip, loadPath, partsDone } from '../../lib/fcourse'
+import { PARTS_OF, TOTAL_PARTS, fmtWhen, lessonChip, loadPath, partsDone, reqParts } from '../../lib/fcourse'
 
 /*
  * FOUNDATION COURSE: student lesson list (2026-12-20). Design: board "Lesson list" in the Foundation design artifact.
@@ -101,7 +101,7 @@ export default function FoundationCoursePage({ user, profile }) {
               <p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">{today.catchup ? 'Catch-up lesson' : 'Today'}</p>
               <p className="mt-1 font-brand text-[20px] font-semibold">{lessonName(today)}</p>
               <p className="mt-1 text-sm font-semibold text-mist">{partsDone(today)} of {TOTAL_PARTS} parts finished{today.due_at && !today.catchup ? ` · due ${fmtWhen(today.due_at)}` : ''}</p>
-              <button type="button" onClick={() => setPlay({ lesson: today.lesson, kind: (today.class_parts?.length || 0) >= PARTS_OF.class.length ? 'workbook' : 'class' })} className="focus-ring mt-4 h-12 rounded-[14px] bg-saffron px-6 text-[15px] font-extrabold text-onsaffron">
+              <button type="button" onClick={() => setPlay({ lesson: today.lesson, kind: reqParts(today, 'class') >= PARTS_OF.class.length ? 'workbook' : 'class' })} className="focus-ring mt-4 h-12 rounded-[14px] bg-saffron px-6 text-[15px] font-extrabold text-onsaffron">
                 Continue
               </button>
             </div>
@@ -131,7 +131,7 @@ export default function FoundationCoursePage({ user, profile }) {
                           <div className="mt-3 grid grid-cols-2 gap-2">
                             {['class', 'workbook'].map((k) => (
                               <button key={k} type="button" onClick={() => setPlay({ lesson: l.lesson, kind: k })} className="focus-ring h-11 rounded-[14px] border border-line text-sm font-extrabold">
-                                {k === 'class' ? 'Class' : 'Workbook'} · {(l[`${k}_parts`] || []).length}/9
+                                {k === 'class' ? 'Class' : 'Workbook'} · {reqParts(l, k)}/9
                               </button>
                             ))}
                           </div>

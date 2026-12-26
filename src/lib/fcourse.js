@@ -25,10 +25,16 @@ export const PART_LABEL = {
   art: 'Ideas article talk',
   lab: 'Vocabulary lab',
   speak: 'Speaking',
+  t1: 'Task 1 report',
+  t1intro: 'Task 1 introduction',
+  t1ov: 'Task 1 overview',
 }
 export const partLabel = (kind, part) => (part === 'write' ? (kind === 'class' ? 'Writing challenge' : 'Essay (Task 2)') : PART_LABEL[part] || part)
 /** Parts marked in bands (the rest are percentages). */
-export const isBandPart = (kind, part) => part === 'speak' || part === 'art' || (kind === 'workbook' && part === 'write')
+export const isBandPart = (kind, part) => part === 'speak' || part === 'art' || (kind === 'workbook' && (part === 'write' || part === 't1'))
+/** Extra parts (Task 1, migration_157): shown in the teacher table, never counted for finishing a lesson. */
+export const TABLE_PARTS = { class: [...CLASS_PARTS, 't1intro', 't1ov'], workbook: [...WORKBOOK_PARTS, 't1'] }
+export const reqParts = (l, k) => (l[`${k}_parts`] || []).filter((p) => PARTS_OF[k].includes(p)).length
 
 const OFFLINE = 'No connection to the site. Check your internet and try again.'
 const said = (e) => (!e?.message || /failed to fetch|networkerror|load failed|timeout/i.test(e.message) ? OFFLINE : e.message)
@@ -78,10 +84,10 @@ export function lessonChip(l) {
   if (l.late) return { text: 'Late', tone: 'fail' }
   if (l.state === 'locked') return { text: 'Locked', tone: 'none' }
   if (l.state === 'catchup') return { text: 'Catch-up', tone: 'none' }
-  const done = (l.class_parts?.length || 0) + (l.workbook_parts?.length || 0)
+  const done = reqParts(l, 'class') + reqParts(l, 'workbook')
   return done > 0 ? { text: 'In progress', tone: 'prog' } : { text: 'Open', tone: 'open' }
 }
-export const partsDone = (l) => (l.class_parts?.length || 0) + (l.workbook_parts?.length || 0)
+export const partsDone = (l) => reqParts(l, 'class') + reqParts(l, 'workbook')
 export const TOTAL_PARTS = 18
 
 /* ---------------- opening a lesson ---------------- */
