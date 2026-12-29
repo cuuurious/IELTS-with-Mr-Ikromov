@@ -6,10 +6,10 @@ import { supabase } from './supabaseClient'
  * the result for the teacher. The stars are counted by the server (practice_stars_today),
  * never here.
  *
- * AI_CHECK_LIVE stays false until migration 175 and the function are on the server;
+ * AI_CHECK_LIVE: migration 175 and the function are on the server since 29 Dec 2026;
  * until then students do not see the button.
  */
-export const AI_CHECK_LIVE = false
+export const AI_CHECK_LIVE = true
 export const MIN_WORDS = 20
 
 export const countWords = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length

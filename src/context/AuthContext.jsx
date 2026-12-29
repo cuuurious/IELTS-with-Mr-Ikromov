@@ -541,32 +541,24 @@ export function AuthProvider({ children }) {
     username,
     password,
   }) => {
+    // 29 Dec 2026 (migration_180): the email is only given back when the password is right,
+    // so nobody can find a student's email from their username.
     const {
       data: emailData,
       error: lookupError,
-    } = await supabase.rpc(
-      'auth_email_for_username',
-      {
-        p_username:
-          username
-            .trim()
-            .toLowerCase(),
-      }
-    )
+    } = await supabase.rpc('login_email', {
+      p_username: username.trim().toLowerCase(),
+      p_password: password,
+    })
 
     if (lookupError) {
       throw lookupError
     }
 
-    const email =
-      typeof emailData === 'string'
-        ? emailData
-        : emailData?.email
+    const email = typeof emailData === 'string' ? emailData : null
 
     if (!email) {
-      throw new Error(
-        'Account email not found. Please contact your teacher.'
-      )
+      throw new Error('Invalid login credentials')
     }
 
     const {

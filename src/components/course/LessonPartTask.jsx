@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { loadLessonPage, ownState, rpc, statePrefix } from '../../lib/pcourse'
-import { fillLesson } from '../../lib/pcourseLesson'
+import { loadLesson, ownState, rpc, statePrefix } from '../../lib/pcourse'
 import PageFrame from '../homework/PageFrame'
 import LessonScreen from './LessonScreen'
 
@@ -19,7 +18,7 @@ async function openPart(task, preview) {
   if (preview) {
     const [, no, part] = task.html_url.split(':')
     const { data } = await supabase.from('pcourse_steps').select('id, position, audio_count, has_file').eq('position', Number(no)).limit(1).maybeSingle()
-    if (!data?.has_file) throw new Error('The file of this lesson is not uploaded yet.')
+    if (!data?.has_file) throw new Error('This lesson is not ready yet.')
     info = { step_no: data.position, step_id: data.id, part, audio_count: data.audio_count, unlock: null }
   } else {
     const [open, draft] = await Promise.all([
@@ -39,8 +38,8 @@ async function openPart(task, preview) {
       ;['fin_R', 'fin_L'].forEach((k) => delete state[statePrefix(info.step_no) + k])
     }
   }
-  const html = await loadLessonPage(info)
-  return { info, page: { html: fillLesson(html, info.unlock ? { [info.part]: info.unlock } : null), state: ownState(info.step_no, state) } }
+  const page = await loadLesson(info, info.unlock ? { [info.part]: info.unlock } : null)
+  return { info, page: { ...page, state: ownState(info.step_no, state) } }
 }
 
 export default function LessonPartTask({ task, preview = false, onClose, onChanged }) {

@@ -1319,6 +1319,43 @@ Deno.serve(async (req) => {
       return jsonResponse({ urls })
     }
 
+    /*
+     * fcourse_voice: Foundation speaking questions that have no recording of their own (2026-12-29).
+     * The lesson page is opened as the caller, so only somebody who may open the lesson gets a voice,
+     * and only words that are really in that page are spoken.
+     */
+    if (action === 'fcourse_voice') {
+      const texts = Array.isArray(payload?.texts) ? payload.texts.slice(0, 20).map((t) => String(t || '').trim()) : []
+      const lesson = Number(payload?.lesson)
+      const kind = payload?.kind === 'class' ? 'class' : 'workbook'
+      if (!texts.length || !Number.isInteger(lesson) || lesson < 1 || lesson > 36) return jsonResponse({ error: 'lesson and texts are required.' }, 400)
+      const { data: file } = await userClient.storage.from('fcourse').download(`lesson-${String(lesson).padStart(2, '0')}/${kind}.html`)
+      if (!file) return jsonResponse({ error: 'This lesson is not open.' }, 403)
+      const page = await file.text()
+      const inPage = (t) => {
+        const json = JSON.stringify(t).slice(1, -1)
+        const ascii = json.replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) // some pages keep ’ as \u2019
+        return page.includes(t) || page.includes(json) || page.includes(ascii)
+      }
+      // The Part 2 card is read as one line made of its title, points and last point.
+      const pieces = (t) =>
+        t
+          .replace('. You should say: ', '; ')
+          .split('; ')
+          .map((x, i, all) => (i && i === all.length - 1 ? x.replace(/\.$/, '').replace(/^and explain /i, '') : x).trim())
+          .filter(Boolean)
+      const allowed = [...new Set(texts)].filter((t) => t && t.length <= 900 && (inPage(t) || (t.includes('. You should say: ') && pieces(t).every(inPage))))
+      const urls = {}
+      for (let i = 0; i < allowed.length; i += 6) {
+        const chunk = allowed.slice(i, i + 6)
+        const got = await Promise.all(chunk.map((t) => speakingVoiceUrl(admin, supabaseUrl, openaiKey, t).catch(() => null)))
+        chunk.forEach((t, j) => {
+          if (got[j]) urls[t] = got[j]
+        })
+      }
+      return jsonResponse({ urls })
+    }
+
     // An extra essay (migration_149). The question comes from the page, like writing_task above.
     if (action === 'pcourse_extra_writing') {
       const task = payload?.task === 'task1' ? 'task1' : 'task2'

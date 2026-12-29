@@ -29,11 +29,14 @@ export default function ForgotPassword() {
       // Find the account the student signs in with (2026-11-06,
       // migration_112): by username or by email, never an empty
       // half-made account.
+      // 29 Dec 2026 (migration_180): the server finds the account and sends the link, and only
+      // shows a hidden email (m***@gmail.com), so nobody can learn a student's email here.
       const clean = login.trim().toLowerCase()
-      let target = clean
-      const { data, error: lookupError } = await supabase.rpc('password_reset_target', { p_login: clean })
-      if (!lookupError) target = data
-      else if (!clean.includes('@')) target = null
+      const { data: res, error: fnError } = await supabase.functions.invoke('password-reset-link', { body: { login: clean } })
+      if (fnError && !res) throw new Error('Could not send the password reset email. Please try again in a minute.')
+      const target = res?.status === 'none' ? null : res?.status === 'no-email' ? 'no-email' : res?.status
+      if (res?.status === 'error') throw new Error(res.message || 'Could not send the password reset email.')
+      if (res?.status === 'wait') throw new Error('rate limit')
 
       if (!target) {
         setError('We could not find a student account with that username or email. Check the spelling — or ask Mr Ikromov in Telegram to reset your password.')
@@ -44,10 +47,8 @@ export default function ForgotPassword() {
         return
       }
 
-      await sendPasswordReset(target)
-
       setMessage(
-        `We sent a reset link to ${mask(target)}. Open the NEWEST email only — every new request cancels the older links. Check your spam folder too.`
+        `We sent a reset link to ${res.masked}. Open the NEWEST email only — every new request cancels the older links. Check your spam folder too.`
       )
     } catch (err) {
       console.error('Password reset request failed:', err)

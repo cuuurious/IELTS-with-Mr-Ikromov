@@ -36,7 +36,7 @@ const PrivateChats = lazyWithReload(() => import('../../components/PrivateChats'
 const MockTestCenter = lazyWithReload(() => import('../../components/MockTestCenter'))
 const HowToUseGuide = lazyWithReload(() => import('../../components/HowToUseGuide'))
 const CoursesPage = lazyWithReload(() => import('./CoursesPage'))
-const BooksPage = lazyWithReload(() => import('./BooksPage'))
+const PracticeBankPage = lazyWithReload(() => import('./PracticeBankPage'))
 const PracticeCoursePage = lazyWithReload(() => import('./PracticeCoursePage'))
 const FoundationCoursePage = lazyWithReload(() => import('./FoundationCoursePage'))
 const MyProgress = lazyWithReload(() => import('./MyProgress'))
@@ -80,7 +80,7 @@ function IconCoins({ className }) {
 const PAGE_SUBTITLES = {
   homework: 'Keep track of your assignments and submit your work on time.',
   wordlists: 'Build your vocabulary and strengthen your English.',
-  books: 'Practise Reading and Listening by question type and fix your weak spots.',
+  // 'books' (Practice Bank, 29 Dec 2026) draws its own band, like 'howto'.
   progress: 'Every score you get on the site, week by week.',
   leaderboard: 'See your progress alongside your classmates.',
   'group-chat': 'Stay connected with your group and classmates.',
@@ -703,7 +703,7 @@ const messageId = linkParts[2] || null
         items: [
           { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
           { key: 'homework', label: 'Homework', icon: IconHomework },
-          { key: 'books', label: 'Practice', icon: IconBooks, subtitle: 'Reading and listening books to practise on your own.' },
+          { key: 'books', label: 'Practice Bank', icon: IconBooks, hideTitle: true, subtitle: 'Six boxes: Reading, Listening, Writing, Speaking, Vocabulary and Grammar.' },
           ...(inCourse ? [{ key: 'pcourse', label: 'Intensive IELTS', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
           ...(inFoundation ? [{ key: 'fcourse', label: 'IELTS Foundation', icon: IconBooks, subtitle: '36 lessons in 3 months: class page and Workbook.' }] : []),
           { key: 'progress', label: 'My progress', icon: IconProgress },
@@ -1178,7 +1178,7 @@ const messageId = linkParts[2] || null
           <CoursesPage studentId={profile.id} onOpenMockCenter={() => setMockCenterOpen(true)} />
         )}
 
-        {tab === 'books' && <BooksPage studentId={profile.id} />}
+        {tab === 'books' && <PracticeBankPage studentId={profile.id} />}
 
         {tab === 'pcourse' && inCourse && <PracticeCoursePage studentId={profile.id} />}
         {tab === 'fcourse' && inFoundation && <FoundationCoursePage user={{ id: profile.id }} profile={profile} />}

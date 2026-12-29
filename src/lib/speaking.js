@@ -156,6 +156,16 @@ export async function fetchVoice(setId, texts) {
   }
 }
 
+// The same voice for Foundation questions that have no recording of their own.
+export async function fetchLessonVoice(lesson, kind, texts) {
+  try {
+    const { data, error } = await supabase.functions.invoke('ai-grading', { body: { action: 'fcourse_voice', lesson, kind, texts } })
+    return error ? {} : data?.urls || {}
+  } catch {
+    return {}
+  }
+}
+
 // "Set 8", "Topic 12" or "Part 1 · Topic 5".
 export function setLabel(set) {
   const c = set?.content || {}

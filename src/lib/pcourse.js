@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
-import { AUDIO_MARK, fillLesson, splitLesson } from './pcourseLesson'
+import { AUDIO_MARK, PIC_MARK, fillContent, fillLesson } from './pcourseLesson'
 import { deviceId } from './deviceSession'
 
 /*
  * PRACTICE COURSE (2026-12-18, migration_148).
  * 20 lesson files, one new lesson every working day. This file holds everything the student and teacher
- * screens share: who is enrolled, the path, opening a lesson, saving work, handing in, AI marking, uploading.
+ * screens share: who is enrolled, the path, opening a lesson, saving work, handing in, AI marking.
  *
- * The teacher's lesson files are never edited. Taking them apart (answers out, audio out) and putting the
- * page together again is in pcourseLesson.js.
+ * The lessons are part of the site (2026-12-29): text in the table pcourse_content, answers in pcourse_answers,
+ * recordings and pictures in private storage. Nothing is uploaded by hand any more.
  */
 export const COURSE_BUCKET = 'pcourse'
 const pad = (n) => String(n).padStart(2, '0')
@@ -53,19 +53,36 @@ const backupKey = (studentId, stepId) => `ielts-pcourse:${studentId}:${stepId}`
 /** The saved work of one lesson, without anything that does not belong to it. */
 export const ownState = (lesson, state) => Object.fromEntries(Object.entries(state || {}).filter(([k, v]) => k.startsWith(statePrefix(lesson)) && typeof v === 'string'))
 
-export async function loadLessonPage(step) {
+/* Private files of a lesson: addresses that work for 6 hours. */
+async function privateLinks(folder, names, what) {
+  if (!names.length) return []
+  const { data, error } = await supabase.storage.from(COURSE_BUCKET).createSignedUrls(names.map((n) => `${folder}/${n}`), 6 * 3600)
+  if (error || !data || data.some((d) => d.error || !d.signedUrl)) throw new Error(`${what} of this lesson could not be loaded. Check your connection and try again.`)
+  return data.map((d) => d.signedUrl)
+}
+
+/** The lesson with the answers this student may see: { content } from the database. */
+export async function loadLesson(step, unlocked) {
   const folder = stepFolder(step.step_no)
-  const { data, error } = await supabase.storage.from(COURSE_BUCKET).download(`${folder}/lesson.html`)
-  if (error || !data) throw new Error('This lesson is not open for you yet, or its file is missing.')
-  let html = await data.text()
-  const n = Number(step.audio_count || 0)
-  const signed = await Promise.all(
-    Array.from({ length: n }, (_, i) => supabase.storage.from(COURSE_BUCKET).createSignedUrl(`${folder}/audio-${i + 1}.mp3`, 6 * 3600))
-  )
-  signed.forEach((s, i) => {
-    if (s.error || !s.data?.signedUrl) throw new Error('A recording of this lesson could not be loaded. Check your connection and try again.')
-    html = html.split(AUDIO_MARK(i + 1)).join(s.data.signedUrl)
+  const audios = Array.from({ length: Number(step.audio_count || 0) }, (_, i) => `audio-${i + 1}.mp3`)
+  const content = await rpc('pcourse_lesson_content', { p_no: step.step_no }).catch((e) => {
+    if (/could not find the function/i.test(e.message)) return null
+    throw e
   })
+  if (!content) return { html: fillLesson(await loadLessonFile(folder, audios), unlocked) }
+  const [sound, pics] = await Promise.all([privateLinks(folder, audios, 'A recording'), privateLinks(folder, content.pics || [], 'A picture')])
+  let body = content.body
+  sound.forEach((url, i) => (body = body.split(AUDIO_MARK(i + 1)).join(url)))
+  pics.forEach((url, i) => (body = body.split(PIC_MARK(i + 1)).join(url)))
+  return { content: fillContent({ ...content, body }, unlocked) }
+}
+
+/* The lesson as an uploaded file: used only while a lesson is not in the database yet. */
+async function loadLessonFile(folder, audios) {
+  const { data, error } = await supabase.storage.from(COURSE_BUCKET).download(`${folder}/lesson.html`)
+  if (error || !data) throw new Error('This lesson is not open for you yet. Please try again later.')
+  let html = await data.text()
+  ;(await privateLinks(folder, audios, 'A recording')).forEach((url, i) => (html = html.split(AUDIO_MARK(i + 1)).join(url)))
   return html
 }
 
@@ -74,8 +91,9 @@ export async function loadLessonPage(step) {
  * opening it blank would save the blank page over the student's answers.
  */
 export async function openLesson(step, studentId) {
-  const [saved, page] = await Promise.all([rpc('pcourse_lesson_open', { p_step: step.step_id }), loadLessonPage(step)])
+  const saved = await rpc('pcourse_lesson_open', { p_step: step.step_id })
   if (!saved || typeof saved.rev !== 'number') throw new Error('Your saved work could not be loaded. Please try again.')
+  const page = await loadLesson(step, saved.unlocked)
   let state = saved.state || {}
   // Work that never reached the server (lost connection, closed tab) and is newer than the server copy.
   try {
@@ -85,7 +103,7 @@ export async function openLesson(step, studentId) {
     /* ignore */
   }
   if ((saved.parts || []).includes('speaking')) state = { ...state, [`${statePrefix(step.step_no)}sp_fin`]: '1' }
-  return { page: { html: fillLesson(page, saved.unlocked), state: ownState(step.step_no, state) }, rev: saved.rev }
+  return { page: { ...page, state: ownState(step.step_no, state) }, rev: saved.rev }
 }
 
 /** Saves the page's state, one request at a time, and never over newer work from another device. */
@@ -229,49 +247,6 @@ export function resultText(r) {
   const band = r.band != null ? `band ${Number(r.band).toFixed(1)}` : ''
   if (r.score != null) return `${r.score}/${r.max_score}${band ? ` · ${band}` : ''}`
   return band || 'handed in'
-}
-
-/* ---------------- importing a lesson file (teacher) ---------------- */
-
-function b64ToBytes(b64) {
-  const bin = atob(b64)
-  const out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
-  return out
-}
-
-export async function splitLessonFile(file) {
-  let split
-  try {
-    split = splitLesson(await file.text())
-  } catch (e) {
-    throw new Error(`${file.name}: ${e.message} Nothing was uploaded.`)
-  }
-  if (split.problems.length) throw new Error(`${file.name}: ${split.problems.join(', ')}. Nothing was uploaded.`)
-  return split
-}
-
-export async function uploadLesson(stepRow, split, onStep) {
-  const folder = stepFolder(stepRow.position)
-  const bucket = supabase.storage.from(COURSE_BUCKET)
-  for (let i = 0; i < split.audios.length; i += 1) {
-    onStep?.(`audio ${i + 1} of ${split.audios.length}`)
-    const blob = new Blob([b64ToBytes(split.audios[i])], { type: 'audio/mpeg' })
-    const { error } = await bucket.upload(`${folder}/audio-${i + 1}.mp3`, blob, { upsert: true, contentType: 'audio/mpeg' })
-    if (error) throw new Error(`Audio ${i + 1}: ${error.message}`)
-  }
-  onStep?.('answers')
-  const a = await supabase.from('pcourse_answers').upsert({ step_id: stepRow.id, content: split.answers, updated_at: new Date().toISOString() }, { onConflict: 'step_id' })
-  if (a.error) throw new Error(`Answers: ${a.error.message}`)
-  onStep?.('page')
-  const page = new Blob([split.html], { type: 'text/html' })
-  const { error } = await bucket.upload(`${folder}/lesson.html`, page, { upsert: true, contentType: 'text/html' })
-  if (error) throw new Error(`Page: ${error.message}`)
-  const { error: e2 } = await supabase
-    .from('pcourse_steps')
-    .update({ has_file: true, audio_count: split.audios.length, speaking_count: split.answers.S.sets.length })
-    .eq('id', stepRow.id)
-  if (e2) throw new Error(e2.message)
 }
 
 /* ---------------- dates ---------------- */

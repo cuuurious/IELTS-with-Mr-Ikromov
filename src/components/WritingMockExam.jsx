@@ -323,11 +323,14 @@ export function WritingTaker({ exam, attempt, onDone, onMinimize }) {
     setError('')
 
     try {
+      // 29 Dec 2026: a tab left open with empty boxes (the student wrote on another device, or
+      // never started) must not wipe the essay already saved, so empty boxes are not sent.
+      const t1 = textsRef.current.task1, t2 = textsRef.current.task2
       const { error: updateError } = await supabase
         .from('writing_mock_attempts')
         .update({
-          task1_text: textsRef.current.task1,
-          task2_text: textsRef.current.task2,
+          ...(t1 && t1.trim() ? { task1_text: t1 } : {}),
+          ...(t2 && t2.trim() ? { task2_text: t2 } : {}),
           tab_switch_count: tabSwitchCountRef.current,
           submitted_at: new Date(serverNow()).toISOString(), // server re-stamps it (2026-10-06)
           auto_submitted: auto,

@@ -20,6 +20,13 @@ import { GetReady, targets } from './speakingPrep'
  *
  * `course` (2026-12-18): one speaking topic of a Practice course lesson
  * ({ title, load, voice, submit, row }), kept in pcourse_results.
+ * With `course.hand` (Foundation, 2026-12-29, src/lib/fcourseSpeaking.js) the course brings its own steps,
+ * saves every answer straight away and hands in by itself. `leaveRef`: the frame around this screen owns the
+ * Back button and asks us through it.
+ *
+ * Students only HEAR the questions, everywhere (course, homework, Practice Bank, mocks; 2026-12-29): they
+ * copied the words into AI and read the answer out. The Part 2 card stays, as in the real test. A question
+ * that could not be played is shown, so nobody is stuck. The teacher preview still shows the words.
  */
 
 const pickMime = () => {
@@ -98,7 +105,7 @@ function Voice({ on }) {
   )
 }
 
-export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null }) {
+export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null, leaveRef: outerLeave = null }) {
   // mock (2026-11-05): a speaking mock ({ id, status, band, results }) from
   // speaking_mocks instead of a homework task; marked the same way.
   const table = course ? 'pcourse_results' : mock ? 'speaking_mocks' : 'homework_attempts'
@@ -116,6 +123,10 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   const [prepLeft, setPrepLeft] = useState(LIMITS.prep)
   const [notes, setNotes] = useState({})
   const [showText, setShowText] = useState(true)
+  const listenOnly = !preview
+  const own = Boolean(course?.hand) // Foundation: own steps, own saving and marking
+  const [unheard, setUnheard] = useState({}) // listenOnly: lines that had no sound, shown as text
+  const [again, setAgain] = useState({}) // listenOnly: questions already asked a second time
   const [attempt, setAttempt] = useState(null) // latest handed-in attempt (results)
   const [analyser, setAnalyser] = useState(null)
   const wakeRef = useRef(null)
@@ -139,6 +150,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   const coached = !mock && !preview && !course
   const steps = useMemo(() => {
     if (!set) return []
+    if (course?.steps) return course.steps(set)
     const base = buildSteps(set.content, part)
     if (!coached) return base
     const has = (key) => {
@@ -156,7 +168,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       out.push(st)
     })
     return out
-  }, [set, part, coached])
+  }, [set, part, coached, course])
   stepsRef.current = steps
   const answerSteps = useMemo(() => steps.filter((s) => s.type === 'answer'), [steps])
   const step = steps[idx] || null
@@ -178,7 +190,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         setSet(s)
         if (course) {
           if (course.row) setAttempt(course.row)
-          setStage(course.row ? 'feedback' : 'intro')
+          setStage(course.row ? 'feedback' : course.hand && s.done && !course.steps(s).length ? 'review' : 'intro')
           return
         }
         if (mock?.results?.speaking) {
@@ -223,7 +235,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     // Borrowed Part 1 topics (mocks) are voiced from their own sets.
     const borrowed = (set.content?.part1 || []).filter((t) => t.from)
     Promise.all([
-      course ? course.voice(linesOf(steps)) : fetchVoice(set.id, linesOf(steps)),
+      course ? course.voice(linesOf(steps), steps) : fetchVoice(set.id, linesOf(steps)),
       ...borrowed.map((t) => fetchVoice(t.from, [t.intro, ...(t.questions || []).map((q) => q.q)].map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean))),
     ]).then((all) => !cancelled && setVoice(Object.assign({}, ...all)))
     const t = setTimeout(() => !cancelled && setVoice((v) => v || {}), 45000)
@@ -235,7 +247,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
 
   // While marking, check every few seconds.
   useEffect(() => {
-    if (stage !== 'feedback' || attempt?.results?.ai?.status !== 'processing') return undefined
+    if (own || stage !== 'feedback' || attempt?.results?.ai?.status !== 'processing') return undefined
     const t = setInterval(async () => {
       const { data } = await supabase.from(table).select(mock || course ? 'id, submitted_at, band, results' : 'id, attempt_no, submitted_at, band, results').eq('id', attempt.id).maybeSingle()
       if (data && data.results?.ai?.status !== 'processing' && (!course || data.results?.ai)) {
@@ -244,7 +256,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       }
     }, 5000)
     return () => clearInterval(t)
-  }, [stage, attempt, onChanged, table])
+  }, [stage, attempt, onChanged, table, own])
 
   // ---------- clean up ----------
   const stopAll = useCallback(() => {
@@ -307,6 +319,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         setSpeaking(false)
         setTimeout(next, 350)
       }
+      const silent = () => listenOnly && setUnheard((o) => ({ ...o, [text]: true }))
       const url = voice?.[text]
       const a = audioRef.current
       if (url && a) {
@@ -327,15 +340,38 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
           const v = synth.getVoices().find((x) => /en-GB/i.test(x.lang) && /natural|google|female|libby|sonia/i.test(x.name)) || synth.getVoices().find((x) => /en-GB/i.test(x.lang))
           if (v) u.voice = v
           u.rate = 0.95
-          u.onend = done
-          u.onerror = done
+          if (listenOnly) {
+            // No voice on this device: some browsers say so, some just stay quiet.
+            let over = false
+            const finish = (heard) => {
+              if (over) return
+              over = true
+              clearTimeout(quiet)
+              if (!heard) silent()
+              done()
+            }
+            const quiet = setTimeout(() => {
+              if (over) return
+              over = true
+              synth.cancel()
+              silent()
+              done()
+            }, 5000)
+            u.onstart = () => clearTimeout(quiet)
+            u.onend = () => finish(true)
+            u.onerror = () => finish(false)
+          } else {
+            u.onend = done
+            u.onerror = done
+          }
           synth.speak(u)
         } catch {
+          silent()
           setTimeout(done, Math.min(9000, 1200 + text.length * 55))
         }
       }
     },
-    [voice, next]
+    [voice, next, listenOnly]
   )
 
   const finishAnswer = useCallback(() => {
@@ -392,6 +428,8 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       rec.onstop = () => {
         const secs = (Date.now() - startedAtRef.current) / 1000
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || mime || 'audio/webm' })
+        // Closed in the middle of an answer: that answer is not kept.
+        if (course?.save && !stoppedRef.current && blob.size) course.save(s.key, blob, secs)
         setTakes((prev) => {
           if (prev[s.key]?.url) URL.revokeObjectURL(prev[s.key].url)
           return { ...prev, [s.key]: { blob, url: URL.createObjectURL(blob), secs } }
@@ -411,9 +449,24 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         if (e >= s.limit) finishAnswer()
       }, 250)
     },
-    [next, finishAnswer]
+    [next, finishAnswer, course]
   )
   startRef.current = startAnswer
+
+  // The examiner may repeat a question once; the answer then starts from the beginning.
+  const askAgain = () => {
+    const rec = recRef.current
+    if (!step || again[step.key] || steps[idx - 1]?.type !== 'say') return
+    setAgain((o) => ({ ...o, [step.key]: true }))
+    clearInterval(timerRef.current)
+    if (rec) {
+      rec.onstop = null
+      if (rec.state !== 'inactive') rec.stop()
+      recRef.current = null
+    }
+    setRecKey(null)
+    goTo(idx - 1)
+  }
 
   // Run each step when it comes up.
   useEffect(() => {
@@ -423,6 +476,10 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       return () => clearTimeout(t)
     }
     if (step.type === 'say') {
+      if (step.quiet) {
+        const t = setTimeout(next, 50)
+        return () => clearTimeout(t)
+      }
       say(step.text)
       return undefined
     }
@@ -491,7 +548,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
 
   const leave = () => {
     const busy = stage === 'run' || ((stage === 'review' || stage === 'saving') && Object.keys(takes).length && !preview)
-    if (busy && !window.confirm(stage === 'run' ? 'Stop the test? Your answers so far will be lost.' : 'Your answers are not handed in yet. Leave and lose them?')) return false
+    if (busy && !window.confirm(own ? (stage === 'run' ? 'Stop the test? The answers you finished are saved. Next time you go on with the next question.' : 'Your answers are saved but not handed in yet. Leave now?') : stage === 'run' ? 'Stop the test? Your answers so far will be lost.' : 'Your answers are not handed in yet. Leave and lose them?')) return false
     stopAll()
     onClose?.()
     return true
@@ -500,7 +557,10 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   // Phone / browser Back closes the test (with the same question).
   const leaveRef = useRef(leave)
   leaveRef.current = leave
+  if (outerLeave) outerLeave.current = leave
+  const framed = Boolean(outerLeave)
   useEffect(() => {
+    if (framed) return undefined
     const marker = { ieltsSpeaking: Date.now() }
     try {
       window.history.pushState(marker, '')
@@ -529,12 +589,23 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         window.history.back()
       }
     }
-  }, [])
+  }, [framed])
 
   // ---------- hand in ----------
   const handIn = async () => {
     setStage('saving')
     setError('')
+    if (own) {
+      try {
+        setAttempt(await course.hand())
+        setStage('feedback')
+        onChanged?.()
+      } catch (e) {
+        setError(e?.message || 'Could not hand it in.')
+        setStage('review')
+      }
+      return
+    }
     try {
       const answers = []
       for (const s of answerSteps) {
@@ -583,6 +654,18 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     }
   }
 
+  // Foundation: open the test again, from the start (`fresh`) or with the questions that are still missing.
+  const reopen = async (fresh) => {
+    if (fresh) course.restart()
+    setTakes({})
+    setAgain({})
+    setUnheard({})
+    setError('')
+    setVoice(null)
+    setSet(await course.load())
+    setStage('intro')
+  }
+
   const markAgain = async () => {
     if (!attempt?.id) return
     setAttempt((a) => ({ ...a, results: { ...a.results, ai: { status: 'processing' } } }))
@@ -606,13 +689,13 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   const c = set?.content || {}
   const title = course ? course.title : set ? setTitle(set, part) : 'Speaking test'
   // A Part 2 & 3 topic opened as a whole (no Part 1) is not a full test.
-  const partInfo = part === 'full' && set && !(set.content?.part1 || []).some((t) => (t.questions || []).length) ? { label: 'Parts 2 & 3', minutes: '8–9 min' } : SPEAKING_PARTS[part]
+  const partInfo = own ? SPEAKING_PARTS.full : part === 'full' && set && !(set.content?.part1 || []).some((t) => (t.questions || []).length) ? { label: 'Parts 2 & 3', minutes: '8–9 min' } : SPEAKING_PARTS[part]
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-ink">
       <audio ref={audioRef} preload="auto" className="hidden" />
       <div className="registan-band flex shrink-0 items-center gap-2 px-2 py-2 text-white sm:gap-3 sm:px-4">
-        <button type="button" onClick={leave} className="focus-ring flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] bg-white/15 px-3 text-sm font-extrabold text-white transition hover:bg-white/25">
+        <button type="button" onClick={leave} aria-label="Back" className="focus-ring flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] bg-white/15 px-3 text-sm font-extrabold text-white transition hover:bg-white/25">
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>
@@ -638,13 +721,15 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
             <section className="flex flex-col gap-4 rounded-[20px] border border-line bg-panel p-5 sm:p-6">
               <div>
                 <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-speaking">IELTS Speaking · {partInfo?.label} · {partInfo?.minutes}</p>
-                <h2 className="mt-1 font-brand text-[22px] font-semibold leading-tight text-paper">{part === 'part2' ? c.part2?.cue : part === 'part3' ? `Discussion: ${c.part3?.theme || ''}` : part === 'part1' ? (c.part1 || []).map((t) => t.topic).join(' · ') : set.topics || set.title}</h2>
+                <h2 className="mt-1 font-brand text-[22px] font-semibold leading-tight text-paper">{part === 'part2' ? c.part2?.cue : part === 'part3' ? `Discussion: ${c.part3?.theme || ''}` : part === 'part1' ? (c.part1 || []).map((t) => t.topic).join(' · ') : listenOnly ? 'Speaking test' : set.topics || set.title}</h2>
               </div>
               <ul className="flex flex-col gap-2 text-[14px] font-semibold text-paper-dim">
                 {[
-                  'The examiner asks each question out loud. Your answer is recorded straight away.',
+                  listenOnly ? 'The examiner asks each question out loud. The questions are not written, so listen carefully. Your answer is recorded straight away.' : 'The examiner asks each question out loud. Your answer is recorded straight away.',
+                  ...(listenOnly ? [<>If you did not understand, press <b className="text-paper">Ask me again</b>. You can do it once for each question.</>] : []),
                   <>Answer like in the real test, then press <b className="text-paper">I’ve finished</b>. {part === 'part3' ? 'Give your opinion, a reason and an example.' : part === 'part2' ? 'Use your notes.' : partInfo?.label === 'Parts 2 & 3' ? 'Part 3: give your opinion, a reason and an example.' : 'Part 1: 2–4 sentences with a reason.'}</>,
                   ...(part === 'full' || part === 'part2' ? ['Part 2: one minute to make notes, then speak for up to two minutes.'] : []),
+                  ...(own ? ['You can’t record an answer twice, so think, then speak. Try to finish the test in one go.'] : []),
                   'Find a quiet place and use headphones if you can.',
                 ].map((t, i) => (
                   <li key={i} className="flex gap-2.5">
@@ -659,7 +744,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                   <MicIcon className="h-5 w-5" />
                   {voice ? 'Start the test' : 'Getting the examiner ready…'}
                 </button>
-                <span className="text-[12px] font-semibold text-mist">{voice ? `${answerSteps.length} questions · the microphone will ask for permission` : 'The first time a test is opened this takes up to a minute.'}</span>
+                <span className="text-[12px] font-semibold text-mist">{own && set.done && voice ? `${set.done} of ${course.total} answered already · the test goes on from there` : voice ? `${answerSteps.length} questions · the microphone will ask for permission` : 'The first time a test is opened this takes up to a minute.'}</span>
               </div>
             </section>
           )}
@@ -668,8 +753,8 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
             <>
               <section className="registan-band flex flex-col gap-1.5 rounded-[24px] p-5 text-white sm:p-6">
                 <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-white/75">Get ready · Part {partNow}{step.long ? ' · long turn' : ''}</p>
-                <p className="font-brand text-[19px] font-semibold leading-snug sm:text-[22px]">{step.long ? c.part2?.cue : step.q}</p>
-                <p className="text-[13px] font-semibold text-white/85">Learn these first — the examiner asks when you press the button.</p>
+                <p className="font-brand text-[19px] font-semibold leading-snug sm:text-[22px]">{step.long ? 'Useful language for your talk' : 'Useful language for the next question'}</p>
+                <p className="text-[13px] font-semibold text-white/85">Learn these first — {step.long ? 'you see the topic card' : 'the examiner asks'} when you press the button.</p>
               </section>
               <GetReady key={step.key} q={{ key: step.key, q: step.q, model: modelFor(c, step.key) }} onReady={next} readyLabel={step.long ? 'I’m ready — show me the card' : 'I’m ready — ask me'} />
             </>
@@ -686,17 +771,30 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                   </div>
                   <Voice on={speaking} />
                 </div>
-                {showText && (step.type === 'say' || step.type === 'answer') && (
-                  <p className="font-brand text-[19px] font-semibold leading-snug sm:text-[22px]">{step.type === 'say' ? step.text : step.long ? 'Talk about the topic on the card.' : lastQuestion || step.q}</p>
+                {listenOnly
+                  ? (step.type === 'say' || step.type === 'answer') && (
+                      <p className="font-brand text-[19px] font-semibold leading-snug sm:text-[22px]">
+                        {step.type === 'say' ? (unheard[step.text] ? step.text : 'Listen to the examiner.') : step.long ? 'Talk about the topic on the card.' : unheard[lastQuestion] ? lastQuestion : 'Answer the question you heard.'}
+                      </p>
+                    )
+                  : showText && (step.type === 'say' || step.type === 'answer') && (
+                      <p className="font-brand text-[19px] font-semibold leading-snug sm:text-[22px]">{step.type === 'say' ? step.text : step.long ? 'Talk about the topic on the card.' : lastQuestion || step.q}</p>
+                    )}
+                {listenOnly && step.type === 'answer' && !step.long && !again[step.key] && !unheard[lastQuestion] && (
+                  <button type="button" onClick={askAgain} className="focus-ring h-10 self-start rounded-[12px] bg-white/15 px-3 text-[13px] font-extrabold text-white hover:bg-white/25">
+                    Ask me again
+                  </button>
                 )}
-                <button type="button" onClick={() => setShowText((v) => !v)} className={`focus-ring self-start rounded-[10px] bg-white/15 px-2.5 py-1 text-[12px] font-extrabold text-white hover:bg-white/25 ${step.type === 'cue' ? 'hidden' : ''}`}>
-                  {showText ? 'Hide the words' : 'Show the words'}
-                </button>
+                {!listenOnly && (
+                  <button type="button" onClick={() => setShowText((v) => !v)} className={`focus-ring self-start rounded-[10px] bg-white/15 px-2.5 py-1 text-[12px] font-extrabold text-white hover:bg-white/25 ${step.type === 'cue' ? 'hidden' : ''}`}>
+                    {showText ? 'Hide the words' : 'Show the words'}
+                  </button>
+                )}
               </section>
 
               {/* Part 2 cue card: bg-[#ffffff], not bg-white, so it stays a white card in dark mode (2026-11-11) — the dark theme turns .bg-white dark and hid the dark text. */}
               {(step.type === 'cue' || (step.type === 'answer' && step.long) || (step.type === 'say' && partNow === 2 && steps[idx - 1]?.type === 'cue')) && c.part2?.cue && (
-                <section className="flex flex-col gap-3 rounded-[20px] border-2 border-paper/80 bg-[#ffffff] p-5 text-[#17213a]">
+                <section className={`flex flex-col gap-3 rounded-[20px] border-2 border-paper/80 bg-[#ffffff] p-5 text-[#17213a] ${listenOnly ? 'select-none' : ''}`}>
                   <p className="text-[18px] font-extrabold leading-snug">{c.part2.cue}</p>
                   <div>
                     <p className="text-[14px] font-bold">You should say:</p>
@@ -755,7 +853,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                   <p className="text-[12px] font-semibold text-mist">
                     {step.long ? (elapsed < 60 ? 'Keep going — aim for at least 1½ minutes.' : elapsed < 90 ? 'Good. Keep developing the last point.' : 'Great length. Finish your idea.') : step.part === 1 ? 'Answer, give a reason, add a small example.' : step.part === 3 ? 'Give your opinion, a reason and an example or a contrast.' : 'One or two sentences.'}
                   </p>
-                  <button type="button" onClick={finishAnswer} disabled={elapsed < 1.5} className="focus-ring h-12 rounded-[14px] bg-saffron text-[15px] font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50">
+                  <button type="button" onClick={finishAnswer} disabled={elapsed < (own ? 3.2 : 1.5)} className="focus-ring h-12 rounded-[14px] bg-saffron text-[15px] font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50">
                     I’ve finished
                   </button>
                 </section>
@@ -767,12 +865,12 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
             <section className="flex flex-col gap-4 rounded-[20px] border border-line bg-panel p-5 sm:p-6">
               <div>
                 <p className="font-brand text-[20px] font-semibold text-paper">{preview ? 'End of the test' : 'Well done — that’s the end of the test'}</p>
-                <p className="text-[13px] font-semibold text-mist">{answeredCount} of {answerSteps.length} answers recorded. {preview ? 'Model answers are below each question.' : 'Listen back if you like, then hand in for your band and feedback.'}</p>
+                <p className="text-[13px] font-semibold text-mist">{own ? course.total - course.missing() : answeredCount} of {own ? course.total : answerSteps.length} answers recorded. {own ? 'Hand in for your band. You pass at band 6.0.' : preview ? 'Model answers are below each question.' : 'Listen back if you like, then hand in for your band and feedback.'}</p>
               </div>
               <ol className="flex flex-col gap-2.5">
                 {answerSteps.map((s, i) => (
                   <li key={s.key} className="flex flex-col gap-2 rounded-[16px] bg-panel-2/60 p-3">
-                    <p className="text-[13px] font-extrabold text-paper"><span className="text-speaking">{i + 1}.</span> {s.q}</p>
+                    <p className="text-[13px] font-extrabold text-paper"><span className="text-speaking">{i + 1}.</span> {listenOnly ? (s.long ? 'Part 2 · your talk' : `Part ${s.part} · your answer`) : s.q}</p>
                     {takes[s.key]?.url ? <audio src={takes[s.key].url} controls className="h-9 w-full" /> : <p className="text-[12px] font-bold text-coral">Not recorded</p>}
                     {preview && modelFor(c, s.key)?.answer && <p className="text-[13px] leading-relaxed text-paper-dim"><b className="text-speaking">Model: </b>{modelFor(c, s.key).answer}</p>}
                   </li>
@@ -781,13 +879,19 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
               {error && <p className="rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>}
               <div className="flex flex-wrap gap-2">
                 {!preview && (
-                  <button type="button" onClick={handIn} disabled={stage === 'saving' || !answeredCount} className="focus-ring h-12 flex-1 rounded-[14px] bg-saffron px-6 text-[15px] font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50">
-                    {stage === 'saving' ? 'Handing in…' : 'Hand in for marking'}
+                  <button type="button" onClick={handIn} disabled={stage === 'saving' || (!own && !answeredCount)} className="focus-ring h-12 flex-1 rounded-[14px] bg-saffron px-6 text-[15px] font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50">
+                    {stage === 'saving' ? (own ? 'Marking your answers… up to two minutes' : 'Handing in…') : 'Hand in for marking'}
                   </button>
                 )}
-                <button type="button" onClick={() => { setTakes({}); setStage('intro') }} disabled={stage === 'saving'} className="focus-ring h-12 rounded-[14px] bg-panel-2 px-5 text-[14px] font-extrabold text-paper hover:brightness-95 disabled:opacity-50">
-                  Start again
-                </button>
+                {!own ? (
+                  <button type="button" onClick={() => { setTakes({}); setAgain({}); setStage('intro') }} disabled={stage === 'saving'} className="focus-ring h-12 rounded-[14px] bg-panel-2 px-5 text-[14px] font-extrabold text-paper hover:brightness-95 disabled:opacity-50">
+                    Start again
+                  </button>
+                ) : course.missing() > 0 ? (
+                  <button type="button" onClick={() => reopen(false)} disabled={stage === 'saving'} className="focus-ring h-12 rounded-[14px] bg-panel-2 px-5 text-[14px] font-extrabold text-paper hover:brightness-95 disabled:opacity-50">
+                    Answer the missing questions
+                  </button>
+                ) : null}
               </div>
             </section>
           )}
@@ -797,9 +901,9 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
               {attempt.results?.ai?.status === 'error' && (
                 <button type="button" onClick={markAgain} className="focus-ring h-11 self-start rounded-[14px] bg-speaking px-5 text-sm font-extrabold text-white">Mark it again</button>
               )}
-              <SpeakingFeedback set={set} results={attempt.results} onAgain={mock ? null : () => { setTakes({}); setStage('intro') }} />
+              <SpeakingFeedback set={set} results={attempt.results} onAgain={mock ? null : own ? () => reopen(true) : () => { setTakes({}); setAgain({}); setStage('intro') }} />
               <p className="text-center text-[12px] font-semibold text-mist">
-                {attempt.attempt_no === 1 ? 'Handed in. Your first try counts.' : 'Handed in as a retake. Your first try still counts.'}
+                {own ? (attempt.passed ? 'Passed. The ideas and useful language of this part are open on the lesson page.' : 'Not passed yet. You need band 6.0, so take the test again when you are ready.') : attempt.attempt_no === 1 ? 'Handed in. Your first try counts.' : 'Handed in as a retake. Your first try still counts.'}
               </p>
             </>
           )}

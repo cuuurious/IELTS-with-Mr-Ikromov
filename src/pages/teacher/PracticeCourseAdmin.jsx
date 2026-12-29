@@ -6,7 +6,7 @@ import CourseProgressBoard from '../../components/course/CourseProgressBoard'
 import CourseHomework from '../../components/course/CourseHomework'
 import ExtrasAdmin from '../../components/course/ExtrasAdmin'
 import { FlagsTab, PointsTab, StarsTab } from '../../components/course/GameAdmin'
-import { niceDate, splitLessonFile, uploadLesson, ymd } from '../../lib/pcourse'
+import { niceDate, ymd } from '../../lib/pcourse'
 
 /*
  * PRACTICE COURSE — teacher side (2026-12-18).
@@ -17,7 +17,7 @@ import { niceDate, splitLessonFile, uploadLesson, ymd } from '../../lib/pcourse'
  *   Homework  : who did the normal homework and the extras, in one table.
  *   Points    : the ranking, points by hand, leaderboard settings and point values (migration_149).
  *   Flags     : hints about cheating, to clear or confirm. Stars : who earned stars, and the teacher's letters.
- *   Lessons   : name the 20 lessons and upload each lesson file (the original file is never changed).
+ *   Lessons   : the names of the 20 lessons. Their content is part of the site (table pcourse_content).
  *   Calendar  : days off. Sundays are always off. On a day off no new lesson opens and nobody loses anything.
  */
 
@@ -292,122 +292,15 @@ function StudentsTab({ course }) {
   )
 }
 
-/* ====================== LESSONS (names + files) ====================== */
-
-/** Files from a drop, including the files inside a dropped folder. */
-async function droppedFiles(dataTransfer) {
-  // the entries must be read before the first await: the browser empties the list afterwards
-  const entries = [...(dataTransfer.items || [])].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry?.())
-  if (!entries.length || entries.some((e) => !e)) return [...dataTransfer.files]
-  const out = []
-  const walk = async (entry) => {
-    if (entry.isFile) return out.push(await new Promise((res, rej) => entry.file(res, rej)))
-    const reader = entry.createReader()
-    for (;;) {
-      const part = await new Promise((res, rej) => reader.readEntries(res, rej))
-      if (!part.length) break
-      for (const e of part) await walk(e)
-    }
-  }
-  for (const e of entries) await walk(e)
-  return out
-}
+/* ====================== LESSONS (names) ====================== */
 
 function LessonsTab({ steps, reload }) {
-  const [log, setLog] = useState({}) // position -> text
-  const [busy, setBusy] = useState(false)
-  const [over, setOver] = useState(false) // files are being dragged over the page
-  const manyRef = useRef(null)
-
-  const say = (pos, text) => setLog((l) => ({ ...l, [pos]: text }))
-
-  const importFile = async (file, forcedPos) => {
-    const split = await splitLessonFile(file)
-    const pos = forcedPos || split.lesson
-    if (!pos || !steps.find((s) => s.position === pos)) throw new Error(`${file.name}: cannot tell which lesson this is.`)
-    if (forcedPos && split.lesson && split.lesson !== forcedPos) {
-      throw new Error(`${file.name} is Lesson ${split.lesson}, but you chose slot ${forcedPos}. Nothing was uploaded.`)
-    }
-    say(pos, `Uploading ${file.name}…`)
-    await uploadLesson(steps.find((s) => s.position === pos), split, (what) => say(pos, `Uploading ${what}…`))
-    say(pos, `Uploaded: page, ${split.audios.length} recordings, 80 answers and ${split.answers.S.sets.length === 1 ? 'the speaking test' : '2 speaking tests'}.`)
-  }
-
-  const uploadMany = async (all) => {
-    const files = all
-      .filter((f) => /\.html?$/i.test(f.name))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-    if (!files.length) {
-      setLog((l) => ({ ...l, _err: all.length ? 'These are not lesson files. Drop the 20 .html files, or the folder they are in.' : '' }))
-      return
-    }
-    setBusy(true)
-    setLog((l) => ({ ...l, _err: '' }))
-    for (const f of files) {
-      try {
-        await importFile(f, null)
-      } catch (err) {
-        setLog((l) => ({ ...l, _err: `${l._err ? l._err + ' ' : ''}${err.message}` }))
-      }
-    }
-    setBusy(false)
-    reload()
-  }
-  const onMany = (e) => {
-    const files = [...(e.target.files || [])]
-    e.target.value = ''
-    uploadMany(files)
-  }
-  // Files can be dropped anywhere on this tab. Without this the browser would
-  // open a file that missed the box and leave the page.
-  useEffect(() => {
-    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
-    const onOver = (e) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-      if (!busy) setOver(true)
-    }
-    const onLeave = (e) => {
-      if (!e.relatedTarget) setOver(false)
-    }
-    const onDrop = async (e) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
-      setOver(false)
-      if (busy) return
-      try {
-        await uploadMany(await droppedFiles(e.dataTransfer))
-      } catch {
-        setLog((l) => ({ ...l, _err: 'The files could not be read. Please drop them again.' }))
-      }
-    }
-    window.addEventListener('dragover', onOver)
-    window.addEventListener('dragleave', onLeave)
-    window.addEventListener('drop', onDrop)
-    return () => {
-      window.removeEventListener('dragover', onOver)
-      window.removeEventListener('dragleave', onLeave)
-      window.removeEventListener('drop', onDrop)
-    }
-  })
-  const onOne = async (e, pos) => {
-    const f = e.target.files?.[0]
-    e.target.value = ''
-    if (!f) return
-    setBusy(true)
-    try {
-      await importFile(f, pos)
-    } catch (err) {
-      say(pos, err.message)
-    }
-    setBusy(false)
-    reload()
-  }
+  const [error, setError] = useState('')
   const rename = async (s, title) => {
     const t = title.trim()
     if (!t || t === s.title) return
-    await supabase.from('pcourse_steps').update({ title: t }).eq('id', s.id)
+    const { error: e } = await supabase.from('pcourse_steps').update({ title: t }).eq('id', s.id)
+    setError(e ? `Lesson ${s.position} could not be renamed: ${e.message}` : '')
     reload()
   }
 
@@ -415,39 +308,19 @@ function LessonsTab({ steps, reload }) {
     <section className={`${card} p-4 sm:p-5`}>
       <h2 className="text-[18px] font-extrabold text-paper">The 20 lessons</h2>
       <p className="mt-1 text-sm font-semibold text-paper-dim">
-        Upload each original lesson file as it is. The site keeps the answers, model essays and recordings in private storage, so students cannot find them in the page.
-        Students can open a lesson only on the day it unlocks for them.
+        The lessons are part of the site, so there is nothing to upload. You can change a lesson&rsquo;s name here. Students can open a lesson only on the day it unlocks for them.
       </p>
-      <div className={`mt-4 flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-4 py-6 text-center ${over ? 'border-brass bg-panel-2' : 'border-line'}`}>
-        <p className="text-base font-extrabold text-paper">
-          {busy ? 'Uploading. Keep this page open.' : over ? 'Drop the files now' : 'Drag the lesson files or their folder here'}
-        </p>
-        <input ref={manyRef} type="file" accept=".html,text/html" multiple onChange={onMany} className="hidden" />
-        <button type="button" className={btnMain} disabled={busy} onClick={() => manyRef.current?.click()}>
-          Upload many lesson files
-        </button>
-        <span className="text-xs font-bold text-paper-dim">Each file goes to its own number automatically (Lesson 1 to Lesson 20). It can take a minute per file.</span>
-      </div>
-      {log._err && <p className="mt-3 rounded-[12px] bg-urgent-tint px-3 py-2 text-sm font-bold text-coral">{log._err}</p>}
-
+      {error && <p className="mt-3 rounded-[12px] bg-urgent-tint px-3 py-2 text-sm font-bold text-coral">{error}</p>}
       <ul className="mt-4 divide-y divide-line overflow-hidden rounded-[16px] border border-line">
         {steps.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+          <li key={s.id} className="flex items-center gap-3 px-3 py-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-panel-2 text-sm font-extrabold text-paper ring-1 ring-inset ring-line">{s.position}</span>
             <input
               defaultValue={s.title}
               onBlur={(e) => rename(s, e.target.value)}
-              aria-label={`Title of lesson ${s.position}`}
-              className="focus-ring h-9 min-w-[140px] flex-1 rounded-[12px] border border-line bg-panel-2 px-3 text-sm font-extrabold text-paper"
+              aria-label={`Name of lesson ${s.position}`}
+              className="focus-ring h-9 min-w-0 flex-1 rounded-[12px] border border-line bg-panel-2 px-3 text-sm font-extrabold text-paper"
             />
-            <span className={`rounded-[10px] px-2 py-1 text-xs font-extrabold ${s.has_file ? 'bg-brass text-onbrass' : 'bg-panel-2 text-paper-dim ring-1 ring-inset ring-line'}`}>
-              {s.has_file ? `File uploaded · ${s.audio_count} recordings` : 'No file yet'}
-            </span>
-            <label className={`${btnSoft} inline-flex cursor-pointer items-center ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-              {s.has_file ? 'Replace file' : 'Upload file'}
-              <input type="file" accept=".html,text/html" className="hidden" onChange={(e) => onOne(e, s.position)} />
-            </label>
-            {log[s.position] && <p className="w-full text-xs font-bold text-paper-dim">{log[s.position]}</p>}
           </li>
         ))}
       </ul>

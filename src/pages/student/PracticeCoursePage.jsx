@@ -137,7 +137,7 @@ export default function PracticeCoursePage({ studentId }) {
               disabled={!today.step.has_file}
               className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50"
             >
-              {today.step.has_file ? (today.step.started_at ? 'Continue the lesson' : 'Start the lesson') : 'Lesson file coming soon'}
+              {today.step.has_file ? (today.step.started_at ? 'Continue the lesson' : 'Start the lesson') : 'Coming soon'}
             </button>
           )}
           <span className="rounded-[12px] bg-white/15 px-3 py-2 text-sm font-extrabold text-onband">

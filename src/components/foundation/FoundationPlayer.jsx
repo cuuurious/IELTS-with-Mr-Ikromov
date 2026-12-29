@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import PageFrame from '../homework/PageFrame'
+import SpeakingTask from '../speaking/SpeakingTask'
+import { foundationSpeaking } from '../../lib/fcourseSpeaking'
+import { fetchLessonVoice } from '../../lib/speaking'
 import {
   createSaver,
   essayStart,
@@ -23,19 +26,16 @@ import {
  *                                              short-lived signed link, so only enrolled students can hear it.
  *   MRIRecordingReady(id, blob)                uploads the recording, then calls MRIMarkUploaded(id).
  *   MRISubmitSpeaking({lesson, kind, ids})     hands the recordings in; the server marks them; the result comes back through MRISpeakResult.
+ *   MRI_SPK                                    Speaking runs in the site's own screen (SpeakingTask): the page only shows a start card.
  *   MRI_HOST.score / .mark / .essayStart       the server marks the other parts (percentages, Translation, Ideas talk, Essay).
  *   MRI_HOST.parts()                           what the SERVER says is finished (the page's own flags are only for show).
  * The page's saved object (localStorage mri_l<N>_v1 / mri_w<N>_v1) is read every 2.5 s and sent to the server.
  */
+const NO_TASK = { id: null, html_url: '' }
 const VIRTUAL = 'https://fcourse.invalid/'
 
-const STALE_WB = [3, 4, 6, 12, 25, 26, 27, 31, 34]
 function bootstrap({ lesson, kind, name, parts }) {
   const key = stateKey(lesson, kind)
-  // 29 Dec 2026: these Workbooks got new Part 2 and Part 3 questions on 29 Dec, but their recordings are still the
-  // 21 Dec ones. Until new recordings are made: no exam mode, the written questions stay visible, and the old
-  // Part 2 and Part 3 recordings are turned off (Part 1 did not change and keeps its voice).
-  const stale = kind === 'workbook' && STALE_WB.includes(Number(lesson))
   return `<script>(function(){
 var P=window.parent,V=${JSON.stringify(VIRTUAL)},KEY=${JSON.stringify(key)},last=null,PARTS=${JSON.stringify(parts || [])};
 window.MRI_NAME=${JSON.stringify(name || 'Student')};window.MRI_SPEAK_BASE=V+'spk/';window.MRI_AUDIO_BASE=V+'art/';
@@ -49,7 +49,7 @@ function push(){try{var s=localStorage.getItem(KEY);if(s&&s!==last){last=s;P.__f
 setInterval(push,2500);addEventListener('pagehide',push);document.addEventListener('visibilitychange',function(){if(document.hidden)push()});
 var paths={};
 // the place of every recording is kept in the page's saved object (ST.up), so a reload or another phone can still hand it in
-function saved(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){return {}}}
+function saved(){try{return JP(localStorage.getItem(KEY)||'{}')||{}}catch(e){return {}}}
 function pathOf(id){if(paths[id])return paths[id];var u=(saved().up||{})[id];return typeof u==='string'?u:null}
 function secsOf(id){var s=(saved().sp||{})[id];return s&&s.s?Math.round(s.s):undefined}
 window.MRIRecordingReady=function(id,blob){delete paths[id];P.__fc.recording(id,blob).then(function(p){paths[id]=p;if(window.MRIMarkUploaded)window.MRIMarkUploaded(id,p)},function(e){var el=document.getElementById('sv_'+id);if(el){el.style.display='';el.textContent='Upload failed: '+(e&&e.message||'try again')}})};
@@ -60,19 +60,24 @@ window.MRISubmitSpeaking=function(o){var ids=o.ids||[];var clips=ids.map(functio
  if(!clips.length){if(window.MRISpeakResult)window.MRISpeakResult({error:'No recording has reached the site yet. Check your connection and record again.'});return}
  P.__fc.mark('speak',{clips:clips}).then(function(r){if(window.MRISpeakResult)window.MRISpeakResult(r)},function(e){if(window.MRISpeakResult)window.MRISpeakResult({error:e&&e.message||'Marking failed'})})};
 window.MRISubmitArtP=function(id){return new Promise(function(res,rej){var n=0;(function w(){if(pathOf(id)){var A=(window.DATA||{}).art||{};P.__fc.mark('art',{clips:[{key:id,path:pathOf(id),secs:secsOf(id),part:'2',q:'Talk alone for up to 5 minutes about this question: '+(A.q||A.title||'the Ideas article')}]}).then(res,rej)}else if(++n>40){rej(new Error('Your recording is not uploaded yet. Record it, wait a moment, then press the button again.'))}else setTimeout(w,750)})()})};
-// EXAM MODE for Speaking (Jasur, 29 Dec 2026): the examiner's voice asks each Part 1 and Part 3 question and the rounding-off question;
-// the written question is hidden, so students cannot read it and prepare. Record opens once the question has been heard.
-// If the voice cannot load, the written question is shown so nobody is stuck.
-function exm(){var cs=document.getElementById('mri_exam');if(!cs){cs=document.createElement('style');cs.id='mri_exam';cs.textContent='.mri-x{display:none!important}.mri-tip{font-size:14px;margin:4px 0;opacity:.85}';(document.head||document.documentElement).appendChild(cs)}
- var bs=document.querySelectorAll('#p1 .qc .lis,#p3 .qc .lis,#p2 .lis[data-a="p2r"]');for(var i=0;i<bs.length;i++)(function(b){if(b.__mx)return;b.__mx=1;
-  var id=b.getAttribute('data-a'),c=id==='p2r'?b.parentNode:b.closest('.qc'),q=id==='p2r'?null:c.querySelector('.qtx'),rec=id==='p2r'?null:c.querySelector('.spk'),n=0,sp=(saved().sp||{})[id],had=!!(sp&&sp.s>=3);
-  var hid=[];if(q){q.classList.add('mri-x');hid.push(q)}else{for(var k=0;k<c.childNodes.length;k++){var x=c.childNodes[k];if(x.nodeType===3&&x.textContent.trim()){var s=document.createElement('span');s.className='mri-x';s.textContent=x.textContent;c.replaceChild(s,x);hid.push(s)}}}
-  var tip=document.createElement('div');tip.className='mri-tip';tip.textContent=had?'You answered this question already. Press the button to hear it again.':'Press the button and listen to the examiner. Record opens when the question ends.';
-  if(rec&&!had){rec.classList.add('mri-x');rec.parentNode.insertBefore(tip,rec)}else if(id!=='p2r')(b.parentNode).appendChild(tip);
-  b.textContent='\u25B6 Hear the question';
-  function open(show){if(rec)rec.classList.remove('mri-x');if(show)hid.forEach(function(h){h.classList.remove('mri-x')});if(rec)tip.textContent=show?'The voice did not load, so the question is written above. Record your answer.':'Now press Record and answer.'}
-  b.addEventListener('click',function(){n++;setTimeout(function(){var a=window.__mriA;if(!a)return open(true);a.addEventListener('ended',function(){open(false)});a.addEventListener('error',function(){open(true)})},0);if(n>=2){b.disabled=true;b.textContent='Heard twice'}else b.textContent='\u25B6 Hear it once more'})})(bs[i])}
-${stale ? "(function(){var cs=document.createElement('style');cs.textContent='#p2 .lis,#p3 .lis{display:none!important}';(document.head||document.documentElement).appendChild(cs)})();" : 'setInterval(exm,700);'}
+// SPEAKING (Jasur, 29 Dec 2026): the questions, the hint words and the topic text are never on the page before the test is passed.
+// The page shows one start card; the site's speaking screen asks the questions one by one. The list below is what MAY show.
+var css=document.createElement('style');css.textContent='html:not(.mri-spk-ok) #p_speak>*:not(.pbn):not(#mri_go):not(#spx_lock):not(#spgo){display:none!important}#p_speak #bsend,#p_speak #msend,#p_speak .spk,#p_speak .timer,#p_speak .lis,#mri_go+.card.sand:not(#spx_lock),#rs_speak,#p_speak textarea,html:not(.mri-spk-res) #spgo{display:none!important}#mri_go b.t{display:block;font-size:20px;margin-bottom:4px}#mri_go p{margin:0 0 12px}';document.documentElement.appendChild(css);
+// the page keeps its saved object (ST) inside its own script and reads it once, with JSON.parse: that is where we get hold of it
+var STO=null,JP=JSON.parse,JS=JSON.stringify,first=null;try{first=localStorage.getItem(KEY);if(!first){first=last='{}';localStorage.setItem(KEY,first)}}catch(e){}
+JSON.parse=function(t){var o=JP.apply(this,arguments);if(!STO&&first&&t===first&&o&&typeof o==='object'){STO=o;JSON.parse=JP}return o};
+function stObj(){return STO}
+window.MRI_SPK={speak:function(){return (window.DATA||{}).speak||null},saved:function(){return stObj()||saved()},
+ setRun:function(x){var o=stObj(),s=saved();if(o)o.xr=x;s=o||s;s.xr=x;try{localStorage.setItem(KEY,JS(s))}catch(e){}push()},
+ result:function(r){if(window.MRISpeakResult)window.MRISpeakResult(r);card()}};
+function card(){var p=document.getElementById('p_speak');if(!p)return;var S=window.MRI_SPK.saved()||{},ok=PARTS.indexOf('speak')>=0||!!(S.spk&&S.spk.passed),H=document.documentElement;
+ H.classList.toggle('mri-spk-ok',ok);H.classList.toggle('mri-spk-res',!!S.spk);
+ var sp=(window.DATA||{}).speak;if(!sp||!p.firstElementChild)return;
+ var g=document.getElementById('mri_go');if(!g||g.parentNode!==p){g=document.createElement('div');g.id='mri_go';g.className='card pink';var b=p.querySelector('.pbn');p.insertBefore(g,b?b.nextSibling:p.firstChild);g.__k=''}
+ var n=S.xr&&!S.xr.sent?Object.keys(S.xr.clips||{}).length:0,k=(ok?'o':'n')+n+(S.spk?'r':'');if(g.__k===k)return;g.__k=k;
+ g.innerHTML='<b class="t">'+(ok?'You passed Speaking':'Speaking test: Parts 1, 2 and 3')+'</b><p>'+(ok?'You can take the test again for practice.':n?'You answered '+n+' question'+(n>1?'s':'')+'. Your recordings are saved. Go on with the next question.':'The examiner asks the questions one by one, and each answer is recorded straight away. The questions are not written here. It takes 11 to 14 minutes, so find a quiet place first. You pass at band 6.0.')+'</p><button class="btn">'+(ok?'Practise again':n?'Go on with the test':S.spk?'Take the test again':'Start the Speaking test')+'</button>';
+ g.querySelector('button').onclick=function(){P.__fc.openSpeaking()}}
+setInterval(card,700);document.addEventListener('DOMContentLoaded',card);
 window.MRI_HOST={score:function(part,a){return P.__fc.score(part,a)},mark:function(part,p){return P.__fc.mark(part,p)},essayStart:function(){return P.__fc.essayStart()},reveal:function(part,c){return P.__fc.reveal(part,c)},parts:function(){return PARTS},setParts:function(a){PARTS=a||[]}};
 })()</script>`
 }
@@ -87,6 +92,8 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
   const frame = useRef(null)
   const runRef = useRef(null)
   const partsRef = useRef([])
+  const [speaking, setSpeaking] = useState(null) // the open Speaking test
+  const leaveSpeaking = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -136,7 +143,41 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
       }
     }
     const win = () => document.querySelector('iframe[data-ielts-page]')?.contentWindow
+    const recording = async (id, blob) => {
+      // a weak connection: three tries before the student is asked to record again
+      for (let i = 0; ; i++) {
+        try {
+          return await uploadRecording(studentId, lesson, kind, id.startsWith('art_') ? 'art' : 'speak', id, blob)
+        } catch (e) {
+          if (i >= 2) throw e
+          await new Promise((r) => setTimeout(r, 3000 * (i + 1)))
+        }
+      }
+    }
+    const mark = async (part, payload) => {
+      const r = await submitForMarking(lesson, kind, part, payload, part === 'write' ? runRef.current : null)
+      syncParts()
+      return r
+    }
     window.__fc = {
+      openSpeaking: () => {
+        const page = win()?.MRI_SPK
+        const speak = page?.speak()
+        if (!speak) return
+        setSpeaking(
+          foundationSpeaking({
+            lesson,
+            kind,
+            title: `${title} · Speaking`,
+            // plain copies: the page may be closed while the test is open
+            page: { speak: () => JSON.parse(JSON.stringify(speak)), saved: () => JSON.parse(JSON.stringify(page.saved() || {})), setRun: (x) => win()?.MRI_SPK?.setRun(x), result: (r) => win()?.MRI_SPK?.result(r) },
+            upload: recording,
+            sign: (rel) => signedUrl(lesson, rel),
+            read: (texts) => fetchLessonVoice(lesson, kind, texts),
+            mark: (clips) => mark('speak', { clips }),
+          })
+        )
+      },
       sign: (rel) => signedUrl(lesson, rel),
       state: (s) => {
         try {
@@ -145,17 +186,7 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
           /* ignore a half-written value */
         }
       },
-      recording: async (id, blob) => {
-        // a weak connection: three tries before the student is asked to record again
-        for (let i = 0; ; i++) {
-          try {
-            return await uploadRecording(studentId, lesson, kind, id.startsWith('art_') ? 'art' : 'speak', id, blob)
-          } catch (e) {
-            if (i >= 2) throw e
-            await new Promise((r) => setTimeout(r, 3000 * (i + 1)))
-          }
-        }
-      },
+      recording,
       score: async (part, answers) => {
         const r = await scorePart(lesson, kind, part, answers)
         if (r?.passed) syncParts()
@@ -167,18 +198,20 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
         runRef.current = r.run
         return r
       },
-      mark: async (part, payload) => {
-        const r = await submitForMarking(lesson, kind, part, payload, part === 'write' ? runRef.current : null)
-        syncParts()
-        return r
-      },
+      mark,
     }
     frame.current = { get MRI_HOST() { return win()?.MRI_HOST } }
     return () => {
       delete window.__fc
       saver.current?.flush() // leaving the lesson: send whatever was not saved yet
     }
-  }, [lesson, kind, studentId])
+  }, [lesson, kind, studentId, title])
+
+  // the lesson page covers itself while it has no focus (its writing guard), so the focus goes back to it
+  const closeSpeaking = () => {
+    setSpeaking(null)
+    setTimeout(() => document.querySelector('iframe[data-ielts-page]')?.contentWindow?.focus(), 100)
+  }
 
   const cover = stale ? (
     <div className="mx-auto max-w-md p-6 text-center">
@@ -194,7 +227,9 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
         Try again
       </button>
     </div>
+  ) : speaking ? (
+    <SpeakingTask key={speaking.key} task={NO_TASK} studentId={studentId} course={speaking} leaveRef={leaveSpeaking} onClose={closeSpeaking} />
   ) : null
 
-  return <PageFrame title={title} kicker="Foundation course" html={html} sameOrigin mic error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
+  return <PageFrame title={title} kicker="Foundation course" html={html} sameOrigin mic error={error} onClose={onClose} status={status} cover={cover} onCloseCover={speaking && !stale ? () => leaveSpeaking.current?.() : onClose} />
 }

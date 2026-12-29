@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { BASE_CSS, portCss, portEnv, siteIsDark } from '../practice/portEnv'
 import { finishedParts, lessonPieces } from '../../lib/pcourseLesson'
 import run from './lessonEngine'
+import lessonStyle from './lessonStyle.css?raw'
 
 /*
  * A lesson of the Intensive IELTS course as a screen of the site (2026-12-29): no frame. The lesson's text comes
- * from private storage without answers (pcourse.js); its script is part of the site (lessonEngine.js).
+ * from the database without answers (pcourse.js); its script and styles are part of the site (lessonEngine.js,
+ * lessonStyle.css).
  *
- *   page        { html, state }   the lesson and the student's saved work (names "mri_pb5_...")
+ *   page        { content, state }   the lesson (or { html, state }, an uploaded lesson file) and the student's saved work (names "mri_pb5_...")
  *   part        'reading' | 'listening': only that part (normal homework)
  *   onState     ({ state, parts }) after every change
  *   onSubmit    (part, payload) -> promise of the answers of that part
@@ -60,7 +62,7 @@ export default function LessonScreen({ page, part = null, onState, onSubmit, onS
     let send = () => {}
     setFailed(false)
     try {
-      const { data, lang, css, body } = lessonPieces(page.html)
+      const { data, lang, css = lessonStyle, body } = page.content || lessonPieces(page.html)
       send = () => {
         window.clearTimeout(timer)
         timer = 0

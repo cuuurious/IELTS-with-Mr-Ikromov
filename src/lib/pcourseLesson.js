@@ -138,6 +138,15 @@ const withoutModels = (c) => ({
   part3: { ...c.part3, questions: c.part3.questions.map((q) => ({ q: q.q })) },
 })
 
+/** The lesson page without its written speaking questions: the site's speaking test asks them out loud. */
+export function withoutSpeakingQuestions(html) {
+  const at = html.indexOf('id="p_speak"')
+  const from = html.indexOf('<div class="gh2">', at)
+  const to = Math.min(...['id="splock"', 'id="spdone"', 'id="spsub"', 'id="spcount"', 'id="p_ans"'].map((m) => html.indexOf(m, at)).filter((i) => i > 0))
+  if (at < 0 || from < 0 || from > to) return html
+  return html.slice(0, from) + html.slice(html.lastIndexOf('<', to))
+}
+
 /* ---------- upload: take the file apart ---------- */
 
 const PLACE = { audscript: 'id="audscript"', m1: 'class="mdl" id="m1"', m2: 'class="mdl" id="m2"' }
@@ -208,6 +217,10 @@ export function fillLesson(html, unlocked) {
     }
     out = writeVar(writeVar(out, 'DATA', data), 'LANG', lang)
   }
+  return fillBoxes(out, u)
+}
+function fillBoxes(html, u) {
+  let out = html
   const put = (mark, value) => {
     const span = value && divInner(out, mark)
     if (span) out = setInner(out, span, value)
@@ -216,6 +229,25 @@ export function fillLesson(html, unlocked) {
   put(PLACE.m1, u.writing?.m1)
   put(PLACE.m2, u.writing?.m2)
   return out
+}
+
+/* ---------- the lesson as built-in content (2026-12-29) ----------
+ * The table pcourse_content keeps each lesson as { v, data, lang, body, pics }: no answers, no recordings, no
+ * styles (lessonStyle.css). Recordings and pictures are named by a mark and get their private address on opening. */
+export const PIC_MARK = (i) => `__PCOURSE_PIC_${i}__`
+
+/** The same as fillLesson, for a built-in lesson. */
+export function fillContent(content, unlocked) {
+  const u = unlocked || {}
+  const data = structuredClone(content.data)
+  const lang = structuredClone(content.lang)
+  for (const [t, part] of [['R', u.reading], ['L', u.listening]]) {
+    if (!part) continue
+    data.key[t] = part.key
+    data.expl[t] = part.expl
+    lang.forEach((b) => Object.assign(b, part.lang?.[b.id] || {}))
+  }
+  return { data, lang, body: fillBoxes(content.body, u) }
 }
 
 /** The closing line of the page's main script (it stands just before the LANG script). */
@@ -236,7 +268,7 @@ export function lessonPieces(html) {
     data,
     lang,
     css: all(/<style[^>]*>([\s\S]*?)<\/style>/g, html.slice(0, at)).map((m) => m[1]).join('\n'),
-    body: html.slice(html.indexOf('>', at) + 1, end < 0 ? undefined : end).replace(/<script[\s\S]*?<\/script>/g, ''),
+    body: withoutSpeakingQuestions(html.slice(html.indexOf('>', at) + 1, end < 0 ? undefined : end)).replace(/<script[\s\S]*?<\/script>/g, ''),
   }
 }
 
