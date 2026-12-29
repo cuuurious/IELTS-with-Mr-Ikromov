@@ -200,7 +200,7 @@ export async function handleFcourse(ctx: any): Promise<any | null> {
       const { data: criteria } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'writing').maybeSingle()
       if (words === 0) {
         band = 0
-        detail = { words, summary: 'No essay was written in the time.', criteria: [], strengths: [], improvements: ['Write at least 250 words in 50 minutes.'] }
+        detail = { words, summary: 'No essay was written in the time.', criteria: [], strengths: [], improvements: ['Write at least 250 words in 40 minutes.'] }
       } else {
         const evaluation = await deps.callOpenAiResponses(openaiKey, {
           model: deps.TEXT_MODEL,
@@ -237,7 +237,7 @@ export async function handleFcourse(ctx: any): Promise<any | null> {
       const { data: criteria } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'writing').maybeSingle()
       if (words < 30) {
         band = 0
-        detail = { words, summary: words === 0 ? 'No report was written in the time.' : 'The report is far too short to be marked.', criteria: [], strengths: [], improvements: ['Write at least 150 words in 20 minutes: introduction, overview and two body paragraphs.'] }
+        detail = { words, summary: words === 0 ? 'No report was written in the time.' : 'The report is far too short to be marked.', criteria: [], strengths: [], improvements: ['Write at least 150 words in the time you are given: introduction, overview and two body paragraphs.'] }
       } else {
         const image = /^data:image\/(png|jpe?g|webp|gif);base64,/.test(String(keys.img || '')) ? String(keys.img) : ''
         const content: any[] = [

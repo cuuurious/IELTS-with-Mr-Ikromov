@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import {
-  LABELS, PARTS_OF, TABLE_PARTS, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
-  teach, teacherAttempts, teacherCourse, teacherDay, unlockRetake, removeStudent, readdStudent, removedList,
+  LABELS, PARTS_OF, TABLE_PARTS, isOptionalPart, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
+  teach, openForStudent, teacherAttempts, teacherCourse, teacherDay, unlockRetake, removeStudent, readdStudent, removedList,
 } from '../../lib/fcourse'
 
 /*
@@ -12,7 +12,7 @@ import {
  * Decks (teacher-only PowerPoint decks). A retake unlock gives practice only: no new points.
  */
 const SHORT = { t1: 'Task 1', t1intro: 'T1 intro', t1ov: 'T1 over.', listen: 'Listening', read: 'Reading', lb_listen: 'Lang. box L', lb_read: 'Lang. box R', translation: 'Translation', script: 'Script', art: 'Ideas talk', lab: 'Vocab lab', write: 'Writing', speak: 'Speaking' }
-const shortName = (kind, part) => (kind === 'workbook' && part === 'write' ? 'Essay' : SHORT[part])
+const shortName = (kind, part) => (kind === 'workbook' && part === 'write' ? 'Essay' : isOptionalPart(kind, part) ? `${SHORT[part]} (opt.)` : SHORT[part])
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const STATUS_WORD = { open: 'Open', catchup: 'Catch-up', locked: 'Not open yet' }
 const LABEL_TONE = { pass: 'bg-reading-tint text-reading', prog: 'bg-writing-tint text-writing', fail: 'bg-urgent-tint text-coral', open: 'bg-listening-tint text-listening' }
@@ -390,12 +390,20 @@ function useTaskOneCells(ids, lesson) {
 }
 const t1Tone = (c) => !c ? 'bg-panel-2 text-mist' : c.pass === true ? 'bg-reading-tint' : c.pass === false ? 'bg-urgent-tint' : 'bg-listening-tint'
 
-function StudentDetail({ s, onClose, onRemoved }) {
+function StudentDetail({ s, onClose, onRemoved, onChanged }) {
   const [lesson, setLesson] = useState(s.lessonNow)
   const [cells, setCells] = useState(null)
   const [open, setOpen] = useState(null)
   const [err, setErr] = useState('')
   const [removing, setRemoving] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const [okMsg, setOkMsg] = useState('')
+  // 2026-12-27: open the lesson shown below by hand for this one student
+  const openNow = async () => {
+    setOpening(true); setErr(''); setOkMsg('')
+    try { await openForStudent(s.student_id, s.group_id, lesson); setOkMsg(`Lesson ${lesson} is now open for ${s.name}.`); if (onChanged) onChanged() } catch (e) { setErr(e.message) }
+    setOpening(false)
+  }
   // 2026-12-24: take the student out of this group's course. Their marks stay; "Add back" below the table undoes it.
   const remove = async () => {
     if (!window.confirm(`Remove ${s.name} from the Foundation course of group ${s.group}?\n\nThey will no longer see the course. Their marks and points are kept, and you can add them back from the "Removed from the course" list.`)) return
@@ -434,6 +442,13 @@ function StudentDetail({ s, onClose, onRemoved }) {
         <div className="mt-2"><Legend items={[['bg-reading-tint', 'Finished'], ['bg-listening-tint', 'Open, not finished'], ['bg-urgent-tint', 'Late'], ['bg-panel-2', 'Not open yet']]} /></div>
 
         <h4 className="mt-5 text-sm font-extrabold">Lesson {lesson}{box ? ` · ${box.finished ? 'finished' : STATUS_WORD[box.status] || box.status}${box.pct != null ? ` · ${Math.round(box.pct)}%` : ''}` : ''}</h4>
+        {box && !box.finished && box.status === 'locked' && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" disabled={opening} onClick={openNow} title="Opens this lesson for this student now, even before the class time." className="focus-ring h-10 rounded-[14px] bg-brass px-4 text-sm font-extrabold text-white disabled:opacity-60">{opening ? 'Opening…' : `Open lesson ${lesson} now for ${s.name}`}</button>
+            <span className="text-[12px] font-semibold text-mist">Use it when a student finished the previous lesson but this one is still locked.</span>
+          </div>
+        )}
+        {okMsg && <p className="mt-2 text-sm font-semibold text-reading">{okMsg}</p>}
         {err && <p className="mt-2 text-sm font-semibold text-coral">{err}</p>}
         {!cells ? <p className="mt-2 text-sm font-semibold text-mist">Loading…</p> : (
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -549,7 +564,7 @@ function AllStudents({ sched, groupName, goSetup, one = null }) {
                   {!one && <td className="p-3">{s.group}</td>}
                   <td className="p-3">
                     <span className="font-extrabold">Lesson {s.lessonNow}</span>
-                    <span className="block text-[12px] text-mist">{s.todayDone ? 'Finished' : `Class ${s.cls}/9 · Workbook ${s.wb}/9`}</span>
+                    <span className="block text-[12px] text-mist">{s.todayDone ? 'Finished' : `Class ${s.cls}/${PARTS_OF.class.length} · Workbook ${s.wb}/${PARTS_OF.workbook.length}`}</span>
                   </td>
                   <td className="p-3">{s.finished} of {s.opened}</td>
                   <td className="p-3">{s.avg != null ? `${s.avg}%` : '–'}</td>
@@ -592,7 +607,7 @@ function AllStudents({ sched, groupName, goSetup, one = null }) {
           </ul>
         </section>
       )}
-      {open && <StudentDetail s={open} onClose={() => setOpen(null)} onRemoved={() => { setRemovedMsg(`${open.name} was removed from the course.`); setOpen(null); setData(null); load() }} />}
+      {open && <StudentDetail s={open} onClose={() => setOpen(null)} onRemoved={() => { setRemovedMsg(`${open.name} was removed from the course.`); setOpen(null); setData(null); load() }} onChanged={() => { load() }} />}
       {openTry && <Attempts row={openTry.who} lesson={openTry.lesson} kind={openTry.kind} part={openTry.part} onClose={() => { setOpenTry(null); load() }} />}
     </div>
   )

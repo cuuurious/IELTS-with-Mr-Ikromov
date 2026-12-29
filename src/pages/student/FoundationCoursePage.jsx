@@ -131,7 +131,7 @@ export default function FoundationCoursePage({ user, profile }) {
                           <div className="mt-3 grid grid-cols-2 gap-2">
                             {['class', 'workbook'].map((k) => (
                               <button key={k} type="button" onClick={() => setPlay({ lesson: l.lesson, kind: k })} className="focus-ring h-11 rounded-[14px] border border-line text-sm font-extrabold">
-                                {k === 'class' ? 'Class' : 'Workbook'} · {reqParts(l, k)}/9
+                                {k === 'class' ? 'Class' : 'Workbook'} · {reqParts(l, k)}/{PARTS_OF[k].length}
                               </button>
                             ))}
                           </div>

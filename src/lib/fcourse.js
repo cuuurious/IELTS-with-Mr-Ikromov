@@ -12,7 +12,9 @@ export const KINDS = ['class', 'workbook']
 const pad = (n) => String(n).padStart(2, '0')
 export const lessonFolder = (n) => `lesson-${pad(n)}`
 
-export const CLASS_PARTS = ['listen', 'read', 'lb_listen', 'lb_read', 'translation', 'script', 'art', 'write', 'speak']
+export const CLASS_PARTS = ['listen', 'read', 'lb_listen', 'lb_read', 'art', 'write', 'speak']
+/** Class page: Script writing and Translation are OPTIONAL extra practice (extra points). They never count for finishing a lesson (migration 168). */
+export const CLASS_OPTIONAL_PARTS = ['translation', 'script']
 export const WORKBOOK_PARTS = ['listen', 'read', 'lb_listen', 'lb_read', 'translation', 'script', 'lab', 'write', 'speak']
 export const PARTS_OF = { class: CLASS_PARTS, workbook: WORKBOOK_PARTS }
 export const PART_LABEL = {
@@ -29,11 +31,12 @@ export const PART_LABEL = {
   t1intro: 'Task 1 introduction',
   t1ov: 'Task 1 overview',
 }
+export const isOptionalPart = (kind, part) => kind === 'class' && CLASS_OPTIONAL_PARTS.includes(part)
 export const partLabel = (kind, part) => (part === 'write' ? (kind === 'class' ? 'Writing challenge' : 'Essay (Task 2)') : PART_LABEL[part] || part)
 /** Parts marked in bands (the rest are percentages). */
 export const isBandPart = (kind, part) => part === 'speak' || part === 'art' || (kind === 'workbook' && (part === 'write' || part === 't1'))
 /** Extra parts (Task 1, migration_157): shown in the teacher table, never counted for finishing a lesson. */
-export const TABLE_PARTS = { class: [...CLASS_PARTS, 't1intro', 't1ov'], workbook: [...WORKBOOK_PARTS, 't1'] }
+export const TABLE_PARTS = { class: [...CLASS_PARTS, ...CLASS_OPTIONAL_PARTS, 't1intro', 't1ov'], workbook: [...WORKBOOK_PARTS, 't1'] }
 export const reqParts = (l, k) => (l[`${k}_parts`] || []).filter((p) => PARTS_OF[k].includes(p)).length
 
 const OFFLINE = 'No connection to the site. Check your internet and try again.'
@@ -88,7 +91,7 @@ export function lessonChip(l) {
   return done > 0 ? { text: 'In progress', tone: 'prog' } : { text: 'Open', tone: 'open' }
 }
 export const partsDone = (l) => reqParts(l, 'class') + reqParts(l, 'workbook')
-export const TOTAL_PARTS = 18
+export const TOTAL_PARTS = 16 // 7 class + 9 workbook required parts
 
 /* ---------------- opening a lesson ---------------- */
 export const stateKey = (lesson, kind) => `mri_${kind === 'class' ? 'l' : 'w'}${lesson}_v1`
@@ -263,6 +266,8 @@ export const teacherCourse = async (group) => (await rpc('fcourse_teacher_course
 export const teacherAttempts = async (student, lesson, kind, part) => (await rpc('fcourse_teacher_attempts', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })) || []
 export const unlockRetake = (student, lesson, kind, part) => rpc('fcourse_unlock_retake', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })
 export const teach = (group) => rpc('foundation_teach', { p_group: group })
+// migration 167: open one lesson by hand for ONE student (the group button above opens today's lesson for everyone)
+export const openForStudent = (student, group, lesson) => rpc('foundation_open_for_student', { p_student: student, p_group: group, p_lesson: lesson })
 // migration 163: take a student out of a group's course (marks are kept) and put them back
 export const removeStudent = (student, group) => rpc('foundation_remove_student', { p_student: student, p_group: group })
 export const readdStudent = (student, group) => rpc('foundation_readd_student', { p_student: student, p_group: group })
