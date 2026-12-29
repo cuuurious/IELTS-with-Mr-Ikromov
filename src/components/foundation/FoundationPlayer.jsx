@@ -29,8 +29,13 @@ import {
  */
 const VIRTUAL = 'https://fcourse.invalid/'
 
+const STALE_WB = [3, 4, 6, 12, 25, 26, 27, 31, 34]
 function bootstrap({ lesson, kind, name, parts }) {
   const key = stateKey(lesson, kind)
+  // 29 Dec 2026: these Workbooks got new Part 2 and Part 3 questions on 29 Dec, but their recordings are still the
+  // 21 Dec ones. Until new recordings are made: no exam mode, the written questions stay visible, and the old
+  // Part 2 and Part 3 recordings are turned off (Part 1 did not change and keeps its voice).
+  const stale = kind === 'workbook' && STALE_WB.includes(Number(lesson))
   return `<script>(function(){
 var P=window.parent,V=${JSON.stringify(VIRTUAL)},KEY=${JSON.stringify(key)},last=null,PARTS=${JSON.stringify(parts || [])};
 window.MRI_NAME=${JSON.stringify(name || 'Student')};window.MRI_SPEAK_BASE=V+'spk/';window.MRI_AUDIO_BASE=V+'art/';
@@ -67,7 +72,7 @@ function exm(){var cs=document.getElementById('mri_exam');if(!cs){cs=document.cr
   b.textContent='\u25B6 Hear the question';
   function open(show){if(rec)rec.classList.remove('mri-x');if(show)hid.forEach(function(h){h.classList.remove('mri-x')});if(rec)tip.textContent=show?'The voice did not load, so the question is written above. Record your answer.':'Now press Record and answer.'}
   b.addEventListener('click',function(){n++;setTimeout(function(){var a=window.__mriA;if(!a)return open(true);a.addEventListener('ended',function(){open(false)});a.addEventListener('error',function(){open(true)})},0);if(n>=2){b.disabled=true;b.textContent='Heard twice'}else b.textContent='\u25B6 Hear it once more'})})(bs[i])}
-setInterval(exm,700);
+${stale ? "(function(){var cs=document.createElement('style');cs.textContent='#p2 .lis,#p3 .lis{display:none!important}';(document.head||document.documentElement).appendChild(cs)})();" : 'setInterval(exm,700);'}
 window.MRI_HOST={score:function(part,a){return P.__fc.score(part,a)},mark:function(part,p){return P.__fc.mark(part,p)},essayStart:function(){return P.__fc.essayStart()},reveal:function(part,c){return P.__fc.reveal(part,c)},parts:function(){return PARTS},setParts:function(a){PARTS=a||[]}};
 })()</script>`
 }
