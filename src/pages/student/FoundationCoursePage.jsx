@@ -56,7 +56,7 @@ export default function FoundationCoursePage({ user, profile }) {
   const [sel, setSel] = useState(null)
   const [scores, setScores] = useState(null) // lesson number for the score page
   const [winLesson, setWinLesson] = useState(null) // lesson shown in the pop-up window
-  const [corner, setCorner] = useState(false) // Luna's / Rex's corner (Command 8c)
+  const [corner, setCorner] = useState(() => { try { const v = sessionStorage.getItem('fcourse_open_corner') === '1'; sessionStorage.removeItem('fcourse_open_corner'); return v } catch { return false } }) // Luna's / Rex's corner (Command 8c)
   const [look, setLook] = useState(null) // buddy state from migration_174 (fed, clothes); null = plain drawing
   useEffect(() => { if (pref?.buddy && !corner) buddyGet().then(setLook, () => setLook(null)) }, [pref?.buddy, corner])
 
@@ -117,7 +117,7 @@ export default function FoundationCoursePage({ user, profile }) {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {tab !== 'map' && <button type="button" onClick={() => setTab('map')} className="focus-ring h-9 rounded-xl bg-white px-3.5 text-[13px] font-extrabold text-[#1d3f8f]">← Back to the map</button>}
-              <button type="button" onClick={() => setCorner(true)} className="focus-ring h-9 rounded-xl bg-saffron px-3.5 text-[13px] font-extrabold text-onsaffron">{B.name}'s corner: feed and dress</button>
+              <button type="button" onClick={() => setCorner(true)} className="focus-ring h-9 rounded-xl bg-saffron px-3.5 text-[13px] font-extrabold text-onsaffron">{B.name}'s market: feed and dress</button>
               <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-9 rounded-xl px-3.5 text-[13px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
             </div>
           </div>

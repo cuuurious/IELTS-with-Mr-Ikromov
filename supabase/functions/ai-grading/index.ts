@@ -1115,6 +1115,91 @@ Deno.serve(async (req) => {
      * book's sample answer). Saved on the attempt (results.ai, band).
      */
 
+    /*
+     * practice_check (29 Dec 2026, migration_175): AI checking for the practice pages, paid with
+     * the student's daily AI stars (6 a day; Task 1, Task 2 and each Speaking part cost 1).
+     * The star is taken on the server first and given back if marking fails.
+     * Called through the practice-ai-check function (same body, plus action).
+     */
+    if (action === 'practice_check') {
+      const kind = ['task1', 'task2', 'speaking'].includes(payload?.kind) ? payload.kind : null
+      const part = kind === 'speaking' ? Math.min(3, Math.max(1, Number(payload?.part) || 1)) : null
+      const source = String(payload?.source || '').slice(0, 200)
+      const prompt = String(payload?.prompt || '').slice(0, 3000)
+      const sample = String(payload?.sample || '').slice(0, 6000)
+      const image = kind === 'task1' && typeof payload?.image_url === 'string'
+        && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(payload.image_url) && payload.image_url.length < 2_000_000 ? payload.image_url : null
+      const text = String(payload?.text || '').trim().slice(0, 12000)
+      const audio = typeof payload?.audio === 'string' && /^data:audio\/[a-z0-9.+-]+(;[^,]*)?;base64,/i.test(payload.audio) && payload.audio.length < 9_000_000 ? payload.audio : null
+      const stars = async () => {
+        const { data } = await userClient.rpc('practice_stars_today')
+        return data || { left: 0 }
+      }
+
+      if (!kind) return jsonResponse({ ok: false, error: 'bad_input', message: 'kind must be task1, task2 or speaking.' }, 400)
+      const words = text ? text.split(/\s+/).length : 0
+      if (kind !== 'speaking' && words < 20) return jsonResponse({ ok: false, error: 'bad_input', message: 'The answer is too short to check (under 20 words).' }, 400)
+      if (kind === 'speaking' && !audio && words < 5) return jsonResponse({ ok: false, error: 'bad_input', message: 'Record your answer first.' }, 400)
+
+      const { data: checkId, error: takeError } = await admin.rpc('practice_ai_take', { p_student: caller.id, p_kind: kind, p_part: part, p_source: source })
+      if (takeError) throw takeError
+      if (!checkId) {
+        const s = await stars()
+        return jsonResponse({ ok: false, error: 'no_stars', stars_left: 0, resets_at: s.resets_at })
+      }
+
+      try {
+        let result
+        let transcript = null
+        if (kind === 'speaking') {
+          transcript = text
+          if (audio) {
+            const [head, b64] = audio.split(',')
+            const mime = head.slice(5).split(';')[0]
+            const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+            const ext = extensionFromContentType(mime) || 'webm'
+            const form = new FormData()
+            form.append('file', new Blob([bin], { type: mime }), `answer.${ext}`)
+            form.append('model', TRANSCRIBE_MODEL)
+            const tr = await fetch(OPENAI_TRANSCRIBE_URL, { method: 'POST', headers: { Authorization: `Bearer ${openaiKey}` }, body: form })
+            const tj = await tr.json()
+            if (!tr.ok) throw new Error(tj?.error?.message || `Transcribing failed (${tr.status}).`)
+            transcript = String(tj?.text || '').trim()
+          }
+          const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'speaking').maybeSingle()
+          const criteriaText = crit?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA
+          const answers = [{ key: 'a1', part, q: prompt || `Part ${part} question`, secs: Number(payload?.secs) || 0 }]
+          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, answers, [{ key: 'a1', text: transcript || '' }])
+          const evaluation = await callOpenAiResponses(openaiKey, {
+            model: TEXT_MODEL,
+            input: [{ role: 'user', content: [{ type: 'input_text', text: promptText }] }],
+            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: SPEAKING_TASK_SCHEMA } },
+          })
+          result = parseJsonLoose(extractOutputText(evaluation))
+        } else {
+          const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'writing').maybeSingle()
+          const criteriaText = crit?.criteria_text?.trim() || DEFAULT_WRITING_CRITERIA
+          const content = [{ type: 'input_text', text: buildWritingTaskPrompt(criteriaText, { task: kind, question: prompt, taskType: String(payload?.taskType || '').slice(0, 120), sample, essay: text, words, hasImage: Boolean(image) }) }]
+          if (image) content.push({ type: 'input_image', image_url: image, detail: 'high' })
+          const evaluation = await callOpenAiResponses(openaiKey, {
+            model: TEXT_MODEL,
+            input: [{ role: 'user', content }],
+            text: { format: { type: 'json_schema', name: 'writing_task_evaluation', strict: true, schema: WRITING_TASK_SCHEMA } },
+          })
+          result = parseJsonLoose(extractOutputText(evaluation))
+        }
+        const band = Math.max(0, Math.min(9, Math.round(Number(result.overall_band) * 2) / 2))
+        const out = { ...result, band: Number.isFinite(band) ? band : null, overall_band: Number.isFinite(band) ? band : null, words: kind === 'speaking' ? undefined : words, transcript: transcript ?? undefined }
+        await admin.rpc('practice_ai_finish', { p_id: checkId, p_band: out.band, p_result: out })
+        const s = await stars()
+        return jsonResponse({ ok: true, stars_left: s.left, result: out })
+      } catch (err) {
+        await admin.rpc('practice_ai_refund', { p_id: checkId }).catch(() => {})
+        const s = await stars().catch(() => ({}))
+        return jsonResponse({ ok: false, error: 'ai_failed', message: err?.message || 'Checking failed. Your star was given back.', stars_left: s.left })
+      }
+    }
+
     if (action === 'writing_task') {
       const attemptId = payload?.attemptId
       const task = payload?.task === 'task1' ? 'task1' : 'task2'

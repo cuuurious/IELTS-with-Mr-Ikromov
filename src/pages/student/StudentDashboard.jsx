@@ -933,7 +933,7 @@ const messageId = linkParts[2] || null
             onOpenMockCenter={() => setMockCenterOpen(true)}
             onOpenCourse={() => setTab('pcourse')}
             inFoundation={!!inFoundation}
-            onOpenFoundation={() => setTab('fcourse')}
+            onOpenFoundation={(where) => { if (where === 'corner') sessionStorage.setItem('fcourse_open_corner', '1'); setTab('fcourse') }}
             onOpenHomework={(homeworkId) => {
               setTab('homework')
               setLessonView(false)
