@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Writing Task 2 · Lesson 19 · Effects and solutions introductions · MrIkromov's IELTS</title>
+<title>Writing Task 2 · Lesson 19 · Effects and solutions introductions · Mr.Ikromov's IELTS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
@@ -251,7 +251,7 @@ input.gap.no{border-bottom-color:var(--coral);background:var(--coralT)}
 
 .seg.p{background:#efe6f7}.seg.p .st{color:#6b3fa0}.seg textarea{width:100%;box-sizing:border-box}
 select.sel{max-width:100%;width:100%;white-space:normal}</style>
-</head>
+<style id="fit-screen">.ovl>*,.pkg>*,.two>*,.q,.iw,.eg>span{min-width:0}.eg>span{overflow-wrap:break-word}.eg>.tg{max-width:45%}select.sel{max-width:100%;min-width:0}.gimg img{max-width:100%}.two>.eg.real{flex-direction:column;gap:6px}.two>.eg.real>.tg{max-width:100%;align-self:flex-start}.ovc .gt .lvp{color:#fff}</style></head>
 <body>
 <script>
 (function(){
@@ -275,7 +275,7 @@ const SOLN=/\b(solutions?|measures?|steps?|remed\w+|counter\w*|mitigat\w+|curb\w
 const ESS=/\b(essay|following|paragraphs|i will|will (discuss|explain|look|examine|highlight|outline|focus|explore|consider|shed))\b/i;
 const NOLIST=/\b(because|for (example|instance)|e\.g\.|firstly|first of all|secondly|terrible)\b/i;
 const NEWEX=/\b(last (year|week|month)|in my (country|town|city|village|family|school|company)|my (friend|father|mother|brother|sister|uncle|teacher|neighbou?r)|case in point)\b/i;
-const W=t=>(t.toLowerCase().match(/[a-z']+/g)||[]);
+const W=t=>(t.toLowerCase().match(/[a-z']+/g)||[]);const nw=t=>(t.match(/\S+/g)||[]).length;
 function run(a,b){let best=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)if(a[i]===b[j]){let k=0;while(i+k<a.length&&j+k<b.length&&a[i+k]===b[j+k])k++;if(k>best)best=k}return best}
 const firstIdx=(re,s)=>{const m=new RegExp(re.source,"i").exec(s);return m?m.index:-1};
 function checkIntro(text,tp){
@@ -368,7 +368,7 @@ steps.push({label:"4 Practice tests",subnav:true,units:TOPICS.map(t=>({label:"To
 /* ---------- build */
 function build(){
  REG=[];
- document.body.innerHTML='<header class="band"><div class="wrap"><div class="kick">'+CH.kicker+'</div><h1>'+CH.title+'</h1><p>'+CH.lead+'</p><div class="prog"><div class="bar"><i id="pbar"></i></div><b id="pnum"></b></div></div></header><nav class="steps"><div class="wrap"><div class="row" id="steps"></div></div></nav><main class="wrap" id="main"></main><div class="foot">MrIkromov’s IELTS · Instagram @ustoz_jasur · Telegram @TeamMrIkromov</div><div id="toast"></div>';
+ document.body.innerHTML='<header class="band"><div class="wrap"><div class="kick">'+CH.kicker+'</div><h1>'+CH.title+'</h1><p>'+CH.lead+'</p><div class="prog"><div class="bar"><i id="pbar"></i></div><b id="pnum"></b></div></div></header><nav class="steps"><div class="wrap"><div class="row" id="steps"></div></div></nav><main class="wrap" id="main"></main><div class="foot">Mr.Ikromov’s IELTS · Instagram @ustoz_jasur · Telegram @TeamMrIkromov</div><div id="toast"></div>';
  const st=$("#steps"),mn=$("#main");
  steps.forEach((s,si)=>{
   const b=document.createElement("button");b.className="step";b.id="st"+si;b.innerHTML=s.label+'<span class="ct" id="ct'+si+'"></span>';b.onclick=()=>showStep(si);st.appendChild(b);

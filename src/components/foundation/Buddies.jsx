@@ -15,3 +15,6 @@ export const BUDDY = {
   luna: { name: 'Luna', animal: 'bunny', her: 'she', Draw: Luna },
   rex: { name: 'Rex', animal: 'wolf', her: 'he', Draw: Rex },
 }
+
+// The student's buddy with the name they gave it (migration_179), or Luna / Rex.
+export const buddyOf = (key, petName) => (BUDDY[key] ? { ...BUDDY[key], name: petName || BUDDY[key].name } : null)

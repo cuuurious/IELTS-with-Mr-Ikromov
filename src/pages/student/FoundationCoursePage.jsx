@@ -8,7 +8,7 @@ import LessonScores from '../../components/foundation/LessonScores'
 import LessonWindow from '../../components/foundation/LessonWindow'
 import BuddyCorner from '../../components/foundation/BuddyCorner'
 import FoundationRanking from '../../components/foundation/FoundationRanking'
-import { BUDDY } from '../../components/foundation/Buddies'
+import { buddyOf } from '../../components/foundation/Buddies'
 
 /*
  * FOUNDATION COURSE: student lesson list (2026-12-20). Design: board "Lesson list" in the Foundation design artifact.
@@ -82,11 +82,11 @@ export default function FoundationCoursePage({ user, profile }) {
   const stars = useMemo(() => (path || []).reduce((s, l) => s + (l.points || 0), 0), [path])
   const finishedInCourse = useMemo(() => (path || []).filter((l) => l.lesson >= join && l.finished).length, [path, join])
   const chooseBuddy = async (b) => { await setBuddy(b); setPref((p) => ({ ...(p || {}), buddy: b })) }
-  const B = BUDDY[pref?.buddy] || null
+  const B = buddyOf(pref?.buddy, pref?.pet_name)
 
   if (pref && !pref.buddy && path && path.length > 0) return <ChooseBuddy onChoose={chooseBuddy} />
-  if (corner && pref?.buddy) return <BuddyCorner name={first} onBack={() => setCorner(false)} />
-  if (scores) return <LessonScores lesson={scores} row={(path || []).find((l) => l.lesson === scores)} buddy={pref?.buddy} name={first} onBack={() => setScores(null)} onPlay={(k) => { setPlay({ lesson: scores, kind: k }); setScores(null) }} />
+  if (corner && pref?.buddy) return <BuddyCorner name={first} petName={pref.pet_name || ''} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} onBack={() => setCorner(false)} />
+  if (scores) return <LessonScores lesson={scores} row={(path || []).find((l) => l.lesson === scores)} buddy={pref?.buddy} petName={pref?.pet_name} name={first} onBack={() => setScores(null)} onPlay={(k) => { setPlay({ lesson: scores, kind: k }); setScores(null) }} />
 
   if (play) {
     return (
@@ -153,7 +153,7 @@ export default function FoundationCoursePage({ user, profile }) {
           {!path && !error && <p className="text-sm font-semibold text-mist">Loading…</p>}
           {path && path.length === 0 && <p className="rounded-[20px] border border-line p-5 text-sm font-semibold">Your Foundation course has not started yet. Your teacher will open it when your group begins.</p>}
           {path && path.length > 0 && join > 1 && <p className="rounded-[14px] bg-listening-tint px-4 py-3 text-sm font-extrabold text-listening">You joined at Lesson {join}. Lessons 1 to {join - 1} are bonus lessons: do them any time for extra stars. Nothing is late.</p>}
-          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} look={look} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
+          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} petName={pref.pet_name} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} look={look} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
         </div>
       ) : (
         <div>

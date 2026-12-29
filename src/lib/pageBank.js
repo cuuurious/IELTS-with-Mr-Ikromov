@@ -49,6 +49,22 @@ export const TOPICS = [
 // Speaking Part 2 & 3 topics (migration_110/111), the usual cue-card groups.
 export const SPEAKING_TOPICS = ['People', 'Places', 'Things & ideas', 'Events & experiences']
 
+// Repeated Listening tests (Jasur, 29 Dec 2026: "Hide one of each pair"). Each of these has the same or almost
+// the same questions as the test named beside it. The pages still open for homework that already uses them;
+// delete a line to bring a test back into the bank.
+export const REPEATED_PAGES = new Set([
+  '/practice/listening/part-1/test-5.html', // same as test 17
+  '/practice/listening/part-2/test-5.html', // same as test 17
+  '/practice/listening/part-3/test-5.html', // same as test 17
+  '/practice/listening/part-4/test-5.html', // same as test 17
+  '/practice/listening/part-1/test-48.html', // same as test 40
+  '/practice/listening/part-2/test-53.html', // same as test 31
+  '/practice/listening/part-2/test-26.html', // same as test 4
+  '/practice/listening/part-3/test-45.html', // same as test 26
+  '/practice/listening/part-4/test-39.html', // same as test 10
+  '/practice/listening/part-4/test-27.html', // same as test 4
+])
+
 export async function loadBank() {
   // The server hands back at most 1000 rows per request, and the bank is now
   // bigger than that (2026-12-08: the Writing pages dropped off the end of
@@ -68,7 +84,7 @@ export async function loadBank() {
       all.push(...(data || []))
       if (!data || data.length < 1000) break
     }
-    return { data: all, error: null }
+    return { data: all.filter((m) => !REPEATED_PAGES.has(m.url)), error: null }
   }
   // With topics when migration_97 has been run, without them before.
   const first = await read(BANK_FIELDS_TOPIC)

@@ -44,6 +44,29 @@ export function writingContext(html, url) {
   return ctx
 }
 
+// The same, for a page that is a screen of the site (its content comes from /native, the picture is a file).
+export async function portContext(content) {
+  const task = content?.type === 'task1' ? 'task1' : 'task2'
+  const d = content?.data || {}
+  if (task === 'task2') return { task, question: d.D?.question || '', taskType: d.D?.type || '', sample: '', image: null }
+  let image = null
+  if (content.picture) {
+    try {
+      const file = await (await fetch(content.picture)).blob()
+      if (/^image\//.test(file.type) && file.size < 1400000)
+        image = await new Promise((res) => {
+          const r = new FileReader()
+          r.onload = () => res(String(r.result))
+          r.onerror = () => res(null)
+          r.readAsDataURL(file)
+        })
+    } catch {
+      /* the AI still gets the question and the sample answer */
+    }
+  }
+  return { task, question: d.CFG?.title || '', taskType: content.taskType || '', sample: (d.CFG?.model || []).join('\n\n'), image }
+}
+
 // Mark one handed-in attempt. Resolves to { ai } or { error }.
 // extra = an extra task of Intensive IELTS (migration_149), kept outside homework.
 export async function markWriting(attemptId, ctx, extra = false) {

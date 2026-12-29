@@ -8,6 +8,12 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
+import { drawSections } from './sections.mjs'
+import { fullTest } from './full.mjs'
+import { createHash } from 'node:crypto'
+import { portPage } from './ports.mjs'
+import { grammarLesson } from './grammar.mjs'
+import { vocabularyUnit } from './vocabulary.mjs'
 
 const ROOT = process.cwd()
 const SRC = join(ROOT, 'public', 'practice')
@@ -223,6 +229,220 @@ function readingAll() {
   }
 }
 readingAll()
+
+// ---------- Reading: single passages (2026-12-29) ----------
+// Explanations show answers, so they go to the private folder like the Workshop parts.
+const EXPL = {}
+function singlePage(url, file) {
+  const html = readFileSync(file, 'utf8')
+  const sections = grabConst(html, 'SECTIONS')
+  const passages = grabConst(html, 'PASSAGES')
+  const notes = grabConst(html, 'READING_EXPLANATIONS') || {}
+  const n = Object.keys(passages || {}).find((k) => (sections?.[k] || []).length)
+  if (!n) return report.failed.push([url, 'no SECTIONS'])
+  const pas = passages[n]
+  let passage = `<div class="passage-title">${pas.title}</div>${cleanReadingHtml(pas.content)}`
+  let drawn
+  try {
+    drawn = drawSections(sections[n], pas)
+  } catch (e) {
+    return report.failed.push([url, e.message])
+  }
+  const { questions, qs } = drawn
+  for (const slot of pas.headingSlots || []) {
+    const re = new RegExp(`<p[^>]*>\\s*<(strong class="para-letter"|b|strong)>${slot.letter}</(?:strong|b)>`)
+    if (!re.test(passage)) return report.failed.push([url, `no paragraph ${slot.letter} for heading ${slot.qNum}`])
+    passage = passage.replace(re, (m) => `<div class="para-dropzone dz-empty" data-qnum="${slot.qNum}"></div>${m}`)
+  }
+  for (const [q, t] of Object.entries(qs)) {
+    const ok = t.type === 'heading' ? passage.includes(`data-qnum="${q}"`) : questions.includes(t.type === 'pick' ? `name="qp${t.g}"` : `name="q${q}"`)
+    if (!ok) return report.failed.push([url, `no box for question ${q} (${t.type})`])
+  }
+  if (/\{\{|undefined/.test(passage + questions)) return report.failed.push([url, 'unfilled text'])
+  if (KEY_WORDS.test(passage + questions)) return report.failed.push([url, 'content mentions a key'])
+  const expl = {}
+  for (const [q, x] of Object.entries(notes)) if (qs[q]) expl[q] = { en: x.en || x.explanation || '', uz: x.uz || '', at: (x.highlights || []).slice(0, 3) }
+  EXPL[url] = { expl }
+  const ids = Object.keys(qs)
+  const out = {
+    v: 1,
+    kind: 'reading',
+    title: String(pas.title).replace(/<[^>]+>/g, ''),
+    info: `Reading Passage ${n} · Questions ${ids[0]}–${ids[ids.length - 1]}`,
+    minutes: 20,
+    passage,
+    questions,
+    qs,
+    multiMax: 0,
+    workshop: null,
+    explained: Object.keys(expl).length > 0,
+  }
+  const outFile = join(OUT, url.replace(/^\/practice\//, '').replace(/\.html$/, '.json'))
+  mkdirSync(dirname(outFile), { recursive: true })
+  writeFileSync(outFile, JSON.stringify(out))
+  index[url] = 'reading'
+  report.built.push(url)
+}
+for (const name of readdirSync(join(SRC, 'reading-single')).sort()) {
+  if (name.endsWith('.html')) singlePage(`/practice/reading-single/${name}`, join(SRC, 'reading-single', name))
+}
+if (Object.keys(EXPL).length && existsSync(PRIVATE)) {
+  const rows = Object.entries(EXPL).map(([u, d]) => `('${u.replace(/'/g, "''")}', $ex$${JSON.stringify(d)}$ex$::jsonb)`)
+  writeFileSync(
+    join(PRIVATE, 'explanations_reading_single.sql'),
+    `insert into public.native_page_extras (page_path, data) values\n${rows.join(',\n')}\non conflict (page_path) do update set data = excluded.data;\nselect count(*) as pages_with_extras from public.native_page_extras;\n`
+  )
+}
+
+// ---------- Reading: full tests (2026-12-29) ----------
+// The keys of these pages were never in the database: they go to a private SQL file together with the extras.
+const FULL = []
+for (const name of readdirSync(join(SRC, 'reading-full')).sort()) {
+  if (!name.endsWith('.html')) continue
+  const url = `/practice/reading-full/${name}`
+  const html = readFileSync(join(SRC, 'reading-full', name), 'utf8')
+  let made
+  try {
+    made = fullTest({
+      body: html.slice(html.indexOf('<body')),
+      cfg: grabConst(html, 'CFG'),
+      list: grabConst(html, 'QS', '['),
+      loc: grabConst(html, 'LOC'),
+      ws: grabConst(html, 'WS'),
+      clean: cleanReadingHtml,
+    })
+    if (KEY_WORDS.test(made.content.passage + made.content.questions)) throw new Error('content mentions a key')
+  } catch (e) {
+    report.failed.push([url, e.message])
+    continue
+  }
+  const outFile = join(OUT, 'reading-full', name.replace(/\.html$/, '.json'))
+  mkdirSync(dirname(outFile), { recursive: true })
+  writeFileSync(outFile, JSON.stringify(made.content))
+  FULL.push([url, made])
+  index[url] = 'reading'
+  report.built.push(url)
+}
+if (FULL.length && existsSync(PRIVATE)) {
+  const qt = (t) => `'${String(t).replace(/'/g, "''")}'`
+  const keys = FULL.flatMap(([u, m]) => m.keys.map((k) => `(${qt(u)}, ${qt(k.q)}, 'reading-full', ${qt(k.type)}, ${qt(JSON.stringify(k.accept))}::jsonb, true, ${k.group ? qt(k.group) : 'null'}, null)`))
+  const pages = FULL.map(([u]) => `(${qt(u)}, 'reading-full', 40)`)
+  const extras = FULL.map(([u, m]) => `(${qt(u)}, $ex$${JSON.stringify(m.extras)}$ex$::jsonb)`)
+  writeFileSync(
+    join(PRIVATE, 'keys_reading_full.sql'),
+    `insert into public.homework_pages (page_path, kind, counter_total) values\n${pages.join(',\n')}\non conflict (page_path) do update set kind = excluded.kind, counter_total = excluded.counter_total;\n` +
+      `insert into public.homework_page_keys (page_path, q_key, ex_id, qtype, accept, scored, group_key, word_limit) values\n${keys.join(',\n')}\non conflict (page_path, q_key) do update set ex_id = excluded.ex_id, qtype = excluded.qtype, accept = excluded.accept, scored = excluded.scored, group_key = excluded.group_key, word_limit = excluded.word_limit;\n` +
+      `select count(*) as answers_loaded from public.homework_page_keys where page_path like '/practice/reading-full/%';\n`
+  )
+  writeFileSync(
+    join(PRIVATE, 'extras_reading_full.sql'),
+    `insert into public.native_page_extras (page_path, data) values\n${extras.join(',\n')}\non conflict (page_path) do update set data = excluded.data;\nselect count(*) as pages_with_extras from public.native_page_extras;\n`
+  )
+}
+
+// ---------- Grammar lessons (2026-12-29) ----------
+for (const name of readdirSync(join(SRC, 'grammar')).sort()) {
+  if (!name.endsWith('.html')) continue
+  const url = `/practice/grammar/${name}`
+  try {
+    const out = grammarLesson(readFileSync(join(SRC, 'grammar', name), 'utf8'), url)
+    const outFile = join(OUT, 'grammar', name.replace(/\.html$/, '.json'))
+    mkdirSync(dirname(outFile), { recursive: true })
+    writeFileSync(outFile, JSON.stringify(out))
+    index[url] = 'grammar'
+    report.built.push(url)
+  } catch (e) {
+    report.failed.push([url, e.message])
+  }
+}
+
+// ---------- Pages with a script of their own: Writing, lessons, Writing Lab, Shadowing (2026-12-29) ----------
+const PORTS = new Map()
+const PORT_DIR = join(ROOT, 'src/components/practice/ports')
+const PIC_DIR = join(OUT, 'pictures')
+const savePicture = (kind, bytes) => {
+  const name = `${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}.${kind === 'jpeg' ? 'jpg' : kind.replace('+xml', '')}`
+  mkdirSync(PIC_DIR, { recursive: true })
+  if (!existsSync(join(PIC_DIR, name))) writeFileSync(join(PIC_DIR, name), bytes)
+  return `/native/pictures/${name}`
+}
+const portFiles = (dir) =>
+  readdirSync(join(SRC, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? portFiles(`${dir}/${d.name}`) : d.name.endsWith('.html') && d.name !== 'index.html' ? [`${dir}/${d.name}`] : []))
+for (const rel of ['writing', 'task1-lessons', 'task2-lessons', 'writing-lab', 'shadowing'].flatMap(portFiles).sort()) {
+  const url = `/practice/${rel}`
+  try {
+    const { content, engine, module } = portPage(readFileSync(join(SRC, rel), 'utf8'), url, savePicture)
+    let name = engine
+    for (let n = 2; PORTS.has(name) && PORTS.get(name) !== module; n += 1) name = `${engine}-${n}`
+    PORTS.set(name, module)
+    const outFile = join(OUT, rel.replace(/\.html$/, '.json'))
+    mkdirSync(dirname(outFile), { recursive: true })
+    writeFileSync(outFile, JSON.stringify({ ...content, engine: name }))
+    index[url] = 'port'
+    report.built.push(url)
+  } catch (e) {
+    report.failed.push([url, e.message])
+  }
+}
+
+// ---------- Vocabulary units (2026-12-29) ----------
+// Their exercises changed (no speaking part any more), so the answers in the database are replaced as well.
+const VOCAB = []
+const saveSound = (bytes) => {
+  const name = `${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}.mp3`
+  mkdirSync(join(OUT, 'sound'), { recursive: true })
+  if (!existsSync(join(OUT, 'sound', name))) writeFileSync(join(OUT, 'sound', name), bytes)
+  return `/native/sound/${name}`
+}
+for (const book of ['vocabulary', 'vocabulary-advanced']) {
+  for (const name of readdirSync(join(SRC, book)).sort()) {
+    if (!name.endsWith('.html')) continue
+    const url = `/practice/${book}/${name}`
+    try {
+      const made = vocabularyUnit(readFileSync(join(SRC, book, name), 'utf8'), url, saveSound, savePicture)
+      const outFile = join(OUT, book, name.replace(/\.html$/, '.json'))
+      mkdirSync(dirname(outFile), { recursive: true })
+      writeFileSync(outFile, JSON.stringify(made.content))
+      VOCAB.push([url, made])
+      index[url] = 'vocabulary'
+      report.built.push(url)
+    } catch (e) {
+      report.failed.push([url, e.message])
+    }
+  }
+}
+if (VOCAB.length && existsSync(PRIVATE)) {
+  // { page: [exercises, { exercise: [type, scored, [answers of item 0, of item 1...]] }] }: small enough for one paste.
+  const all = Object.fromEntries(
+    VOCAB.map(([u, m]) => {
+      const ex = {}
+      for (const k of m.keys) (ex[k.ex] ||= [k.type, k.scored, []])[2].push(k.accept)
+      return [u.replace('/practice/', '').replace('.html', ''), [m.total, ex]]
+    })
+  )
+  const json = JSON.stringify(all)
+  if (json.includes('$vk$')) throw new Error('Vocabulary answers contain $vk$')
+  writeFileSync(
+    join(PRIVATE, 'keys_vocabulary.sql'),
+    `-- Vocabulary: the answers and the number of exercises of the 40 units (the speaking part was taken away).
+begin;
+create temp table vk on commit drop as
+  select '/practice/' || p.key || '.html' as page, (p.value ->> 0)::integer as total, p.value -> 1 as ex
+    from jsonb_each($vk$${json}$vk$::jsonb) p;
+delete from public.homework_page_keys where page_path in (select page from vk);
+insert into public.homework_pages (page_path, kind, counter_total) select page, 'vocabulary', total from vk
+  on conflict (page_path) do update set kind = excluded.kind, counter_total = excluded.counter_total;
+insert into public.homework_page_keys (page_path, q_key, ex_id, qtype, accept, scored)
+  select vk.page, e.key || '#' || (a.n - 1), e.key, e.value ->> 0, a.value, (e.value ->> 1)::boolean
+    from vk, jsonb_each(vk.ex) e, jsonb_array_elements(e.value -> 2) with ordinality a(value, n);
+commit;
+select count(*) as vocabulary_answers from public.homework_page_keys where page_path like '/practice/vocabulary%';
+`
+  )
+}
+
+mkdirSync(PORT_DIR, { recursive: true })
+for (const [name, module] of PORTS) writeFileSync(join(PORT_DIR, `${name}.js`), module)
 
 mkdirSync(OUT, { recursive: true })
 writeFileSync(join(OUT, 'index.json'), JSON.stringify(index))

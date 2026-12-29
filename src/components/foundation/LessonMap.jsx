@@ -1,6 +1,6 @@
 import BuddyFigure from './BuddyFigure'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BUDDY } from './Buddies'
+import { BUDDY, buddyOf } from './Buddies'
 
 /*
  * FOUNDATION: student lesson map (29 Dec 2026, Command 8 of the 29 Dec command list).
@@ -129,7 +129,7 @@ function Lock() {
  * path: rows of fcourse_my_path. buddy: 'luna' | 'rex'. selected / onSelect: the lesson shown in the card above.
  * lastSeen: the lesson the map showed last time (for the jump). onSeen(n): save it.
  */
-export default function LessonMap({ path, buddy, selected, onSelect, lastSeen, onSeen, look }) {
+export default function LessonMap({ path, buddy, petName, selected, onSelect, lastSeen, onSeen, look }) {
   const wrap = useRef(null)
   const [width, setWidth] = useState(0)
   const reduced = usePrefersReducedMotion()
@@ -144,7 +144,7 @@ export default function LessonMap({ path, buddy, selected, onSelect, lastSeen, o
   const today = useMemo(() => todayOf(path), [path])
   const join = useMemo(() => (path || []).find((l) => l.state !== 'catchup')?.lesson || 1, [path])
   const L = useMemo(() => (width ? layout(width) : null), [width])
-  const B = BUDDY[buddy] || BUDDY.luna
+  const B = buddyOf(buddy, petName) || BUDDY.luna
 
   // the buddy's lesson, and the one-time jump from the last lesson the student saw
   const [at, setAt] = useState(null)

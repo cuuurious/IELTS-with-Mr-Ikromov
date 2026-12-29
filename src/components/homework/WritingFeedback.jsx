@@ -10,7 +10,7 @@ import { TeacherBandNote } from './TeacherBand'
 
 const bandTone = (b) => (b == null ? 'text-mist' : b >= 7 ? 'text-reading' : b >= 5.5 ? 'text-listening' : 'text-coral')
 
-export default function WritingFeedback({ results, teacher = false }) {
+export default function WritingFeedback({ results, teacher = false, practice = false }) {
   const [tab, setTab] = useState('fix')
   const ai = results?.ai || null
   const essay = results?.texts?.[0]?.text || ''
@@ -48,7 +48,7 @@ export default function WritingFeedback({ results, teacher = false }) {
             <p className="font-brand text-[19px] font-semibold text-paper">{teacher ? 'AI estimate' : `Your ${ai.task === 'task1' ? 'Task 1' : 'Task 2'} band`}</p>
             {ai.summary && <p className="text-[14px] leading-relaxed text-paper-dim">{ai.summary}</p>}
             <p className="text-[12px] font-semibold text-mist">
-              {ai.words ? `${ai.words} words · ` : ''}An estimate from the AI. {teacher ? '' : 'Mr Ikromov reads your essay too.'}
+              {ai.words ? `${ai.words} words · ` : ''}An estimate from the AI. {teacher || practice ? '' : 'Mr Ikromov reads your essay too.'}
             </p>
           </div>
         </div>
@@ -123,9 +123,6 @@ export default function WritingFeedback({ results, teacher = false }) {
 
       {current === 'mine' && (
         <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-4 sm:p-6">
-          {results?.check?.tot > 0 && (
-            <p className="text-[12px] font-bold text-paper-dim">Page self-check: <b className="text-paper">{results.check.got}/{results.check.tot}</b> features of the sample answer</p>
-          )}
           {essay.split(/\n\s*\n|\n/).filter((p) => p.trim()).map((p, i) => (
             <p key={i} className="text-[15px] leading-7 text-paper">{p}</p>
           ))}

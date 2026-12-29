@@ -866,12 +866,12 @@ function usePets(ids) {
   useEffect(() => {
     if (!ids.length) return
     Promise.all([
-      supabase.from('foundation_student_pref').select('student_id,buddy').in('student_id', ids),
+      supabase.from('foundation_student_pref').select('student_id,buddy,pet_name').in('student_id', ids),
       supabase.from('foundation_buddy_state').select('student_id,fed,fed_at').in('student_id', ids),
       supabase.from('foundation_star_spend').select('student_id,price').in('student_id', ids),
     ]).then(([p, s, sp]) => {
       const out = {}
-      for (const r of p.data || []) out[r.student_id] = { buddy: r.buddy, fed: null, spent: 0 }
+      for (const r of p.data || []) out[r.student_id] = { buddy: r.buddy, petName: r.pet_name, fed: null, spent: 0 }
       for (const r of s.data || []) {
         const days = r.fed_at ? (Date.now() - new Date(r.fed_at).getTime()) / 86400000 : 0
         ;(out[r.student_id] ||= { spent: 0 }).fed = Math.max(0, Math.round(r.fed - 8 * days))
@@ -884,7 +884,7 @@ function usePets(ids) {
 }
 function PetCell({ p }) {
   if (!p || !p.buddy) return <span className="hidden text-right text-[12.5px] font-semibold text-mist sm:block">no buddy yet</span>
-  const name = p.buddy === 'rex' ? 'Rex' : 'Luna'
+  const name = p.petName || (p.buddy === 'rex' ? 'Rex' : 'Luna')
   const tone = p.fed == null ? 'text-mist' : p.fed < 25 ? 'text-coral' : p.fed < 60 ? 'text-writing' : 'text-reading'
   return (
     <span className="hidden text-right text-[12.5px] font-bold leading-tight sm:block" title="How fed the pet is now, and stars spent in the pet corner">

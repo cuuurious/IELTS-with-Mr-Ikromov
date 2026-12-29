@@ -72,6 +72,7 @@ export const loadBoard = async () => (await rpc('fcourse_group_board')) || []
 // migration 173: the student's buddy (Luna the bunny / Rex the wolf) and the last lesson the map showed
 export const myPref = async () => { const r = await rpc('foundation_my_pref'); return (Array.isArray(r) ? r[0] : r) || {} }
 export const setBuddy = (buddy, student = null) => rpc('foundation_set_buddy', { p_buddy: buddy, p_student: student })
+export const nameBuddy = (name, student = null) => rpc('foundation_name_buddy', { p_name: name, p_student: student })
 export const setLastSeen = (lesson) => rpc('foundation_set_last_seen', { p_lesson: lesson })
 export const buddyGet = () => rpc('foundation_buddy_get')
 export const buddyAct = (kind, item) => rpc('foundation_buddy_act', { p_kind: kind, p_item: item })

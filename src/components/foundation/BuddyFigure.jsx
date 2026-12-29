@@ -59,11 +59,13 @@ export default function BuddyFigure({ pet = 'luna', fed = 60, worn = {}, eating 
         <linearGradient id={`${id}-bellyB`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff6fb" /><stop offset="1" stopColor="#f1e2ff" /></linearGradient>
         <linearGradient id={`${id}-chestW`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6f9fc" /><stop offset="1" stopColor="#d4dfec" /></linearGradient>
         <radialGradient id={`${id}-irisB`} cx=".4" cy=".35" r=".75"><stop offset="0" stopColor="#9a6a45" /><stop offset="1" stopColor="#2a160c" /></radialGradient>
+        <linearGradient id={`${id}-rainbow`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#ff6b6b" /><stop offset=".2" stopColor="#ffb347" /><stop offset=".4" stopColor="#ffe14d" /><stop offset=".6" stopColor="#6cd47e" /><stop offset=".8" stopColor="#5ab0ff" /><stop offset="1" stopColor="#a77bff" /></linearGradient>
         <radialGradient id={`${id}-irisW`} cx=".4" cy=".35" r=".8"><stop offset="0" stopColor="#ffe08a" /><stop offset=".65" stopColor="#e09a1f" /><stop offset="1" stopColor="#8a5206" /></radialGradient>
       </defs>
       {glow && <circle cx="150" cy="190" r="140" fill={u('glowG')} />}
       <ellipse cx="150" cy="288" rx={R + 16} ry="9" fill="rgba(0,0,0,.28)" />
       {on.has('cape') && <path d={capeD} fill="#e0453f" />}
+      {on.has('rainbowcape') && <path d={capeD} fill={u('rainbow')} stroke="#fff" strokeWidth="2" />}
       {on.has('wings') && (
         <>
           <ellipse cx={wingLx} cy="205" rx="36" ry="62" fill="rgba(200,232,255,.75)" stroke="#8fbfe6" strokeWidth="3" transform={`rotate(-28 ${wingLx} 205)`} />
@@ -136,6 +138,14 @@ export default function BuddyFigure({ pet = 'luna', fed = 60, worn = {}, eating 
         <g><path d="M136 184 L150 214 L164 184Z" fill="#e0453f" /><circle cx="150" cy="218" r="13" fill="#f2b01e" stroke="#b97d0a" strokeWidth="3" />
           <path d="M150 210 L153 216 L159 217 L155 221 L156 227 L150 224 L144 227 L145 221 L141 217 L147 216Z" fill="#fff3b0" /></g>
       )}
+      {on.has('starmedal') && (
+        <g><path d="M136 184 L150 212 L164 184Z" fill="#2456b0" /><circle cx="150" cy="218" r="14" fill="#dfe5f2" stroke="#8a95b0" strokeWidth="3" />
+          <path d="M150 208 L153.5 215 L161 216 L155.5 221 L157 228.5 L150 225 L143 228.5 L144.5 221 L139 216 L146.5 215Z" fill="#f2b01e" /></g>
+      )}
+      {/* toys, held in the right paw (migration_179) */}
+      {on.has('ball') && <g><circle cx={armRx + 14} cy="246" r="17" fill="#ff5a5a" stroke="#c23434" strokeWidth="2.5" /><path d={`M${armRx - 3} 246 Q${armRx + 14} 236 ${armRx + 31} 246`} stroke="#fff" strokeWidth="4" fill="none" /><circle cx={armRx + 8} cy="239" r="3.5" fill="#fff" opacity=".7" /></g>}
+      {on.has('teddy') && <g transform={`translate(${armRx + 14},242)`}><circle cx="-11" cy="-20" r="6" fill="#b07a45" /><circle cx="11" cy="-20" r="6" fill="#b07a45" /><ellipse cx="0" cy="10" rx="15" ry="16" fill="#c98d52" stroke="#8a5a2b" strokeWidth="2" /><circle cx="0" cy="-10" r="13" fill="#c98d52" stroke="#8a5a2b" strokeWidth="2" /><ellipse cx="0" cy="-6" rx="6" ry="4.5" fill="#f0d2a8" /><circle cx="-5" cy="-13" r="1.8" fill="#2a160c" /><circle cx="5" cy="-13" r="1.8" fill="#2a160c" /><circle cx="0" cy="-7" r="1.8" fill="#2a160c" /></g>}
+      {on.has('kite') && <g><path d={`M${armRx + 6} 236 Q${armRx + 40} 190 ${armRx + 30} 120`} stroke="#6b7280" strokeWidth="1.8" fill="none" /><path d={`M${armRx + 30} 84 L${armRx + 52} 112 L${armRx + 30} 146 L${armRx + 8} 112Z`} fill="#ffe14d" stroke="#d39a00" strokeWidth="2" /><path d={`M${armRx + 30} 84 L${armRx + 30} 146 M${armRx + 8} 112 L${armRx + 52} 112`} stroke="#ff6b6b" strokeWidth="2" /><circle cx={armRx + 6} cy="238" r="5" fill="#fff" stroke="#6b7280" strokeWidth="2" /></g>}
       {on.has('pearls') && <g>{[[106, 176, 5.5], [116, 187, 5.5], [130, 194, 5.5], [150, 197, 6.5], [170, 194, 5.5], [184, 187, 5.5], [194, 176, 5.5]].map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#fff" stroke="#cdd3e0" strokeWidth="1.5" />)}</g>}
       {on.has('scarf') && (
         <g><path d="M102 174 Q150 204 198 174 L202 194 Q150 226 98 194Z" fill="#f2b01e" /><path d="M176 208 L186 252 L208 246 L196 202Z" fill="#e39a0a" />
@@ -247,6 +257,7 @@ export default function BuddyFigure({ pet = 'luna', fed = 60, worn = {}, eating 
       )}
       {on.has('headband') && <g><rect x="98" y="92" width="104" height="13" rx="6" fill="#e0453f" /><path d="M200 98 L226 86 L222 100 L228 112 L204 104Z" fill="#c9332e" /></g>}
       {on.has('crown') && <g><path d="M110 96 L106 60 L130 78 L150 52 L170 78 L194 60 L190 96Z" fill="#f2b01e" stroke="#b97d0a" strokeWidth="3" strokeLinejoin="round" /><circle cx="150" cy="60" r="6" fill="#e0453f" /><circle cx="106" cy="62" r="5" fill="#2b9bd6" /><circle cx="194" cy="62" r="5" fill="#2b9bd6" /></g>}
+      {on.has('santa') && <g><path d="M106 100 Q112 56 160 52 Q198 52 214 86 L222 104 Q190 74 168 78 Q194 86 194 100Z" fill="#e0453f" stroke="#a82a25" strokeWidth="2.5" strokeLinejoin="round" /><rect x="100" y="92" width="100" height="16" rx="8" fill="#fff" stroke="#dfe5f2" strokeWidth="2" /><circle cx="222" cy="106" r="10" fill="#fff" stroke="#dfe5f2" strokeWidth="2" /></g>}
       {on.has('hphones') && <g><path d="M96 132 Q96 70 150 70 Q204 70 204 132" stroke="#2b2145" strokeWidth="9" fill="none" strokeLinecap="round" /><rect x="82" y="116" width="30" height="46" rx="14" fill="#e0453f" /><rect x="188" y="116" width="30" height="46" rx="14" fill="#e0453f" /></g>}
 
       {glow && (

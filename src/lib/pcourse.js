@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
-import { AUDIO_MARK, dressLesson, fillLesson, splitLesson } from './pcourseLesson'
+import { AUDIO_MARK, fillLesson, splitLesson } from './pcourseLesson'
 import { deviceId } from './deviceSession'
 
 /*
@@ -50,23 +50,8 @@ export const loadPath = async () => (await rpc('pcourse_my_path')) || []
 export const statePrefix = (lesson) => `mri_pb${lesson}_`
 const backupKey = (studentId, stepId) => `ielts-pcourse:${studentId}:${stepId}`
 
-/** Put the student's saved state into this browser before the page starts (and clear any other student's). */
-export function applyState(lesson, state) {
-  const pre = statePrefix(lesson)
-  try {
-    const gone = []
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const k = localStorage.key(i)
-      if (k && k.startsWith(pre)) gone.push(k)
-    }
-    gone.forEach((k) => localStorage.removeItem(k))
-    Object.entries(state || {}).forEach(([k, v]) => {
-      if (k.startsWith(pre) && typeof v === 'string') localStorage.setItem(k, v)
-    })
-  } catch {
-    /* private mode: the page then works from memory only */
-  }
-}
+/** The saved work of one lesson, without anything that does not belong to it. */
+export const ownState = (lesson, state) => Object.fromEntries(Object.entries(state || {}).filter(([k, v]) => k.startsWith(statePrefix(lesson)) && typeof v === 'string'))
 
 export async function loadLessonPage(step) {
   const folder = stepFolder(step.step_no)
@@ -100,8 +85,7 @@ export async function openLesson(step, studentId) {
     /* ignore */
   }
   if ((saved.parts || []).includes('speaking')) state = { ...state, [`${statePrefix(step.step_no)}sp_fin`]: '1' }
-  applyState(step.step_no, state)
-  return { html: dressLesson(fillLesson(page, saved.unlocked)), rev: saved.rev }
+  return { page: { html: fillLesson(page, saved.unlocked), state: ownState(step.step_no, state) }, rev: saved.rev }
 }
 
 /** Saves the page's state, one request at a time, and never over newer work from another device. */

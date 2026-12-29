@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grammar Lesson 13 · Conditionals · MrIkromov's IELTS</title>
+<title>Grammar Lesson 13 · Conditionals · Mr.Ikromov's IELTS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,8 @@ table.ft{border-collapse:separate;border-spacing:0;width:100%;font-size:15.5px;b
 .ft th{background:var(--soft);color:var(--lapis);text-align:left;padding:9px 12px;font-weight:800;border-bottom:1px solid var(--line)}
 .ft td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .ft tr:last-child td{border-bottom:0}
-.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff;white-space:nowrap}
+.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff}
+@media(max-width:640px){table.ft{font-size:14px}.ft th,.ft td{padding:7px 8px}.ft td,.ft th{overflow-wrap:break-word}}
 .ft b{color:var(--lapis)}
 td.num{text-align:right;font-weight:800;color:var(--lapis)}
 
@@ -393,7 +394,7 @@ details.more .more-body{padding:4px 16px 16px}
 <body>
 <header class="band">
  <div class="wrap">
-  <div class="brand-row"><span class="brand">MrIkromov's IELTS</span><span class="crumb">Grammar · Lesson 13 of 30</span></div>
+  <div class="brand-row"><span class="brand">Mr.Ikromov's IELTS</span><span class="crumb">Grammar · Lesson 13 of 30</span></div>
   <div class="tabbar"><div class="links"><a href="#goals">Overview</a><a href="#types">Types 0, 1, 2, 3</a><a href="#mixed">Mixed and special</a><a href="#unless">unless · inversion</a><a href="#review">Review</a><a href="#speaking">Speaking</a><a href="#writing">Writing</a><a href="#summary">My score</a></div></div>
   <h1>Conditionals</h1>
   <p class="sub">Type 0, 1, 2 and 3 · mixed conditionals · unless · provided that / as long as / suppose · will and would in if-clauses · inversion (Should / Were / Had) — with IELTS speculation.</p>
@@ -516,7 +517,7 @@ details.more .more-body{padding:4px 16px 16px}
  <span class="kicker">Part 5</span>
  <h2>Speaking: real and imaginary</h2>
  <p class="lead">Work in pairs. First speak, then (if you like) write.</p>
-<div class="task"><h3>Task 1 · What if…? <span class="pill">Type 2</span></h3><p>Ask each other: <i>What would you do if…?</i> Make the questions silly and creative.</p><button class="dice" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1"></div></div>
+<div class="task"><h3>Task 1 · What if…? <span class="pill">Type 2</span></h3><p>Ask each other: <i>What would you do if…?</i> Make the questions silly and creative.</p><div class="dice-row"><button class="btn btn-ghost" type="button" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1">Press the button for a random question!</div></div></div>
 <div class="task"><h3>Task 2 · If only I had… <span class="pill">Type 3</span></h3><p>Tell your partner about two decisions you regret: <i>If I had…, I would have…</i></p></div>
 <div class="task"><h3>Task 3 · Chain game <span class="pill">Type 1</span></h3><p>Chain: <i>If I get up late, I'll miss the bus. If I miss the bus, I'll be late for work…</i> Continue for as long as you can.</p></div>
 </section>
@@ -541,7 +542,7 @@ details.more .more-body{padding:4px 16px 16px}
 
 </div></main>
 <footer>
- <b>MrIkromov's IELTS</b> · Grammar Lesson 13 · Conditionals<br>
+ <b>Mr.Ikromov's IELTS</b> · Grammar Lesson 13 · Conditionals<br>
  Instagram @ustoz_jasur · Telegram @TeamMrIkromov
 </footer>
 <script>
@@ -973,7 +974,7 @@ window.LESSON_DICE={p1:["If you could live anywhere in the world, where would yo
     ex.items.forEach(function(it,idx){
       var row=el("div","ex-item"); row.appendChild(el("span","ex-no",(idx+1)+"."));
       var line=el("span","ex-line"), parts=it.t.split("___"), grp=el("span","pickgrp"), btns=[], u=newUnit();
-      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts[1]||""));
+      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts.slice(1).join(" ______ ")));
       it.o.forEach(function(o){
         var b=el("button","pick",esc(o)); b.type="button";
         b.onclick=function(){

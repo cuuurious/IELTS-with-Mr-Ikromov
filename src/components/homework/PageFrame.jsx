@@ -64,7 +64,8 @@ const fetchDraft = (taskId) =>
     new Promise((res) => setTimeout(() => res(null), 3000)),
   ])
 
-export default function PageFrame({ body = null, title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, mic = false, sameOrigin = false, draftId = null }) {
+export default function PageFrame({ body = null, title, kicker, html, error, onClose, score, status, action, badge = null, cover = null, onCloseCover = null, bodyBack = null, mic = false, sameOrigin = false, draftId = null }) {
+  // `bodyBack`: a ref; the Back button first closes the site screen's own Workshop or pop-up (true = there was one).
   // `cover`: a panel shown over the page (e.g. AI feedback); Back closes it first.
   const frameRef = useRef(null)
   const { profile } = useAuth()
@@ -105,6 +106,8 @@ export default function PageFrame({ body = null, title, kicker, html, error, onC
   closeRef.current = onClose
   const coverRef = useRef(null)
   coverRef.current = cover ? onCloseCover : null
+  const bodyBackRef = useRef(null)
+  bodyBackRef.current = bodyBack
 
   // Listen for the page telling us its Workshop / pop-up is open.
   useEffect(() => {
@@ -221,6 +224,14 @@ export default function PageFrame({ body = null, title, kicker, html, error, onC
       if (leaving) return
       if (coverRef.current) {
         coverRef.current()
+        try {
+          window.history.pushState(marker, '')
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+      if (bodyBackRef.current?.current?.()) {
         try {
           window.history.pushState(marker, '')
         } catch {

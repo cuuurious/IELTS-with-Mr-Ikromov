@@ -15,7 +15,7 @@ import { CourseTodayCard } from '../../components/course/CourseTodayCard'
 import { buddyGet, loadPath, myPref } from '../../lib/fcourse'
 import BuddyFigure from '../../components/foundation/BuddyFigure'
 import { todayOf } from '../../components/foundation/LessonMap'
-import { BUDDY } from '../../components/foundation/Buddies'
+import { buddyOf } from '../../components/foundation/Buddies'
 
 /*
  * STUDENT HOME — "Study room" design (approved 2026-10-05).
@@ -309,7 +309,7 @@ function FoundationHomeCard({ onOpen }) {
           done: rows.filter((l) => l.lesson >= join && l.finished).length,
           total: 37 - join,
           stars: rows.reduce((s, l) => s + (l.points || 0), 0),
-          buddy: BUDDY[pref?.buddy] || null,
+          buddy: buddyOf(pref?.buddy, pref?.pet_name),
           pet: pref?.buddy,
           look,
         })

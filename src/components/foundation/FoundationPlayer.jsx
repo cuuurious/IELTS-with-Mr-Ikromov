@@ -34,9 +34,11 @@ function bootstrap({ lesson, kind, name, parts }) {
   return `<script>(function(){
 var P=window.parent,V=${JSON.stringify(VIRTUAL)},KEY=${JSON.stringify(key)},last=null,PARTS=${JSON.stringify(parts || [])};
 window.MRI_NAME=${JSON.stringify(name || 'Student')};window.MRI_SPEAK_BASE=V+'spk/';window.MRI_AUDIO_BASE=V+'art/';
-var OA=window.Audio,d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
-function setSrc(el,v){if(typeof v==='string'&&v.indexOf(V)===0){P.__fc.sign(v.slice(V.length)).then(function(u){d.set.call(el,u)},function(){el.dispatchEvent(new Event('error'))})}else d.set.call(el,v)}
-window.Audio=function(u){var a=new OA();if(u!=null)setSrc(a,u);return a};window.Audio.prototype=OA.prototype;
+var OA=window.Audio,d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src'),OP=HTMLMediaElement.prototype.play;
+// the signed link arrives a moment later: a play() asked for before it is kept and done when the link is in (29 Dec: the examiner was silent)
+function setSrc(el,v){if(typeof v==='string'&&v.indexOf(V)===0){el.__mw=1;P.__fc.sign(v.slice(V.length)).then(function(u){d.set.call(el,u);el.__mw=0;if(el.__mp){el.__mp=0;var p=OP.call(el);if(p&&p.catch)p.catch(function(){el.dispatchEvent(new Event('error'))})}},function(){el.__mw=0;el.dispatchEvent(new Event('error'))})}else d.set.call(el,v)}
+HTMLMediaElement.prototype.play=function(){if(this.__mw){this.__mp=1;return Promise.resolve()}return OP.call(this)};
+window.Audio=function(u){var a=new OA();window.__mriA=a;if(u!=null)setSrc(a,u);return a};window.Audio.prototype=OA.prototype;
 Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,get:d.get,set:function(v){setSrc(this,v)}});
 function push(){try{var s=localStorage.getItem(KEY);if(s&&s!==last){last=s;P.__fc.state(s)}}catch(e){}}
 setInterval(push,2500);addEventListener('pagehide',push);document.addEventListener('visibilitychange',function(){if(document.hidden)push()});
@@ -53,6 +55,19 @@ window.MRISubmitSpeaking=function(o){var ids=o.ids||[];var clips=ids.map(functio
  if(!clips.length){if(window.MRISpeakResult)window.MRISpeakResult({error:'No recording has reached the site yet. Check your connection and record again.'});return}
  P.__fc.mark('speak',{clips:clips}).then(function(r){if(window.MRISpeakResult)window.MRISpeakResult(r)},function(e){if(window.MRISpeakResult)window.MRISpeakResult({error:e&&e.message||'Marking failed'})})};
 window.MRISubmitArtP=function(id){return new Promise(function(res,rej){var n=0;(function w(){if(pathOf(id)){var A=(window.DATA||{}).art||{};P.__fc.mark('art',{clips:[{key:id,path:pathOf(id),secs:secsOf(id),part:'2',q:'Talk alone for up to 5 minutes about this question: '+(A.q||A.title||'the Ideas article')}]}).then(res,rej)}else if(++n>40){rej(new Error('Your recording is not uploaded yet. Record it, wait a moment, then press the button again.'))}else setTimeout(w,750)})()})};
+// EXAM MODE for Speaking (Jasur, 29 Dec 2026): the examiner's voice asks each Part 1 and Part 3 question and the rounding-off question;
+// the written question is hidden, so students cannot read it and prepare. Record opens once the question has been heard.
+// If the voice cannot load, the written question is shown so nobody is stuck.
+function exm(){var cs=document.getElementById('mri_exam');if(!cs){cs=document.createElement('style');cs.id='mri_exam';cs.textContent='.mri-x{display:none!important}.mri-tip{font-size:14px;margin:4px 0;opacity:.85}';(document.head||document.documentElement).appendChild(cs)}
+ var bs=document.querySelectorAll('#p1 .qc .lis,#p3 .qc .lis,#p2 .lis[data-a="p2r"]');for(var i=0;i<bs.length;i++)(function(b){if(b.__mx)return;b.__mx=1;
+  var id=b.getAttribute('data-a'),c=id==='p2r'?b.parentNode:b.closest('.qc'),q=id==='p2r'?null:c.querySelector('.qtx'),rec=id==='p2r'?null:c.querySelector('.spk'),n=0,sp=(saved().sp||{})[id],had=!!(sp&&sp.s>=3);
+  var hid=[];if(q){q.classList.add('mri-x');hid.push(q)}else{for(var k=0;k<c.childNodes.length;k++){var x=c.childNodes[k];if(x.nodeType===3&&x.textContent.trim()){var s=document.createElement('span');s.className='mri-x';s.textContent=x.textContent;c.replaceChild(s,x);hid.push(s)}}}
+  var tip=document.createElement('div');tip.className='mri-tip';tip.textContent=had?'You answered this question already. Press the button to hear it again.':'Press the button and listen to the examiner. Record opens when the question ends.';
+  if(rec&&!had){rec.classList.add('mri-x');rec.parentNode.insertBefore(tip,rec)}else if(id!=='p2r')(b.parentNode).appendChild(tip);
+  b.textContent='\u25B6 Hear the question';
+  function open(show){if(rec)rec.classList.remove('mri-x');if(show)hid.forEach(function(h){h.classList.remove('mri-x')});if(rec)tip.textContent=show?'The voice did not load, so the question is written above. Record your answer.':'Now press Record and answer.'}
+  b.addEventListener('click',function(){n++;setTimeout(function(){var a=window.__mriA;if(!a)return open(true);a.addEventListener('ended',function(){open(false)});a.addEventListener('error',function(){open(true)})},0);if(n>=2){b.disabled=true;b.textContent='Heard twice'}else b.textContent='\u25B6 Hear it once more'})})(bs[i])}
+setInterval(exm,700);
 window.MRI_HOST={score:function(part,a){return P.__fc.score(part,a)},mark:function(part,p){return P.__fc.mark(part,p)},essayStart:function(){return P.__fc.essayStart()},reveal:function(part,c){return P.__fc.reveal(part,c)},parts:function(){return PARTS},setParts:function(a){PARTS=a||[]}};
 })()</script>`
 }

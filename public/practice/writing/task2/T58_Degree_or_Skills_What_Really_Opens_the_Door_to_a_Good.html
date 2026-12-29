@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Task 2 Practice Test T58 - Degree or Skills: What Really Opens the Door to a Good Job? | MrIkromov&#x27;s IELTS</title>
+<title>Task 2 Practice Test T58 - Degree or Skills: What Really Opens the Door to a Good Job? | Mr.Ikromov&#x27;s IELTS</title>
 <style>
 :root{ --navy:#17324d; --gold:#c8922a; --goldd:#a8761a; --teal:#127c7c; --coral:#d9573b; --lilac:#f1edf8; --ok:#2e8b57; --bad:#c0392b; --line:#e0e0e0; }
 *{ margin:0; padding:0; box-sizing:border-box; }
@@ -179,7 +179,7 @@ table.vt{ width:100%; border-collapse:collapse; font-size:15px; } table.vt th{ b
 
 <header class="header">
   <div class="timer-container" id="timerBox"><span id="timer">40:00</span><span class="note" id="timerNote">PAUSED</span></div>
-  <div class="brand">MrIkromov's <span>IELTS</span></div>
+  <div class="brand">Mr.Ikromov's <span>IELTS</span></div>
   <div class="hdr-right">
     <button class="btn-ws" id="hdrWs">Workshop</button>
     <button class="btn-back hidden" id="hdrBack">Back to the test</button>
@@ -215,7 +215,7 @@ table.vt{ width:100%; border-collapse:collapse; font-size:15px; } table.vt th{ b
 <nav class="nav-row" id="nav">
   <button class="nav-item selected" id="navTest"><div><div class="t">Writing task</div><div class="s" id="navTestS">0 of 250 words</div></div></button>
   <button class="nav-item ws" id="navWs"><div><div class="t">Workshop</div><div class="s" id="navWsS">0 done</div></div></button>
-  <button class="deliver" id="submitBtn" title="Submit and check">&#10003;</button>
+  <button class="deliver" id="submitBtn" title="Submit">&#10003;</button>
 </nav>
 
 <div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
@@ -598,28 +598,23 @@ function gPI(b){
 }
 
 /* ---------- Results ---------- */
-const STEM = w => { w=w.toLowerCase().replace(/^(a|an|the|to)\s+/,'').trim(); return w.length>8 ? w.slice(0,w.length-3) : (w.length>5? w.slice(0,w.length-1):w); };
 function showResults(){
   store.set('essay',ta.value); store.set('remaining',remaining); store.set('used',usedSec);
-  const t=ta.value, n=wordCount(t), low=t.toLowerCase();
+  const t=ta.value, n=wordCount(t);
   const paras=t.split(/\n\s*\n|\n/).filter(x=>x.trim().length>0).length;
-  const hits=D.words.map(w=>({w,hit:low.indexOf(STEM(w))>=0}));
-  const nh=hits.filter(x=>x.hit).length;
-  const sh=D.structs.map(s=>{ const parts=s[0].split('…').map(x=>x.replace(/[,]/g,'').trim().toLowerCase()).filter(x=>x.length>=3); let pos=0, ok=parts.length>0; parts.forEach(p=>{ const i=low.indexOf(p,pos); if(i<0) ok=false; else pos=i+p.length; }); return {s:s[0],ok}; });
   const used=Math.round(usedSec/60);
   const v=$('resultsView');
-  v.innerHTML='<div class="res-head"><h1>Essay check</h1><p>This is a quick check of what you wrote. It does not give a band score; ask your teacher to mark the essay, or compare it with the checklist below.</p></div>'+
+  v.innerHTML='<div class="res-head"><h1>Your essay</h1><p>Read your essay once more and go through the list below.</p></div>'+
    '<div class="stats">'+
    '<div class="stat '+(n>=MINW?'good':'warn')+'"><div class="n">'+n+'</div><div class="l">words (minimum '+MINW+')</div></div>'+
    '<div class="stat '+(paras>=4?'good':'warn')+'"><div class="n">'+paras+'</div><div class="l">paragraphs (aim for 4)</div></div>'+
-   '<div class="stat '+(nh>=5?'good':'warn')+'"><div class="n">'+nh+' / '+D.words.length+'</div><div class="l">topic words used (aim for 5+)</div></div>'+
    '<div class="stat"><div class="n">'+used+'</div><div class="l">minutes of writing time</div></div></div>'+
-   '<div class="card"><h3>Topic words from the article</h3><div class="wused">'+hits.map(x=>'<span class="chip '+(x.hit?'hit':'miss')+'">'+(x.hit?'&#10003; ':'')+esc(x.w)+'</span>').join('')+'</div><p style="margin-top:10px;font-size:14px;color:#555">Green words appear in your essay. Use them only where they fit the meaning.</p></div>'+
-   '<div class="card"><h3>Structures from the study sheet</h3>'+sh.map(x=>'<p>'+(x.ok?'<b style="color:#2e8b57">&#10003;</b>':'<b style="color:#999">&#9675;</b>')+' '+esc(x.s)+'</p>').join('')+'</div>'+
+   '<div class="card"><h3>What you wrote</h3>'+t.split(/\n+/).filter(x=>x.trim()).map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>'+
    '<div class="card checks"><h3>Check your essay (tick each one yourself)</h3>'+
    ['My opinion or answer is clear in the introduction and the conclusion.','Both body paragraphs give reasons, and each reason says how it works and why it matters.','I answered every part of the question.','I used at least five topic words and one structure.','I wrote 250 words or more.','I proofread: spelling, subject-verb agreement, articles, punctuation.'].map((c,i)=>'<label><input type="checkbox"> <span>'+c+'</span></label>').join('')+'</div>'+
    '<div class="actions"><button class="btn primary" id="rBack">Back to my essay</button><button class="btn gold" id="rWs">Open the Workshop</button><button class="btn light" id="rDl">Download my essay (.txt)</button><button class="btn light" id="rNew">Start again</button></div>';
   setView('results');
+  try{ parent.postMessage({type:'ielts-essay-submitted',text:t},'*'); }catch(e){}
   $('rBack').onclick=()=>{ setView('test'); };
   $('rWs').onclick=openWorkshop;
   $('rDl').onclick=()=>{ const blob=new Blob([D.question+'\n\n'+ta.value],{type:'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='Task2_'+D.id+'_my_essay.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),500); };
@@ -627,8 +622,8 @@ function showResults(){
 }
 $('submitBtn').onclick=()=>{
   const n=wordCount(ta.value);
-  if(!n){ showModal('<h2>Write your essay first</h2><p>There is nothing to check yet.</p><div class="row"><button class="btn primary" id="ok1">OK</button></div>'); $('ok1').onclick=hideModal; return; }
-  showModal('<h2>Submit and check?</h2><p>You have written <b>'+n+'</b> words'+(n<MINW?' (the minimum is '+MINW+')':'')+'. The timer will stop.</p><div class="row"><button class="btn primary" id="sy">Yes, check my essay</button><button class="btn light" id="sn">Keep writing</button></div>');
+  if(!n){ showModal('<h2>Write your essay first</h2><p>There is nothing to submit yet.</p><div class="row"><button class="btn primary" id="ok1">OK</button></div>'); $('ok1').onclick=hideModal; return; }
+  showModal('<h2>Submit your essay?</h2><p>You have written <b>'+n+'</b> words'+(n<MINW?' (the minimum is '+MINW+')':'')+'. The timer will stop.</p><div class="row"><button class="btn primary" id="sy">Yes, submit</button><button class="btn light" id="sn">Keep writing</button></div>');
   $('sn').onclick=hideModal; $('sy').onclick=()=>{ hideModal(); expired=true; store.set('expired',true); ta.disabled=true; showResults(); };
 };
 

@@ -4750,8 +4750,7 @@ body.dark #pause-veil .pv-txt{color:#a9a9ae;}
 
       <div class="ch-note">
         <p>Sitting a full paper under real conditions is much harder than most people think &mdash; and analysing it afterwards is what separates the high scorers. You just did the hard half. Now go and read your mistakes.</p>
-        <!-- ===== EDIT PER TEST · AUTHOR CREDIT (V3 - Universal Reading - BUILD.md) ===== -->
-        <p class="ch-sign">Prepared by <strong>Mr.Ikromov's IELTS</strong> &middot; Instagram @ustoz_jasur &middot; Telegram @TeamMrIkromov</p>
+        <p class="ch-sign">Prepared by <strong>Mr.Ikromov's IELTS</strong></p>
       </div>
 
       <div class="ch-cta-slot">
@@ -4765,14 +4764,6 @@ body.dark #pause-veil .pv-txt{color:#a9a9ae;}
       </div>
     </div>
 
-    <a class="channel-promo" href="https://t.me/TeamMrIkromov" target="_blank" rel="noopener">
-      <div class="tg-icon">&#9992;</div>
-      <div class="channel-text">
-        <div class="channel-name">@TeamMrIkromov</div>
-        <div class="channel-desc">More IELTS practice from Mr.Ikromov</div>
-      </div>
-      <div class="channel-cta">Join</div>
-    </a>
   </div>
 </div>
 
@@ -4788,7 +4779,6 @@ body.dark #pause-veil .pv-txt{color:#a9a9ae;}
         <div class="rcx-ttblock"><div class="rcx-ttid" id="res-taker">Test taker ID</div></div>
       </div>
       <div class="rcx-hdr-right">
-        <a class="rcx-tglink" href="https://t.me/TeamMrIkromov" target="_blank" rel="noopener" title="Join @TeamMrIkromov on Telegram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.78 18.65l.28-4.23l7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3L3.64 12c-.88-.25-.89-1.37.2-1.64l16.56-6.4c.75-.29 1.4.22 1.2.94l-2.67 12.61c-.22.95-1.13 1.18-1.78.73l-4.5-3.32l-2.23 2.15c-.47.44-1.29.21-1.48-.37z"/></svg>@TeamMrIkromov</a>
       </div>
     </div>
     <div class="results-content" id="results-content"></div>
@@ -4798,37 +4788,6 @@ body.dark #pause-veil .pv-txt{color:#a9a9ae;}
 <!-- ============================================================
      OVERLAYS
      ============================================================ -->
-<div class="warning-overlay" id="warning-overlay" role="alertdialog" aria-modal="true" aria-labelledby="warning-title">
-  <div class="warning-card">
-    <div class="wc-body">
-      <div class="wc-top">
-        <div class="ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6 2.6 20h18.8L12 3.6Z"/><path d="M12 9.6v4.6"/><path d="M12 17.3h.01"/></svg>
-        </div>
-        <div class="wc-heads">
-          <div class="wc-eyebrow">Exam integrity</div>
-          <h2 id="warning-title">This session is being monitored</h2>
-        </div>
-      </div>
-      <div class="wc-reason">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
-        <p id="warning-body"></p>
-      </div>
-      <div class="wc-meter">
-        <div class="wc-meter-head"><span>Violations recorded</span></div>
-        <div class="strike-counter" id="strike-counter" role="img" aria-label="Violation counter">
-          <div class="strike"></div><div class="strike"></div><div class="strike"></div>
-        </div>
-        <p id="warning-strikes-text">Warning <strong>1 of 3</strong> &mdash; the test will be terminated on the third violation.</p>
-      </div>
-    </div>
-    <div class="wc-foot">
-      <div class="wc-note">Real IELTS test centres apply the same rule. Stay in full-screen until you submit.</div>
-      <button class="wc-btn" onclick="ExamApp.dismissWarning()">Return to the test</button>
-    </div>
-  </div>
-</div>
-
 <!-- Matches the real player's adder: a small white card with exactly two
      icon-above-label buttons, Note and Highlight. Erase stays as a third,
      revealed only when the selection already sits on a highlight. -->
@@ -4886,7 +4845,7 @@ body.dark #pause-veil .pv-txt{color:#a9a9ae;}
 <!-- The printable report. Off-screen and empty until buildPrintReport() fills
      it (on the Download Report button, and on any browser-initiated print):
      page 1 is the Test Report Form, page 2 the Schedule of Answers. -->
-<div id="print-report"></div>
+<style>@media print{#stage-results.active{display:block!important;position:static!important}#print-report{display:none!important}}</style>
 
 <script>
 /* ── Options / Messages: the official full-screen pages ──────────────────
@@ -6549,38 +6508,9 @@ function isInExamMode() {
   return false;
 }
 
-function recordViolation(reason) {
-  if (!isInExamMode()) return;
-  if (state.finishing) return;          // the student's own submit, not a breach
-  if (state.stage === 'completion' || state.stage === 'results') return;
-  state.warnings = Math.min(state.warnings + 1, 3);
-  saveState();
+function recordViolation() {}
 
-  const strikes = document.querySelectorAll('#strike-counter .strike');
-  strikes.forEach((s, i) => s.classList.toggle('on', i < state.warnings));
-
-  document.getElementById('warning-body').textContent = reason;
-  document.getElementById('warning-strikes-text').innerHTML =
-    state.warnings >= 3
-      ? '<strong style="color:var(--crimson)">Final warning reached.</strong> The exam has been terminated.'
-      : 'Warning <strong>'+state.warnings+' of 3</strong> — the exam will be terminated on the third violation.';
-
-  document.getElementById('warning-overlay').classList.add('show');
-
-  if (state.warnings >= 3) {
-    setTimeout(() => {
-      document.getElementById('warning-overlay').classList.remove('show');
-      forceTerminate();
-    }, 3500);
-  }
-}
-
-function dismissWarning() {
-  document.getElementById('warning-overlay').classList.remove('show');
-  if (state.warnings < 3 && isInExamMode()) {
-    enterFullscreen();
-  }
-}
+function dismissWarning() {}
 
 function forceTerminate() {
   toast('Exam terminated due to integrity violations', 'error');
@@ -7264,7 +7194,7 @@ const RENDERERS = {
 
   notes:    (sec) => noteTitleHTML(sec) + (sec.lines ? linesHTML(sec, 'notes') : readingProseSummary(sec.items, sec.wordLimit || 0, true)),
   summary:  (sec) => noteTitleHTML(sec) + (sec.lines ? linesHTML(sec, 'summary') : readingProseSummary(sec.items, sec.wordLimit || 0)),
-  sentence: (sec) => noteTitleHTML(sec) + (sec.lines ? linesHTML(sec, 'sentence') : readingProseSummary(sec.items, sec.wordLimit || 0)),
+  sentence: (sec) => noteTitleHTML(sec) + (sec.lines ? linesHTML(sec, 'sentence') : readingProseSummary(sec.items, sec.wordLimit || 0, false, true)),
 
   'mcq-multi':         (sec) => renderMcqMulti(sec),
   wordbank:            (sec) => renderWordBank(sec),
@@ -7431,11 +7361,11 @@ function renderMatchingHeadings(sec, n) {
   return `<div class="heading-bank-wrap">`
     + `<div class="heading-bank-label">List of Headings</div>`
     + `<div class="heading-bank-list">`
-    +   p.headings.map(h => `<div class="heading-tile${usedIds.has(h.id) ? ' used' : ''}" id="htile-${h.id}" draggable="true"`
+    +   p.headings.map(h => `<div class="heading-tile${usedIds.has(h.id) ? ' used' : ''}" id="htile-${h.id}" draggable="true" style="white-space:normal;max-width:100%;height:auto;text-align:left"`
         + ` ondragstart="ExamApp.onHeadingDragStart(event,'${h.id}')"`
         + ` ondragend="ExamApp.onHeadingDragEnd(event,'${h.id}')"`
         + ` onclick="ExamApp.onHeadingTileClick('${h.id}',this)">`
-        + `${h.text}</div>`).join('')
+        + `<b style="display:inline-block;min-width:2.1em">${h.id}</b>${h.text}</div>`).join('')
     + `</div></div>`;
 }
 
@@ -7541,12 +7471,17 @@ function readingFillSentence(id, before, after, limit) {
 // `bulleted` renders each item as its own disc bullet — the real exam's note
 // completion is a <ul> per gap (ul: list-style disc outside, padding-left 40px,
 // margin 16px 0; li text 16px/24px). Summary completion stays flowing prose.
-function readingProseSummary(items, limit, bulleted) {
+function readingProseSummary(items, limit, bulleted, separate) {
   const inner = items.map(q => {
     let before, after;
     if (q.after !== undefined) {
       before = q.label || '';
       after  = q.after  || '';
+      if (before.includes('[[]]')) {
+        const cut = before.split('[[]]');
+        before = cut[0].trim();
+        after = cut.slice(1).join(' ').replace(/^\s+([.,;:!?])/, '$1') + after;
+      }
     } else {
       const parts = q.label.split(new RegExp(`${q.id}\\s*_+`));
       before = (parts[0] || '').trim();
@@ -7558,12 +7493,15 @@ function readingProseSummary(items, limit, bulleted) {
            `oninput="ExamApp.onReadingInput(${q.id})" autocomplete="off" spellcheck="false" placeholder="${q.id}">` +
            `<span class="feedback-pill" id="rfb-${q.id}"></span>` +
            `</span>` +
-           `${after ? `<span> ${after}</span>` : ''}`;
+           `${after ? `<span>${/^[.,;:!?]/.test(after) ? '' : ' '}${after.trim()}</span>` : ''}`;
   });
   if (bulleted) {
     return `<div class="q-card"><div class="prose-summary notes-list">`
       + inner.map(li => `<ul><li>${li}</li></ul>`).join('')
       + `</div></div>`;
+  }
+  if (separate) {
+    return `<div class="q-card"><div class="prose-summary">${inner.map(s => `<p style="margin:0 0 .7em">${s}</p>`).join('')}</div></div>`;
   }
   return `<div class="q-card"><div class="prose-summary">${inner.join(' ')}</div></div>`;
 }
@@ -8902,7 +8840,6 @@ function renderResults() {
     '<div class="rcx-btnrow">' +
       '<button class="ghost" onclick="ExamApp.closeResultsModal()">&larr; Back to the test</button>' +
       '<button onclick="ExamApp.resetExam()">Restart</button>' +
-      '<a class="tgbtn" href="https://t.me/TeamMrIkromov" target="_blank" rel="noopener">&#9992; More practice on Telegram &mdash; @TeamMrIkromov</a>' +
     '</div>' +
   '</div>';
 }
@@ -8940,460 +8877,9 @@ function playCertReveal(root) {
   requestAnimationFrame(step);
 }
 
-// ====================================================================
-// PRINTABLE REPORT — exactly two A4 pages:
-//   1 · the Test Report Form   2 · the Schedule of Answers (all forty)
-// Typeset for A4 in ink, not a screenshot of the dark score panel: the
-// screen certificate is never what reaches the paper.
-// ====================================================================
-function printStylesheet() {
-  return '<style>' +
-    '#print-report{font-family:var(--cert-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif);color:#151310;' +
-      '--cv-strong:#1f7a43;--cv-mid:#a97f34;--cv-low:#78818f;--cv-none:#b3ada4}' +
-    '#print-report .print-page{position:relative;padding:0;font-size:10.5pt;line-height:1.5;min-height:265mm;display:flex;flex-direction:column}' +
-    '#print-report .pr-rule{height:2.6pt;background:linear-gradient(90deg,#17356a,#2c5fa8 58%,#c9a24f);border-radius:2pt}' +
-    '#print-report .pr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12mm;padding:5mm 0 4mm}' +
-    '#print-report .pr-brand{display:flex;align-items:center;gap:3mm}' +
-    '#print-report .pr-brand img{width:12mm;height:12mm;border-radius:3mm;display:block}' +
-    '#print-report .pr-brand-name{font-family:var(--cert-display,inherit);font-weight:700;font-size:13pt;letter-spacing:-.01em;line-height:1.1}' +
-    '#print-report .pr-brand-sub{font-size:6.5pt;font-weight:800;letter-spacing:.18em;color:#7b7062;margin-top:1mm}' +
-    '#print-report .pr-headr{text-align:right}' +
-    '#print-report .pr-kicker{font-size:6.5pt;font-weight:800;letter-spacing:.2em;color:#2c5fa8;text-transform:uppercase}' +
-    '#print-report .pr-title{font-family:var(--cert-display,inherit);font-size:19pt;font-weight:700;letter-spacing:-.03em;line-height:1.1;margin-top:1mm}' +
-    '#print-report .pr-date{font-size:8pt;color:#7b7062;margin-top:1mm}' +
-    '#print-report .pr-id{display:grid;grid-template-columns:repeat(4,1fr);border:0.6pt solid #cdc6bb;border-radius:2mm;overflow:hidden}' +
-    '#print-report .pr-id > div{padding:2.6mm 4mm;border-left:0.6pt solid #cdc6bb}' +
-    '#print-report .pr-id > div:first-child{border-left:none}' +
-    '#print-report .pr-id .l{font-size:6pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#8a7f70}' +
-    '#print-report .pr-id .v{font-size:10.5pt;font-weight:700;margin-top:1mm;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    '#print-report .pr-id .v.mod{font-size:9.6pt}' +
-    '#print-report .pr-score{display:grid;grid-template-columns:53mm 1fr;gap:0;border:0.6pt solid #cdc6bb;border-top:1.6pt solid #17356a;border-radius:0 0 2mm 2mm;margin-top:5mm;background:#fbfaf7}' +
-    '#print-report .pr-band{padding:4mm 4mm 4mm 5mm;border-right:0.6pt solid #cdc6bb;text-align:center}' +
-    '#print-report .pr-band-lbl{font-size:6pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#7b7062}' +
-    '#print-report .pr-band-num{font-family:var(--cert-display,inherit);font-size:46pt;font-weight:700;line-height:.95;letter-spacing:-.04em;color:#17356a;margin-top:1mm}' +
-    '#print-report .pr-band-lvl{font-family:var(--cert-display,inherit);font-size:10.5pt;font-weight:600;margin-top:1.5mm;letter-spacing:-.01em}' +
-    '#print-report .pr-band-f{font-size:7pt;color:#7b7062;margin-top:1.5mm;line-height:1.35}' +
-    '#print-report .pr-side{padding:4mm 5mm}' +
-    '#print-report .pr-scale-cap{font-size:6pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#8a7f70;margin-bottom:2mm}' +
-    '#print-report .pr-scale{position:relative;height:3.4mm;border:0.6pt solid #cdc6bb;border-radius:99px;background:#f1ece3;overflow:hidden}' +
-    '#print-report .pr-scale i{position:absolute;top:0;bottom:0;left:0;background:#2c5fa8;border-radius:99px;display:block}' +
-    '#print-report .pr-ticks{display:flex;justify-content:space-between;margin-top:1.2mm}' +
-    '#print-report .pr-ticks span{font-size:6pt;color:#9c9284}' +
-    '#print-report .pr-ticks span.hit{color:#17356a;font-weight:800}' +
-    '#print-report .pr-note-line{font-size:8pt;color:#5a5045;margin-top:2.5mm;line-height:1.45}' +
-    '#print-report .pr-tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:3.5mm}' +
-    '#print-report .pr-task{border:0.6pt solid #cdc6bb;border-radius:2mm;padding:2.4mm 3mm;background:#fff}' +
-    '#print-report .pr-task-top{display:flex;align-items:baseline;justify-content:space-between;gap:2mm}' +
-    '#print-report .pr-task-t{font-size:6.5pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#7b7062}' +
-    '#print-report .pr-task-b{font-family:var(--cert-display,inherit);font-size:16pt;font-weight:700;line-height:1;letter-spacing:-.03em}' +
-    '#print-report .pr-task-w{font-size:7pt;color:#8a7f70;margin-top:1.2mm}' +
-    '#print-report .pr-sec{display:flex;align-items:center;gap:3mm;margin:5.6mm 0 3mm;font-size:6.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#2c5fa8}' +
-    '#print-report .pr-sec::before,#print-report .pr-sec::after{content:"";flex:1;height:0.6pt;background:#ddd6ca}' +
-    '#print-report table.pr-crit{width:100%;border-collapse:collapse;border:0.6pt solid #cdc6bb}' +
-    '#print-report table.pr-crit th,#print-report table.pr-crit td{border:0.6pt solid #ddd6ca;padding:2.6mm 3.5mm;text-align:left;vertical-align:middle}' +
-    '#print-report table.pr-crit thead th{background:#f6f1e8;font-size:6.5pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#5a5045}' +
-    '#print-report table.pr-crit thead th b{font-family:var(--cert-display,inherit);font-size:12pt;font-weight:700;letter-spacing:-.03em;float:right;line-height:.9}' +
-    '#print-report table.pr-crit td.n{font-size:9.5pt;font-weight:600;color:#3d372e;width:44%}' +
-    '#print-report table.pr-crit td.n em{font-style:normal;font-size:7.6pt;color:#8a7f70;margin-left:2mm}' +
-    '#print-report table.pr-crit tr.tot td{background:#f9f4ea;font-weight:800}' +
-    '#print-report .pr-tag{display:inline-block;margin-left:2.5mm;font-size:5.8pt;font-weight:800;letter-spacing:.12em;' +
-      'text-transform:uppercase;padding:0.6mm 1.6mm;border-radius:1mm;vertical-align:middle}' +
-    '#print-report .pr-tag.best{color:#1f7a43;background:#e6f1ea}' +
-    '#print-report .pr-tag.focus{color:#8f6f2c;background:#f6eeda}' +
-    '#print-report table.pr-crit td.v{width:28%}' +
-    '#print-report .pr-cellwrap{display:flex;align-items:center;gap:3mm}' +
-    '#print-report .pr-bar{flex:1;height:2.2mm;border-radius:99px;background:#ece6db;overflow:hidden;min-width:12mm}' +
-    '#print-report .pr-bar i{display:block;height:100%;border-radius:99px}' +
-    '#print-report .pr-num{font-family:var(--cert-display,inherit);font-size:11pt;font-weight:700;letter-spacing:-.02em;min-width:11mm;text-align:right}' +
-    '#print-report .pr-num small{font-family:inherit;font-size:7.6pt;font-weight:600;color:#8a7f70}' +
-    '#print-report .pr-legend{font-size:7.5pt;color:#8a7f70;line-height:1.5;margin-top:2.5mm}' +
-    '#print-report .pr-desc{margin-top:4.4mm;border-left:2pt solid #2c5fa8;background:#f8f4ec;border-radius:0 2mm 2mm 0;padding:3mm 4mm}' +
-    '#print-report .pr-desc-h{font-family:var(--cert-display,inherit);font-size:9.5pt;font-weight:700;letter-spacing:-.01em;color:#17356a}' +
-    '#print-report .pr-desc p{margin:1.4mm 0 0;font-size:8.6pt;line-height:1.5;color:#4a4237}' +
-    '#print-report .pr-cause{margin-top:4.4mm;border:0.6pt solid #cdc6bb;border-radius:2mm;padding:3mm 4mm;background:#fff}' +
-    '#print-report .pr-cause-lead{font-size:9.5pt;font-weight:600;color:#3d372e;line-height:1.45}' +
-    '#print-report .pr-cause-row{display:flex;flex-wrap:wrap;gap:2mm 3mm;margin-top:2.5mm}' +
-    '#print-report .pr-cause-row span{font-size:8pt;color:#5a5045;border:0.6pt solid #ddd6ca;border-radius:1.5mm;padding:1mm 2.5mm}' +
-    '#print-report .pr-cause-row span b{font-weight:800;color:#17356a}' +
-    '#print-report .pr-pace{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:3mm}' +
-    '#print-report .pr-pace div{border:0.6pt solid #ddd6ca;border-radius:1.5mm;padding:2mm 2.6mm;font-size:8pt;color:#5a5045}' +
-    '#print-report .pr-pace div b{display:block;font-size:6pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#8a7f70;margin-bottom:.8mm}' +
-    '#print-report .pr-notes{flex:1;display:flex;flex-direction:column;margin-top:6mm;min-height:22mm;' +
-      'border:0.6pt solid #cdc6bb;border-radius:2mm;padding:3mm 4mm 2mm}' +
-    '#print-report .pr-notes-h{font-size:6.2pt;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#8a7f70;margin-bottom:2mm}' +
-    '#print-report .pr-notes-lines{flex:1;min-height:18mm;background-image:repeating-linear-gradient(180deg,transparent 0 7.3mm,#d6cdbd 7.3mm 7.6mm)}' +
-    '#print-report .pr-foot{margin-top:auto;display:flex;justify-content:space-between;gap:6mm;padding-top:2.5mm;' +
-      'border-top:0.6pt solid #ddd6ca;font-size:6.8pt;color:#8a7f70;letter-spacing:.04em}' +
-    /* page 2 — the schedule */
-    '#print-report .print-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1.2pt solid #17356a;padding-bottom:2mm;margin-bottom:4mm}' +
-    '#print-report .print-brand{font-family:var(--cert-display,inherit);font-weight:700;font-size:11pt;color:#17356a;letter-spacing:-.01em}' +
-    '#print-report .print-task-tag{font-size:7pt;font-weight:800;text-transform:uppercase;letter-spacing:.18em;color:#7b7062}' +
-    '#print-report .pr-scols{display:grid;grid-template-columns:1fr 1fr;gap:0 7mm}' +
-    '#print-report table.pr-sched{width:100%;border-collapse:collapse;font-size:8.6pt;font-family:inherit;' +
-      'font-style:normal;font-variant:normal;letter-spacing:0}' +
-    '#print-report table.pr-sched th{text-align:left;font-size:6pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;' +
-      'font-family:inherit;font-style:normal;color:#8a7f70;border-bottom:0.8pt solid #17356a;padding:0 2mm 1.4mm}' +
-    '#print-report table.pr-sched td{padding:1.5mm 2mm;border-bottom:0.4pt solid #e6dfd3;vertical-align:top;line-height:1.3;' +
-      'font-family:inherit;font-style:normal;color:#2c261e}' +
-    '#print-report table.pr-sched .pr-sn{width:8mm;text-align:right;color:#8a7f70;font-weight:700;font-variant-numeric:tabular-nums}' +
-    '#print-report table.pr-sched .pr-sa{width:34%}' +
-    '#print-report table.pr-sched td.pr-sk{color:#1f7a43}' +
-    '#print-report table.pr-sched .pr-sm{width:9mm;text-align:center;font-weight:700;color:#8a7f70;font-variant-numeric:tabular-nums}' +
-    '#print-report table.pr-sched tr.is-wrong .pr-sa{font-style:italic;color:#8f6f2c}' +
-    '#print-report table.pr-sched tr.is-blank .pr-sa{color:#b3ada4}' +
-    '#print-report table.pr-sched tr.is-right .pr-sm{color:#1f7a43}' +
-    '#print-report .pr-pagefoot{margin-top:auto;border-top:0.6pt solid #ddd6ca;padding-top:2.5mm;' +
-      'display:flex;justify-content:space-between;gap:6mm;font-size:6.8pt;color:#9c9284;letter-spacing:.04em}' +
-    '</style>';
-}
-
-function printCertPage(rd, band, d) {
-  const qs = rd.detail, tot = qs.length || 13;
-  const nC = rd.counts.correct, nW = rd.counts.wrong, nS = rd.counts.skipped;
-  const name = state.student.name || 'Candidate';
-  const id   = certId(state.student.name, d);
-  const head = '<div class="pr-rule"></div><div class="pr-head">' +
-    '<div class="pr-brand"><img src="' + certLogoSrc() + '" alt=""><div>' +
-    '<div class="pr-brand-name">Mr.Ikromov&#39;s IELTS</div><div class="pr-brand-sub">ACADEMIC READING · PRACTICE</div></div></div>' +
-    '<div class="pr-headr"><div class="pr-kicker">' + escapeHtml(certTestName()) + '</div>' +
-    '<div class="pr-title">Test Report Form</div><div class="pr-date">' + certDateStr(d) + '</div></div></div>' +
-    '<div class="pr-id">' +
-    '<div><div class="l">Candidate</div><div class="v">' + escapeHtml(name) + '</div></div>' +
-    '<div><div class="l">Test date</div><div class="v">' + certDateStr(d) + '</div></div>' +
-    '<div><div class="l">Module</div><div class="v mod">Academic Reading</div></div>' +
-    '<div><div class="l">Report no.</div><div class="v" style="font-size:8.2pt;letter-spacing:.03em;white-space:nowrap">' + id + '</div></div></div>';
-  const foot = '<div class="pr-foot"><span>Mr.Ikromov&#39;s IELTS · @TeamMrIkromov · practice score, not an official IELTS result</span>' +
-    '<span>' + id + '</span></div>';
-
-  const ticks = [0,1,2,3,4,5,6,7,8,9].map(n =>
-    '<span class="' + (Math.floor(band) === n && band > 0 ? 'hit' : '') + '">' + n + '</span>').join('');
-  const statCard = (t, n) => '<div class="pr-task"><div class="pr-task-top"><span class="pr-task-t">' + t + '</span>' +
-    '<span class="pr-task-b">' + n + '</span></div>' +
-    '<div class="pr-task-w">' + Math.round(n / tot * 100) + '% of the paper</div></div>';
-
-  const rows = rd.byPassage, tags = passageTags(rows).map(t =>
-    t.indexOf('best') > -1 ? '<span class="pr-tag best">Strongest</span>'
-      : t.indexOf('focus') > -1 ? '<span class="pr-tag focus">Focus</span>' : '');
-  const barCell = (w, col, text) => '<td class="v"><div class="pr-cellwrap"><div class="pr-bar"><i style="width:' + w +
-    '%;background:' + col + '"></i></div><span class="pr-num" style="color:' + col + '">' + text + '</span></div></td>';
-  const critRows = rows.map((p, i) => {
-    const b = passageBand(p), col = bandColorVar(b);
-    return '<tr><td class="n">Passage ' + p.passage + '<em>Q' + p.first + '–' + p.last + '</em>' + tags[i] + '</td>' +
-      barCell((p.correct / p.total * 100).toFixed(1), col, p.correct + '<small>/' + p.total + '</small>') +
-      barCell((b / 9 * 100).toFixed(1), col, b.toFixed(1)) + '</tr>';
-  }).join('') +
-  '<tr class="tot"><td class="n">Whole paper<em>' + tot + ' questions</em></td>' +
-    barCell((nC / tot * 100).toFixed(1), bandColorVar(band), nC + '<small>/' + tot + '</small>') +
-    barCell((band / 9 * 100).toFixed(1), bandColorVar(band), band.toFixed(1)) + '</tr>';
-
-  const L = lossAnalysis(qs);
-  const causeBits = [
-    L.plural   ? '<span><b>' + L.plural   + '</b> singular / plural</span>' : '',
-    L.spelling ? '<span><b>' + L.spelling + '</b> spelling slip</span>'     : '',
-    L.limitOv  ? '<span><b>' + L.limitOv  + '</b> over the word limit</span>' : '',
-    L.real     ? '<span><b>' + L.real     + '</b> comprehension</span>'     : '',
-    L.blank    ? '<span><b>' + L.blank    + '</b> left blank</span>'        : ''
-  ].join('');
-  const pace = rows.map(p => '<div><b>Passage ' + p.passage + '</b>' + certMinSec(p.secs) +
-    (p.secs > 20*60 ? ' · over the 20-minute target' : '') + '</div>').join('');
-
-  return '<div class="print-page pr-cert">' + head +
-    '<div class="pr-score"><div class="pr-band">' +
-    '<div class="pr-band-lbl">Overall band</div><div class="pr-band-num">' + band.toFixed(1) + '</div>' +
-    '<div class="pr-band-lvl">' + bandLabel(band) + '</div>' +
-    '<div class="pr-band-f" style="margin-top:1mm">CEFR ' + cefrOf(band) + '</div>' +
-    '<div class="pr-band-f">' + nC + ' of ' + tot + ' correct, converted on<br>the Academic Reading band table</div></div>' +
-    '<div class="pr-side"><div class="pr-scale-cap">Position on the IELTS 0–9 scale</div>' +
-    '<div class="pr-scale"><i style="width:' + (band / 9 * 100).toFixed(1) + '%;background:' + bandColorVar(band) + '"></i></div>' +
-    '<div class="pr-ticks">' + ticks + '</div>' +
-    '<div class="pr-note-line">' + bandMilestone(band, nC).replace(/<\/?b>/g, '') + '</div>' +
-    '<div class="pr-tasks">' + statCard('Correct', nC) + statCard('Incorrect', nW) + statCard('Unanswered', nS) + '</div></div></div>' +
-    '<div class="pr-desc"><div class="pr-desc-h">' + bandDescHeading(band) + '</div>' +
-    '<p>' + bandDescriptor(band).t + '</p></div>' +
-    '<div class="pr-notes"><div class="pr-notes-h">Teacher\'s notes</div>' + '<div class="pr-notes-lines"></div></div>' +
-    foot + '</div>';
-}
-
-/* Page two: the Schedule of Answers, the way an awarding body issues one —
-   number, answer given, key, mark. No ticks, no colour blocks: a wrong answer
-   is set in italic beside its key, which is the apparatus of a critical
-   edition and prints far better than a red cross. */
-function printSchedulePage(rd, d) {
-  const qs = rd.detail;
-  const id = certId(state.student.name, d);
-  const markRow = q => {
-    const blank = q.status === 'skipped', wrong = q.status === 'wrong';
-    const ua = blank ? '&ndash;' : escapeHtml(String(q.ua));
-    return '<tr class="' + (wrong ? 'is-wrong' : blank ? 'is-blank' : 'is-right') + '">' +
-      '<td class="pr-sn">' + q.id + '</td>' +
-      '<td class="pr-sa">' + ua + '</td>' +
-      '<td class="pr-sk">' + ((wrong || blank) ? escapeHtml(String(q.ca == null ? '' : q.ca).replace(/\|/g, ' / ')) : '') + '</td>' +
-      '<td class="pr-sm">' + (q.status === 'correct' ? '1' : '0') + '</td></tr>';
-  };
-  const table = rows => '<table class="pr-sched"><thead><tr>' +
-    '<th class="pr-sn">No.</th><th class="pr-sa">Answer given</th>' +
-    '<th class="pr-sk">Key</th><th class="pr-sm">Mark</th></tr></thead><tbody>' + rows + '</tbody></table>';
-  const half = Math.ceil(qs.length / 2);
-  return '<div class="print-page">' +
-    '<div class="print-head"><span class="print-brand">' + escapeHtml(certTestName()) + '</span>' +
-    '<span class="print-task-tag">Schedule of Answers</span></div>' +
-    '<div class="pr-scols">' + table(qs.slice(0, half).map(markRow).join('')) +
-    table(qs.slice(half).map(markRow).join('')) + '</div>' +
-    '<div class="pr-notes"><div class="pr-notes-h">Teacher\'s notes</div><div class="pr-notes-lines"></div></div>' +
-    '<div class="pr-pagefoot"><span>' + escapeHtml(state.student.name || 'Candidate') + ' · ' + certDateStr(d) +
-    ' · ' + rd.counts.correct + ' of ' + (qs.length || 13) + '</span>' +
-    '<span>Page 2 of 2 · ' + id + '</span></div></div>';
-}
-
-function printReportHtml() {
-  const rd = gradeReading();
-  const band = bandFor(rd.score);
-  const d = certDate();
-  /* ONE A4 sheet. The report used to carry a second page — the Schedule of
-     Answers, all forty rows. The certificate is the thing a student keeps and
-     shows, so it is the whole document now; the per-question record still
-     lives on the results screen, which is where it is actually read. Listening
-     is composed identically, so the two certificates are one artefact in two
-     modules. */
-  return printStylesheet() + printCertPage(rd, band, d);
-}
-
-/* Cmd/Ctrl+P is the other way people print, so the pages are built on demand
-   and a browser-initiated print produces the same typeset report as the
-   Download Report button. */
-function buildPrintReport() {
-  const host = document.getElementById('print-report');
-  if (!host) return;
-  try { host.innerHTML = printReportHtml(); }
-  catch (e) { host.innerHTML = ''; return; }
-  try { fitPrintPages(host); } catch (e) { /* fitting is an optimisation, never a blocker */ }
-}
-
-/* A4 content box: 297mm tall less the 14mm/12mm @page margins. If the schedule
-   or the first page runs long, the type is tightened a quarter point at a time
-   rather than being allowed to spill onto a third sheet. */
-function fitPrintPages(host) {
-  host.classList.add('pr-measuring');
-  try { measurePrintPages(host); } finally { host.classList.remove('pr-measuring'); }
-}
-function measurePrintPages(host) {
-  const probe = document.createElement('div');
-  probe.style.cssText = 'height:100mm;width:1mm;position:absolute;visibility:hidden';
-  host.appendChild(probe);
-  const pxPerMm = probe.getBoundingClientRect().height / 100;
-  probe.remove();
-  if (!pxPerMm) return;
-  const limit = 265 * pxPerMm;
-  host.querySelectorAll('.print-page').forEach(page => {
-    if (page.getBoundingClientRect().height <= limit) return;
-    /* 1 · the ruled annotation space gives up its height before it gives up
-           its existence — a report with nowhere to write on it is worse than
-           a short one. */
-    const notes = page.querySelector('.pr-notes');
-    if (notes) {
-      const lines = notes.querySelector('.pr-notes-lines');
-      for (const mm of ['16mm','12mm','9mm']) {
-        notes.style.minHeight = mm;
-        if (lines) lines.style.minHeight = mm;
-        if (page.getBoundingClientRect().height <= limit) return;
-      }
-      notes.remove();
-      if (page.getBoundingClientRect().height <= limit) return;
-    }
-    const tbl = page.querySelectorAll('table.pr-sched, table.pr-crit');
-    if (!tbl.length) return;
-    for (let pt = 8.6; pt >= 6.2; pt -= 0.25) {
-      tbl.forEach(t => { t.style.fontSize = pt.toFixed(2) + 'pt'; });
-      if (page.getBoundingClientRect().height <= limit) return;
-    }
-  });
-}
-try { window.addEventListener('beforeprint', buildPrintReport); } catch (e) { /* the button still works */ }
-
-/* ── "Save Report as PDF" ─────────────────────────────────────────────────
-   The button used to be labelled "Download Report" and call window.print()
-   raw, which is a promise the page could not keep: nothing is downloaded, and
-   the report was only ever built by the beforeprint listener above — a hook
-   Safari fires late and headless Chrome does not fire at all, so the dialog
-   could open onto an empty sheet.
-
-   The alternative considered was vendoring html2canvas + jsPDF (they are
-   loaded from a CDN at the top of this file, so they are already dead when the
-   page runs offline, which is most of the time). It was rejected on the
-   artefact, not the file size: that pair can only rasterise the report and
-   pdf.addImage() it, which yields a picture of a page — no selectable text, no
-   vector rules, and visible softness on any real printer. This file already
-   owns a properly typeset A4 report (#print-report, fitted by fitPrintPages),
-   and every browser's "Save as PDF" destination turns it into a genuine PDF
-   with live text. So: build the report first, then open the dialog, and say
-   plainly on the button and in the toast what the next step is. */
-/* A4 · the ONE @page rule this file declares is size:A4;margin:14mm 15mm 12mm,
-   and PDFX must be told the same box or the report is typeset to one geometry
-   and imposed onto another. Listening and Writing use 14mm all round; Reading
-   is 15mm on the sides. */
-const PDF_PAGE = { w: 210, h: 297, mt: 14, mr: 15, mb: 12, ml: 15 };
-
-/* The downloaded file is named for the certificate it contains: same wording,
-   same order — V3-Reading-1-Islom-Kenjayev-20260902. The sitting date is what
-   stops a re-sit silently overwriting the first attempt; without it the browser
-   just appends "(1)" and the two are no longer tellable apart. */
-function reportFileStem() {
-  const d = certDate();
-  const name = (state.student.name || 'Candidate').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
-  const ymd = String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  return 'MrIkromovs-IELTS-Reading-' + CERT_TEST_NO + '-' + name + '-' + ymd;
-}
-
-/* One click, one file. Until now this test was the only one of the three that
-   could not hand the candidate a certificate: its single button opened the
-   print dialog and asked them to find "Save as PDF" themselves. PDFX — the
-   block inlined above, byte-identical to the copies in Listening and Writing —
-   walks the already-typeset #print-report and writes a real vector PDF with
-   live text, offline, with no CDN. The print route stays beside it, because a
-   real printer still renders sharper than any exporter. */
-/* PDFX walks whatever host it is given and treats each .print-page inside it
-   as a sheet, so the export can simply be pointed at the real certificate. The
-   node is tagged in place rather than cloned: cloning it out of #stage-results
-   would stop `#stage-results .cert` matching and strip the whole design. */
-function buildCertSheet() {
-  var cert = document.querySelector('#results-content .cert');
-  if (cert) cert.classList.add('print-page');
-}
-
-let pdfBusy = false;
-/* The certificate, photographed rather than redrawn. A capture cannot drift
-   from the screen the way a second typesetting can — what you see is the file.
-   html2canvas + jsPDF are already loaded above, but they come from a CDN, so
-   when they are absent (offline) this hands over to the vector exporter. */
-function downloadReport() {
-  if (pdfBusy) return;
-  var cert = document.querySelector('#results-content .cert');
-  if (!cert || typeof html2canvas === 'undefined' || !window.jspdf) {
-    return downloadReportVector();
-  }
-  pdfBusy = true;
-  var btn = document.getElementById('results-download-btn');
-  var was = btn ? btn.textContent : null;
-  if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
-
-  var settled = false;
-  var done = function () {
-    if (settled) return;
-    settled = true;
-    pdfBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = was; }
-  };
-
-  /* A capture is CPU work with no timeout of its own: on a slow machine, or one
-     without hardware acceleration, it can run long enough that the button looks
-     dead — and if it never settles, it stays that way for the rest of the
-     session. After twenty-five seconds the vector exporter answers instead, so
-     the button always comes back and a PDF always arrives. */
-  var watchdog = setTimeout(function () {
-    if (settled) return;
-    done();
-    downloadReportVector();
-  }, 25000);
-
-  html2canvas(cert, {
-    scale: 2,                       /* 2x so the type survives the fit-to-page */
-    backgroundColor: '#ffffff',
-    useCORS: true,
-    logging: false,
-    /* Two things are skipped outright.
-       · the star field: a live canvas behind the sheet, no part of the document
-       · the review call-to-action: it is a button, useless on paper — and it is
-         also the only thing here styled with color-mix(), which html2canvas
-         1.4.1 cannot parse. It throws "unsupported color function" in 50ms and
-         takes the whole capture with it. Not cloning it avoids both. */
-    /* only the star field is skipped outright — a live canvas behind the
-       sheet, no part of the document */
-    ignoreElements: function (el) { return el.id === 'cdi-stars-host'; },
-    /* html2canvas rasterises a CLONE of the document, and in that clone the
-       certificate's entrance keyframes start again from the top. It paints
-       immediately, so every part is caught at opacity 0 and the capture comes
-       back a blank white sheet — in 50ms, which is the tell. Killing animation
-       in the clone leaves every part at its resting state. */
-    onclone: function (doc) {
-      var st = doc.createElement('style');
-      st.textContent =
-        /* the entrance keyframes, as above */
-        '*,*::before,*::after{animation:none!important;transition:none!important}' +
-        /* The band score is gradient-filled text — background-clip:text with a
-           transparent colour. html2canvas 1.4.1 cannot clip a background to
-           glyphs, so it painted the gradient as a solid block and the number
-           itself, being transparent, never appeared: the most important figure
-           on the certificate came out a blank rectangle. Flatten it to ink. */
-        '#stage-results .band-num{background:none!important;' +
-        '-webkit-background-clip:border-box!important;background-clip:border-box!important;' +
-        'color:#ffffff!important}' +
-        /* The call-to-action is a button — meaningless on paper — and it is the
-           only thing here painted with color-mix(). Chrome serialises that to
-           `color(srgb …)`, which html2canvas 1.4.1 reports as an unsupported
-           colour function and dies on in 50ms. Hiding it is not enough on its
-           own, because the computed value is still read; the colours have to be
-           overridden too, so nothing in the tree computes to color(srgb …).
-           Doing both here also removes its box, which skipping the clone did
-           not — that left a dark band above the footer. */
-        '.review-cta{display:none!important;background:#ffffff!important;' +
-        'border-color:#e6eaf2!important;background-image:none!important}';
-      (doc.head || doc.documentElement).appendChild(st);
-    }
-  }).then(function (canvas) {
-    var jsPDF = window.jspdf.jsPDF;
-    var pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    var PW = 210, PH = 297, M = 8;
-    var boxW = PW - M * 2, boxH = PH - M * 2;
-    /* the sheet is far taller than A4 is, so height is what binds: fit by
-       height and centre what is left over horizontally */
-    var s = Math.min(boxW / canvas.width, boxH / canvas.height);
-    var w = canvas.width * s, h = canvas.height * s;
-    pdf.addImage(canvas.toDataURL('image/png'), 'PNG',
-                 M + (boxW - w) / 2, M + (boxH - h) / 2, w, h);
-    var name = reportFileStem();
-    if (!/\.pdf$/i.test(name)) name += '.pdf';
-    pdf.save(name);
-    try { toast('Certificate saved to your downloads.', 'success', 4200); } catch (e) {}
-    done();
-  }).catch(function () {
-    /* a failed capture is not a dead end — the drawn report still works */
-    done();
-    downloadReportVector();
-  });
-}
-
-function downloadReportVector() {
-  if (pdfBusy) return;
-  if (typeof PDFX === 'undefined') { saveReportPdf(); return; }   /* never a dead button */
-  pdfBusy = true;
-  const btn = document.getElementById('results-download-btn');
-  const was = btn ? btn.textContent : null;
-  if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
-  PDFX.save({
-    hostId: 'results-content',
-    page: PDF_PAGE,
-    build: buildCertSheet,
-    fileName: reportFileStem(),
-    meta: { title: "Mr.Ikromov's IELTS — " + (state.student.name || 'Candidate'), author: "Mr.Ikromov's IELTS", subject: 'IELTS Academic Reading · Test Report Form' }
-  }).then(function (r) {
-    toast('Report saved to your downloads — ' + r.pages.length + ' pages, ' +
-          Math.max(1, Math.round(r.bytes / 1024)) + ' KB, with selectable text.', 'success', 5200);
-  }).catch(function () {
-    toast('Could not build the PDF here — opening the print dialog instead.', 'error', 5000);
-    saveReportPdf();
-  }).then(function () {
-    pdfBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = was; }
-  });
-}
-
-function saveReportPdf() {
-  try { buildPrintReport(); } catch (e) { /* print still shows whatever is there */ }
-  try { toast('Choose “Save as PDF” as the destination to keep a copy.', 'info', 5000); } catch (e) {}
-  // One frame, so the freshly built report has been laid out before the
-  // dialog snapshots the document.
-  requestAnimationFrame(() => { try { window.print(); } catch (e) {} });
-}
+// The certificate was removed on 29 Dec 2026. Printing now prints the results screen.
+function downloadReport() { window.print(); }
+function saveReportPdf() { window.print(); }
 
 // ====================================================================
 // REVIEW MODE
@@ -10134,7 +9620,7 @@ function exportVocabularyPdf() {
           <div style="margin-top: 10px;">${rows}</div>
         </div>
         <div class="vp-footer">
-          <div>Mr.Ikromov's IELTS · Instagram @ustoz_jasur · Telegram @TeamMrIkromov</div>
+          <div>Mr.Ikromov's IELTS</div>
           <div>Page ${idx + 1} of ${totalPages}</div>
         </div>
       </div>`;

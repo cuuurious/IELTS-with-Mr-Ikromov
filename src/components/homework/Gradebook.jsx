@@ -601,11 +601,6 @@ function PageAnswer({ attemptId, onBand, writing = false, htmlUrl = '' }) {
               ))}
             </div>
           )}
-          {!res?.ai && res?.check?.tot > 0 && (
-            <p className="text-[12px] font-bold text-paper-dim">
-              Page self-check: <span className="font-extrabold text-paper">{res.check.got}/{res.check.tot}</span> features of the sample answer (not a band score)
-            </p>
-          )}
           {writing && res?.texts?.length > 0 && (
             <TeacherBand
               attemptId={attemptId}

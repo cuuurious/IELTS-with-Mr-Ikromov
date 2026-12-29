@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { applyState, loadLessonPage, rpc, statePrefix } from '../../lib/pcourse'
-import { dressPart, fillLesson } from '../../lib/pcourseLesson'
+import { loadLessonPage, ownState, rpc, statePrefix } from '../../lib/pcourse'
+import { fillLesson } from '../../lib/pcourseLesson'
 import PageFrame from '../homework/PageFrame'
+import LessonScreen from './LessonScreen'
 
 /*
  * The Reading or Listening of an Intensive IELTS lesson as NORMAL homework (2026-12-19, migration_149).
@@ -38,9 +39,8 @@ async function openPart(task, preview) {
       ;['fin_R', 'fin_L'].forEach((k) => delete state[statePrefix(info.step_no) + k])
     }
   }
-  const page = await loadLessonPage(info)
-  applyState(info.step_no, state)
-  return { info, html: dressPart(fillLesson(page, info.unlock ? { [info.part]: info.unlock } : null), info.part) }
+  const html = await loadLessonPage(info)
+  return { info, page: { html: fillLesson(html, info.unlock ? { [info.part]: info.unlock } : null), state: ownState(info.step_no, state) } }
 }
 
 export default function LessonPartTask({ task, preview = false, onClose, onChanged }) {
@@ -63,58 +63,45 @@ export default function LessonPartTask({ task, preview = false, onClose, onChang
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.id, task.html_url, tryNo])
 
-  useEffect(() => {
-    if (!page) return undefined
-    const { info } = page
-    let next = null
-    let timer = 0
-    const save = () => {
-      clearTimeout(timer)
-      timer = 0
-      if (!next) return
-      const row = { task_id: task.id, data: JSON.stringify({ state: next }), updated_at: new Date().toISOString() }
-      next = null
-      supabase
-        .from('homework_drafts')
-        .upsert(row, { onConflict: 'student_id,task_id' })
-        .then((r) => setStatus(r.error ? 'Your last answers are not saved yet. Check your connection.' : 'Saved.'), () => setStatus('Your last answers are not saved yet. Check your connection.'))
+  // Saving: at most once in 2.5 seconds, and once more when the page closes.
+  const draft = useRef({ next: null, timer: 0 })
+  const save = () => {
+    const d = draft.current
+    clearTimeout(d.timer)
+    d.timer = 0
+    if (!d.next) return
+    const row = { task_id: task.id, data: JSON.stringify({ state: d.next }), updated_at: new Date().toISOString() }
+    d.next = null
+    const failed = () => setStatus('Your last answers are not saved yet. Check your connection.')
+    supabase
+      .from('homework_drafts')
+      .upsert(row, { onConflict: 'student_id,task_id' })
+      .then((r) => (r.error ? failed() : setStatus('Saved.')), failed)
+  }
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => () => saveRef.current(), [])
+  const onState = ({ state }) => {
+    if (preview) return
+    draft.current.next = state
+    if (!draft.current.timer) draft.current.timer = setTimeout(() => saveRef.current(), 2500)
+  }
+  const onSubmit = async (part, payload) => {
+    if (preview) {
+      const { data, error: e } = await supabase.from('pcourse_answers').select('content').eq('step_id', page.info.step_id).maybeSingle()
+      if (e || !data) throw new Error('The answers of this lesson could not be loaded.')
+      return data.content[part === 'reading' ? 'R' : 'L']
     }
-    const submit = async (answers) => {
-      if (preview) {
-        const { data, error: e } = await supabase.from('pcourse_answers').select('content').eq('step_id', info.step_id).maybeSingle()
-        if (e || !data) throw new Error('The answers of this lesson could not be loaded.')
-        return { unlock: data.content[info.part === 'reading' ? 'R' : 'L'] }
-      }
-      return rpc('pcourse_hw_submit', { p_task: task.id, p_answers: answers })
+    const r = await rpc('pcourse_hw_submit', { p_task: task.id, p_answers: payload?.answers || {} })
+    if (r.score != null) {
+      setScore({ score: r.score, max: r.max })
+      changed.current?.()
     }
-    const onMessage = (e) => {
-      const d = e.data
-      if (!d || d.lesson !== info.step_no) return
-      if (d.type === 'pcourse-state' && !preview) {
-        next = d.state || {}
-        if (!timer) timer = setTimeout(save, 2500)
-      }
-      if (d.type === 'pcourse-submit' && d.part === info.part) {
-        const from = e.source
-        submit(d.payload?.answers || {}).then(
-          (r) => {
-            if (r.score != null) {
-              setScore({ score: r.score, max: r.max })
-              changed.current?.()
-            }
-            if (r.unlock) from?.postMessage({ type: 'pcourse-reply', id: d.id, ok: true, unlock: r.unlock }, '*')
-            else setClosed(true)
-          },
-          (err) => from?.postMessage({ type: 'pcourse-reply', id: d.id, ok: false, error: err.message }, '*')
-        )
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('message', onMessage)
-      save()
-    }
-  }, [page, preview, task.id])
+    if (r.unlock) return r.unlock
+    setClosed(true)
+    return new Promise(() => {}) // the answers stay hidden: the page waits behind the message
+  }
+  const back = useRef(null)
 
   const button = 'focus-ring mt-4 h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a]'
   const cover = closed ? (
@@ -128,5 +115,5 @@ export default function LessonPartTask({ task, preview = false, onClose, onChang
       <button type="button" onClick={() => setTryNo((n) => n + 1)} className={button}>Try again</button>
     </div>
   ) : null
-  return <PageFrame title={task.title || 'Intensive IELTS'} kicker={preview ? 'Preview · Intensive IELTS' : 'Homework · Intensive IELTS'} html={page?.html || null} sameOrigin error={error} score={score} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
+  return <PageFrame title={task.title || 'Intensive IELTS'} kicker={preview ? 'Preview · Intensive IELTS' : 'Homework · Intensive IELTS'} body={page ? <LessonScreen page={page.page} part={page.info.part} onState={onState} onSubmit={onSubmit} back={back} /> : null} bodyBack={back} error={error} score={score} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
 }

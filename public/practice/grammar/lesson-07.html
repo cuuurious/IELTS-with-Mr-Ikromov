@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grammar Lesson 7 · Participles, too and enough · MrIkromov's IELTS</title>
+<title>Grammar Lesson 7 · Participles, too and enough · Mr.Ikromov's IELTS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,8 @@ table.ft{border-collapse:separate;border-spacing:0;width:100%;font-size:15.5px;b
 .ft th{background:var(--soft);color:var(--lapis);text-align:left;padding:9px 12px;font-weight:800;border-bottom:1px solid var(--line)}
 .ft td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .ft tr:last-child td{border-bottom:0}
-.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff;white-space:nowrap}
+.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff}
+@media(max-width:640px){table.ft{font-size:14px}.ft th,.ft td{padding:7px 8px}.ft td,.ft th{overflow-wrap:break-word}}
 .ft b{color:var(--lapis)}
 td.num{text-align:right;font-weight:800;color:var(--lapis)}
 
@@ -393,7 +394,7 @@ details.more .more-body{padding:4px 16px 16px}
 <body>
 <header class="band">
  <div class="wrap">
-  <div class="brand-row"><span class="brand">MrIkromov's IELTS</span><span class="crumb">Grammar · Lesson 7 of 30</span></div>
+  <div class="brand-row"><span class="brand">Mr.Ikromov's IELTS</span><span class="crumb">Grammar · Lesson 7 of 30</span></div>
   <div class="tabbar"><div class="links"><a href="#goals">Overview</a><a href="#adj">-ing and -ed adjectives</a><a href="#clause">Participle clauses</a><a href="#too">Too and enough</a><a href="#words">Word power</a><a href="#review">Review</a><a href="#speaking">Speaking</a><a href="#writing">Writing</a><a href="#summary">My score</a></div></div>
   <h1>Participles, too and enough</h1>
   <p class="sub">-ing and -ed adjectives · participle clauses (reason, time, reduced relative clauses) · too and enough — with prepositions, phrasal verbs, common mistakes and speaking tasks.</p>
@@ -559,7 +560,7 @@ details.more .more-body{padding:4px 16px 16px}
 
 </div></main>
 <footer>
- <b>MrIkromov's IELTS</b> · Grammar Lesson 7 · Participles, too and enough<br>
+ <b>Mr.Ikromov's IELTS</b> · Grammar Lesson 7 · Participles, too and enough<br>
  Instagram @ustoz_jasur · Telegram @TeamMrIkromov
 </footer>
 <script>
@@ -1008,7 +1009,7 @@ x2:{ extra:true, type:"memory", tip:"Phrasal verbs with get, carry, call.", titl
     ex.items.forEach(function(it,idx){
       var row=el("div","ex-item"); row.appendChild(el("span","ex-no",(idx+1)+"."));
       var line=el("span","ex-line"), parts=it.t.split("___"), grp=el("span","pickgrp"), btns=[], u=newUnit();
-      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts[1]||""));
+      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts.slice(1).join(" ______ ")));
       it.o.forEach(function(o){
         var b=el("button","pick",esc(o)); b.type="button";
         b.onclick=function(){

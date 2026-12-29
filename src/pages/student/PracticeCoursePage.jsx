@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
 import PageFrame from '../../components/homework/PageFrame'
+import LessonScreen from '../../components/course/LessonScreen'
 import SpeakingTask from '../../components/speaking/SpeakingTask'
 import CourseResult from '../../components/course/CourseResult'
 import CourseExtras from '../../components/course/CourseExtras'
@@ -273,7 +274,7 @@ export default function PracticeCoursePage({ studentId }) {
 }
 
 function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
-  const [html, setHtml] = useState(null)
+  const [page, setPage] = useState(null)
   const [error, setError] = useState('')
   const [tryNo, setTryNo] = useState(0)
   const [stale, setStale] = useState(false)
@@ -299,7 +300,7 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
             }
           },
         })
-        setHtml(r.html)
+        setPage(r.page)
       },
       (e) => !cancelled && setError(e.message || 'This lesson could not be opened.')
     )
@@ -309,26 +310,9 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.step_id, tryNo])
 
-  useEffect(() => {
-    const onMessage = (e) => {
-      const d = e.data
-      if (!d || d.lesson !== step.step_no) return
-      if (d.type === 'pcourse-state') saver.current?.push({ state: d.state || {}, parts: d.parts || [] })
-      if (d.type === 'pcourse-speaking') onSpeaking()
-      if (d.type === 'pcourse-submit') {
-        const page = e.source
-        submitPart(step.step_id, d.part, d.payload || {}).then(
-          (r) => page?.postMessage({ type: 'pcourse-reply', id: d.id, ok: true, unlock: r.unlock }, '*'),
-          (err) => page?.postMessage({ type: 'pcourse-reply', id: d.id, ok: false, error: err.message }, '*')
-        )
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('message', onMessage)
-      saver.current?.flush() // leaving the lesson: send whatever was not saved yet
-    }
-  }, [step.step_id, step.step_no, onSpeaking])
+  // Leaving the lesson: send whatever was not saved yet.
+  useEffect(() => () => saver.current?.flush(), [])
+  const back = useRef(null)
 
   const cover = stale ? (
     <div className="mx-auto max-w-md p-6 text-center">
@@ -336,13 +320,13 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
       <p className="mt-2 text-sm font-semibold text-paper-dim">You have newer work from another tab or device. Close this one and open the lesson again to continue from there.</p>
       <button type="button" onClick={onClose} className="focus-ring mt-4 h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a]">Close this lesson</button>
     </div>
-  ) : error && !html ? (
+  ) : error && !page ? (
     <div className="mx-auto max-w-md p-6 text-center">
       <button type="button" onClick={() => setTryNo((n) => n + 1)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a]">Try again</button>
     </div>
   ) : null
 
-  return <PageFrame title={step.title} kicker="Intensive IELTS" html={html} sameOrigin error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
+  return <PageFrame title={step.title} kicker="Intensive IELTS" body={page && <LessonScreen page={page} onState={(m) => saver.current?.push(m)} onSubmit={(part, payload) => submitPart(step.step_id, part, payload || {}).then((r) => r.unlock)} onSpeaking={onSpeaking} back={back} />} bodyBack={back} error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
 }
 
 /* The results of one lesson: scores, AI feedback and the speaking test. */

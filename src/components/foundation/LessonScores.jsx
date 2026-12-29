@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CLASS_PARTS, WORKBOOK_PARTS, fmtWhen, isBandPart, loadAttempts } from '../../lib/fcourse'
-import { BUDDY } from './Buddies'
+import { BUDDY, buddyOf } from './Buddies'
 
 /*
  * FOUNDATION: "Lesson N: how I am doing" (29 Dec 2026, Command 8d). The student's own tries only (fcourse_my_attempts).
@@ -30,11 +30,11 @@ function Dots({ n, passed }) {
   return <span className="ml-1 inline-flex gap-1 align-middle">{[0, 1, 2].map((i) => <i key={i} className={`h-2 w-2 rounded-full ${i < n ? (passed && i === n - 1 ? 'bg-reading' : 'bg-saffron') : 'bg-line'}`} />)}</span>
 }
 
-export default function LessonScores({ lesson, row, buddy, name, onBack, onPlay }) {
+export default function LessonScores({ lesson, row, buddy, petName, name, onBack, onPlay }) {
   const [tries, setTries] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => { loadAttempts(lesson).then(setTries, (e) => setErr(e.message)) }, [lesson])
-  const B = BUDDY[buddy] || BUDDY.luna
+  const B = buddyOf(buddy, petName) || BUDDY.luna
   const cards = useMemo(() => (tries ? CARDS.map(([part, title, skill, opt]) => ({ part, title, skill, opt, ...summarise(tries, part) })) : []), [tries])
   const required = cards.filter((c) => CLASS_PARTS.includes(c.part))
   const doneReq = required.filter((c) => c.passed).length

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grammar Lesson 9 · Modals: ability, permission, requests, offers · MrIkromov's IELTS</title>
+<title>Grammar Lesson 9 · Modals: ability, permission, requests, offers · Mr.Ikromov's IELTS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,8 @@ table.ft{border-collapse:separate;border-spacing:0;width:100%;font-size:15.5px;b
 .ft th{background:var(--soft);color:var(--lapis);text-align:left;padding:9px 12px;font-weight:800;border-bottom:1px solid var(--line)}
 .ft td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .ft tr:last-child td{border-bottom:0}
-.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff;white-space:nowrap}
+.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff}
+@media(max-width:640px){table.ft{font-size:14px}.ft th,.ft td{padding:7px 8px}.ft td,.ft th{overflow-wrap:break-word}}
 .ft b{color:var(--lapis)}
 td.num{text-align:right;font-weight:800;color:var(--lapis)}
 
@@ -393,7 +394,7 @@ details.more .more-body{padding:4px 16px 16px}
 <body>
 <header class="band">
  <div class="wrap">
-  <div class="brand-row"><span class="brand">MrIkromov's IELTS</span><span class="crumb">Grammar · Lesson 9 of 30</span></div>
+  <div class="brand-row"><span class="brand">Mr.Ikromov's IELTS</span><span class="crumb">Grammar · Lesson 9 of 30</span></div>
   <div class="tabbar"><div class="links"><a href="#goals">Overview</a><a href="#ability">Ability</a><a href="#permission">Permission</a><a href="#requests">Requests, offers, suggestions</a><a href="#review">Review</a><a href="#speaking">Speaking</a><a href="#writing">Writing</a><a href="#summary">My score</a></div></div>
   <h1>Modals: ability, permission, requests, offers</h1>
   <p class="sub">can · could · be able to · managed to · may · might · be allowed to · polite requests · offers · suggestions · shall — with natural replies and IELTS speaking use.</p>
@@ -524,7 +525,7 @@ details.more .more-body{padding:4px 16px 16px}
  <span class="kicker">Part 5</span>
  <h2>Speaking: polite language</h2>
  <p class="lead">Work in pairs. First speak, then (if you like) write.</p>
-<div class="task"><h3>Task 1 · Role play <span class="pill">requests / offers</span></h3><p>Role play: in a hotel, in a shop, at a doctor's. Practise <b>Could you…?</b>, <b>Would you mind…?</b>, <b>Shall I…?</b></p><button class="dice" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1"></div></div>
+<div class="task"><h3>Task 1 · Role play <span class="pill">requests / offers</span></h3><p>Role play: in a hotel, in a shop, at a doctor's. Practise <b>Could you…?</b>, <b>Would you mind…?</b>, <b>Shall I…?</b></p><div class="dice-row"><button class="btn btn-ghost" type="button" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1">Press the button for a random question!</div></div></div>
 <div class="task"><h3>Task 2 · I managed to… <span class="pill">ability</span></h3><p>Tell your partner about something difficult you managed to do. Use <b>managed to</b>, <b>was able to</b> and <b>couldn't</b>.</p></div>
 <div class="task"><h3>Task 3 · Plan a day <span class="pill">suggestions</span></h3><p>Plan a day out together. Use <b>Shall we…?</b>, <b>How about…?</b>, <b>We could…</b>, <b>Why don't we…?</b></p></div>
 </section>
@@ -549,7 +550,7 @@ details.more .more-body{padding:4px 16px 16px}
 
 </div></main>
 <footer>
- <b>MrIkromov's IELTS</b> · Grammar Lesson 9 · Modals: ability, permission, requests, offers<br>
+ <b>Mr.Ikromov's IELTS</b> · Grammar Lesson 9 · Modals: ability, permission, requests, offers<br>
  Instagram @ustoz_jasur · Telegram @TeamMrIkromov
 </footer>
 <script>
@@ -1000,7 +1001,7 @@ window.LESSON_DICE={p1:["What could you do well when you were ten that you can't
     ex.items.forEach(function(it,idx){
       var row=el("div","ex-item"); row.appendChild(el("span","ex-no",(idx+1)+"."));
       var line=el("span","ex-line"), parts=it.t.split("___"), grp=el("span","pickgrp"), btns=[], u=newUnit();
-      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts[1]||""));
+      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts.slice(1).join(" ______ ")));
       it.o.forEach(function(o){
         var b=el("button","pick",esc(o)); b.type="button";
         b.onclick=function(){

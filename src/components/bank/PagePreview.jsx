@@ -1,7 +1,9 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { withHelper } from '../homework/HtmlTask'
 import PageFrame from '../homework/PageFrame'
+import PortedPage from '../practice/PortedPage'
+import usePort from '../practice/usePort'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 
@@ -42,24 +44,30 @@ function HtmlPagePreview({ page, onClose }) {
   const [score, setScore] = useState(null)
   const [texts, setTexts] = useState(0)
 
+  const { state, port } = usePort(page.url)
+  const back = useRef(null)
+  const hear = useRef((d) => {
+    if (d?.type === 'ielts-workshop-score') setScore(d)
+    if (d?.type === 'ielts-workshop-text') setTexts((d.texts || []).filter((t) => t.text).length)
+  })
+
   useEffect(() => {
+    if (state !== 'off') return undefined
     fetchPage(page.url)
       .then((t) => setHtml(withHelper(t)))
       .catch((e) => setError(e.message))
-    const onMessage = (e) => {
-      const d = e.data
-      if (d?.type === 'ielts-workshop-score') setScore(d)
-      if (d?.type === 'ielts-workshop-text') setTexts((d.texts || []).length)
-    }
+    const onMessage = (e) => hear.current(e.data)
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [page.url])
+  }, [page.url, state])
 
   return createPortal(
     <PageFrame
       title={page.title}
       kicker={`Preview · ${page.collection}${page.question_type ? ` · ${qtypeLabel(page.question_type)}` : ''}`}
       html={html}
+      bodyBack={back}
+      body={port ? <PortedPage content={port} studentId="preview" onMessage={hear.current} back={back} /> : null}
       error={error}
       onClose={onClose}
       score={score ? { score: score.score, max: score.max } : null}

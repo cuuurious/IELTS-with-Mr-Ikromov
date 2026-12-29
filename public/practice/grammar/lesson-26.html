@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grammar Lesson 26 · Pronouns, possessives, reflexives and demonstratives · MrIkromov's IELTS</title>
+<title>Grammar Lesson 26 · Pronouns, possessives, reflexives and demonstratives · Mr.Ikromov's IELTS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,8 @@ table.ft{border-collapse:separate;border-spacing:0;width:100%;font-size:15.5px;b
 .ft th{background:var(--soft);color:var(--lapis);text-align:left;padding:9px 12px;font-weight:800;border-bottom:1px solid var(--line)}
 .ft td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .ft tr:last-child td{border-bottom:0}
-.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff;white-space:nowrap}
+.ft td:first-child{font-weight:700;color:var(--ink);background:#fafcff}
+@media(max-width:640px){table.ft{font-size:14px}.ft th,.ft td{padding:7px 8px}.ft td,.ft th{overflow-wrap:break-word}}
 .ft b{color:var(--lapis)}
 td.num{text-align:right;font-weight:800;color:var(--lapis)}
 
@@ -393,7 +394,7 @@ details.more .more-body{padding:4px 16px 16px}
 <body>
 <header class="band">
  <div class="wrap">
-  <div class="brand-row"><span class="brand">MrIkromov's IELTS</span><span class="crumb">Grammar · Lesson 26 of 30</span></div>
+  <div class="brand-row"><span class="brand">Mr.Ikromov's IELTS</span><span class="crumb">Grammar · Lesson 26 of 30</span></div>
   <div class="tabbar"><div class="links"><a href="#goals">Overview</a><a href="#possessives">Possessives</a><a href="#reflexive">Reflexive pronouns</a><a href="#demo">this / that</a><a href="#some">some, any, no</a><a href="#review">Review</a><a href="#speaking">Speaking</a><a href="#writing">Writing</a><a href="#summary">My score</a></div></div>
   <h1>Pronouns, possessives, reflexives and demonstratives</h1>
   <p class="sub">mine / yours · its / it's · a friend of mine · myself / each other · this / that · something / anyone / nowhere · every / each.</p>
@@ -526,7 +527,7 @@ details.more .more-body{padding:4px 16px 16px}
  <span class="kicker">Part 6</span>
  <h2>Speaking: whose is it?</h2>
  <p class="lead">Work in pairs.</p>
-<div class="task"><h3>Task 1 · Whose? <span class="pill">possessives</span></h3><p>Take objects from your bag. Ask: <i>Whose is this? — It's mine / hers.</i></p><button class="dice" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1"></div></div>
+<div class="task"><h3>Task 1 · Whose? <span class="pill">possessives</span></h3><p>Take objects from your bag. Ask: <i>Whose is this? — It's mine / hers.</i></p><div class="dice-row"><button class="btn btn-ghost" type="button" data-dice="p1" data-out="dice1">🎲 Roll a question</button><div class="dicebox" id="dice1">Press the button for a random question!</div></div></div>
 <div class="task"><h3>Task 2 · Did you do it yourself? <span class="pill">reflexives</span></h3><p>Ask about a recent task: <i>Did you repair it yourself? — No, I had it done.</i> Use <b>by myself, on my own, each other</b>.</p></div>
 <div class="task"><h3>Task 3 · Anything, anyone, anywhere <span class="pill">some / any</span></h3><p>Ask: <i>Is there anything you can't live without? Is there anywhere you'd like to live?</i></p></div>
 </section>
@@ -551,7 +552,7 @@ details.more .more-body{padding:4px 16px 16px}
 
 </div></main>
 <footer>
- <b>MrIkromov's IELTS</b> · Grammar Lesson 26 · Pronouns, possessives, reflexives and demonstratives<br>
+ <b>Mr.Ikromov's IELTS</b> · Grammar Lesson 26 · Pronouns, possessives, reflexives and demonstratives<br>
  Instagram @ustoz_jasur · Telegram @TeamMrIkromov
 </footer>
 <script>
@@ -1016,7 +1017,7 @@ window.LESSON_DICE={p1:["Tell me about something you do by yourself and somethin
     ex.items.forEach(function(it,idx){
       var row=el("div","ex-item"); row.appendChild(el("span","ex-no",(idx+1)+"."));
       var line=el("span","ex-line"), parts=it.t.split("___"), grp=el("span","pickgrp"), btns=[], u=newUnit();
-      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts[1]||""));
+      line.appendChild(document.createTextNode(parts[0])); line.appendChild(grp); line.appendChild(document.createTextNode(parts.slice(1).join(" ______ ")));
       it.o.forEach(function(o){
         var b=el("button","pick",esc(o)); b.type="button";
         b.onclick=function(){

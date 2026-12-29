@@ -8,7 +8,7 @@
  *   answers : all of those (kept in the table pcourse_answers, which students cannot read)
  *   audios  : the four recordings
  * A part's answers are put back into the page only after the server has received that part (fillLesson on
- * opening, or the PAGE_SCRIPT below right after submitting). The teacher's original files are never changed.
+ * opening, or lessonEngine.js right after submitting). The teacher's original files are never changed.
  */
 export const AUDIO_MARK = (i) => `__PCOURSE_AUDIO_${i}__`
 
@@ -24,6 +24,7 @@ const FIXES = [
     'It does not give a band score: ask your teacher to mark your writing, and compare it with the band 9 models.',
     'Your band and feedback open on the course page in about a minute, under <b>My results and feedback</b>. Meanwhile, compare your writing with the band 9 models.',
   ],
+  ['Everything you type is saved on this device, so you can close the page and continue later.', 'Everything you type is saved on the site, so you can close the page and continue later, also on another device.'],
   ['<button class="ebtn" id="etb_R">', '<button class="ebtn" id="etb_R" style="display:none">'],
 ]
 
@@ -217,85 +218,6 @@ export function fillLesson(html, unlocked) {
   return out
 }
 
-/* At the very start of the page. Watches the page's own saved state and tells the site (a) the whole state, so it
- * follows the student to another device, and (b) which parts are finished: Reading / Listening (submitted AND every
- * mistake reviewed) and the Language Boxes (every matching game completed and every card seen). */
-const HOOK = `(function(){
-var P=null,t=null,last='';
-function pre(){try{return 'mri_pb'+window.DATA.lesson+'_'}catch(e){return null}}
-function g(k){try{return localStorage.getItem(P+k)}catch(e){return null}}
-function J(k){try{return JSON.parse(g(k))}catch(e){return null}}
-function testDone(x){
-  if(g('fin_'+x)!=='1')return false;
-  var rg=false;try{rg=!!window.DATA.revgate}catch(e){}
-  if(!rg)return true;
-  var c=(J('checked')||{})[x]||{};
-  for(var q=1;q<=40;q++){if(!c[q]&&g('rv_'+x+'_'+q)!=='1')return false}
-  return true}
-function boxes(kind){
-  var L=window.LANG||[],n=0,ok=0;
-  L.forEach(function(b){if(b.kind!==kind)return;n++;var m=g('lb_'+b.id+'_m'),s=J('lb_'+b.id+'_seen')||[];if(b.words.length&&m!==null&&s.length>=b.words.length)ok++});
-  return n>0&&ok===n}
-function snap(){
-  P=pre();if(!P)return null;
-  var st={},parts=[];
-  for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf(P)===0)st[k]=localStorage.getItem(k)}
-  if(testDone('R'))parts.push('reading');
-  if(testDone('L'))parts.push('listening');
-  if(boxes('R'))parts.push('lb_reading');
-  if(boxes('L'))parts.push('lb_listening');
-  return {type:'pcourse-state',lesson:window.DATA.lesson,state:st,parts:parts}}
-function send(){var m=snap();if(!m)return;var s=JSON.stringify(m);if(s===last)return;last=s;parent.postMessage(m,'*')}
-function later(){clearTimeout(t);t=setTimeout(send,700)}
-var o=Storage.prototype.setItem;
-Storage.prototype.setItem=function(k){var r=o.apply(this,arguments);try{if(String(k).indexOf('mri_pb')===0)later()}catch(e){}return r};
-window.addEventListener('pagehide',send);
-document.addEventListener('visibilitychange',function(){if(document.hidden)send()});
-window.addEventListener('load',function(){setTimeout(send,1500)});
-})();`
-
-/* Goes INSIDE the page's own script, at its end, because the page keeps its functions private. The page marks a test itself, but it has no answers: so "submit" first sends the
- * student's answers to the site, waits for the key, and only then lets the page show the results. Writing is sent
- * the same way. When time runs out under the minimum words, the page's own message keeps the writing open. */
-const PAGE_SCRIPT = `(function(){
-var n=0,wait={},busy={};
-function ask(part,payload,done,fail){var id=++n;wait[id]={done:done,fail:fail};parent.postMessage({type:'pcourse-submit',lesson:DATA.lesson,id:id,part:part,payload:payload},'*')}
-window.addEventListener('message',function(e){if(e.source!==parent||!e.data||e.data.type!=='pcourse-reply')return;var w=wait[e.data.id];if(!w)return;delete wait[e.data.id];if(e.data.ok)w.done(e.data.unlock||{});else w.fail(e.data.error||'')});
-function sending(){modalOpen('<h2>Sending your answers…</h2><p>Please keep this page open.</p>')}
-function closeModal(){$('#modal').classList.remove('on')}
-function failed(msg,again){modalOpen('<h2>Your answers were not sent</h2><p>'+esc(msg||'Check your internet connection.')+'</p><p>Nothing is lost: your answers are still here.</p><button class="btn" id="pcagain">Send again</button>');$('#pcagain').onclick=again}
-function answers(t){var o={};for(var q=1;q<=40;q++){var g=eitherGroup(t,q);o[q]=g?chkSel(t,g):getA(t,q)}return o}
-function lmin(){var a=+(sg('pc_l0')||0);return a?Math.min(9999,Math.round((Date.now()-a)/60000)):0}
-if(AU[0])AU[0].addEventListener('play',function(){if(!+(sg('pc_l0')||0))ss('pc_l0',String(Date.now()))});
-var own='';
-[[w1,'pc_p1'],[w2,'pc_p2']].forEach(function(x){
-  function keep(){own=x[0].value.slice(x[0].selectionStart,x[0].selectionEnd)}
-  x[0].addEventListener('copy',keep);x[0].addEventListener('cut',keep);
-  x[0].addEventListener('paste',function(e){var t='';try{t=e.clipboardData.getData('text')}catch(z){}if(t&&t.trim()!==own.trim())ss(x[1],String(+(sg(x[1])||0)+t.length))})});
-var submit0=submit;
-submit=function(t){
-  if(busy[t]||FIN[t])return;busy[t]=true;
-  var s=EX[t];clearInterval(s.iv);s.iv=null;clearInterval(s.fi);
-  if(t==='L')$$('audio').forEach(function(a){a.pause()});
-  function go(){sending();ask(t==='R'?'reading':'listening',{answers:answers(t),info:t==='R'?{minutes:Math.round((3600-Math.max(s.rem||0,0))/60)}:{practice:!!pcOn,minutes:lmin()}},function(u){
-    DATA.key[t]=u.key;DATA.expl[t]=u.expl;
-    LANG.forEach(function(b){var x=(u.lang||{})[b.id];if(x){b.words=x.words;b.grammar=x.grammar}});
-    if(u.audscript)$('#audscript').innerHTML=u.audscript;
-    busy[t]=false;closeModal();submit0(t)},function(m){busy[t]=false;failed(m,function(){busy[t]=true;go()})})}
-  go()};
-function sendW(after){
-  if(busy.W)return;busy.W=true;wtimer(false);
-  function go(){sending();ask('writing',{t1:w1.value,t2:w2.value,info:{paste1:+(sg('pc_p1')||0),paste2:+(sg('pc_p2')||0),minutes:Math.round((3600-Math.max(WX.rem||0,0))/60),late:WX.rem!==null&&WX.rem<=0}},function(u){
-    if(u.m1)$('#m1').innerHTML=u.m1;if(u.m2)$('#m2').innerHTML=u.m2;
-    busy.W=false;closeModal();after()},function(m){busy.W=false;failed(m,function(){busy.W=true;go()})})}
-  go()}
-var wfinish0=wfinish,wtimeUp0=wtimeUp;
-wfinish=function(){sendW(wfinish0)};
-wtimeUp=function(){ss('rem_W','0');if(wgate(true))return;sendW(wtimeUp0)};
-var sp=$('#p_speak');if(sp){var d=document.createElement('div');d.className='note pcsp';d.innerHTML='<b>Speaking is a real test on the site.</b> The examiner asks each question out loud, you answer by microphone, and you get a band with feedback. The band 8 model answers open after you hand it in.<br><br><button class="btn" id="pcspeak">Open the Speaking test</button>';sp.appendChild(d);$('#pcspeak').onclick=function(){parent.postMessage({type:'pcourse-speaking',lesson:DATA.lesson},'*')}}
-})();`
-const PAGE_STYLE = '<style>#p_speak>*:not(.banner):not(.pcsp){display:none!important}#p_speak .pcsp{display:block!important}</style>'
-
 /** The closing line of the page's main script (it stands just before the LANG script). */
 function mainScriptEnd(html) {
   const lang = html.indexOf('<script>var LANG=')
@@ -303,19 +225,41 @@ function mainScriptEnd(html) {
   return at > 0 && /^\}\)\(\);\s*<\/script>\s*$/.test(html.slice(at, lang)) ? at : -1
 }
 
-/* Only one part of the lesson, for normal homework: no tabs, no other parts, no lesson progress bar. */
-const PART_PANE = { reading: 'read', listening: 'listen' }
-export function dressPart(html, part) {
-  const keep = PART_PANE[part]
-  if (!keep) throw new Error('This lesson page cannot be opened.')
-  const style = `<style>${['start', 'listen', 'read', 'write', 'speak', 'ans'].map((k) => `#t_${k}`).join(',')},[data-go],#pt,:has(>#pb){display:none!important}</style>`
-  return dressLesson(html, style, `show('${keep}');show=function(){};`)
+/* ---------- the pieces LessonScreen.jsx draws ---------- */
+export function lessonPieces(html) {
+  const data = readVar(html, 'DATA')
+  const lang = readVar(html, 'LANG')
+  const at = html.indexOf('<body')
+  if (!data || !Array.isArray(lang) || at < 0) throw new Error('This lesson page cannot be opened.')
+  const end = html.lastIndexOf('</body>')
+  return {
+    data,
+    lang,
+    css: all(/<style[^>]*>([\s\S]*?)<\/style>/g, html.slice(0, at)).map((m) => m[1]).join('\n'),
+    body: html.slice(html.indexOf('>', at) + 1, end < 0 ? undefined : end).replace(/<script[\s\S]*?<\/script>/g, ''),
+  }
 }
 
-export function dressLesson(html, style = '', script = '') {
-  const head = `<script>${HOOK}</script>${PAGE_STYLE}${style}`
-  const withHead = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + head) : head + html
-  const at = mainScriptEnd(withHead)
-  if (at < 0) throw new Error('This lesson page cannot be opened.')
-  return `${withHead.slice(0, at)}\n${PAGE_SCRIPT}\n${script}\n${withHead.slice(at)}`
+/** Which parts are finished: a test when it was submitted and every mistake reviewed, a Language Box when every card was seen and the matching game completed. */
+export function finishedParts(data, lang, get) {
+  const pre = `mri_pb${data.lesson}_`
+  const json = (k) => {
+    try {
+      return JSON.parse(get(pre + k))
+    } catch {
+      return null
+    }
+  }
+  const test = (t) => {
+    if (get(`${pre}fin_${t}`) !== '1') return false
+    if (!data.revgate) return true
+    const right = (json('checked') || {})[t] || {}
+    for (let q = 1; q <= 40; q += 1) if (!right[q] && get(`${pre}rv_${t}_${q}`) !== '1') return false
+    return true
+  }
+  const boxes = (t) => {
+    const mine = lang.filter((b) => b.kind === t)
+    return mine.length > 0 && mine.every((b) => b.words.length && get(`${pre}lb_${b.id}_m`) !== null && (json(`lb_${b.id}_seen`) || []).length >= b.words.length)
+  }
+  return [test('R') && 'reading', test('L') && 'listening', boxes('R') && 'lb_reading', boxes('L') && 'lb_listening'].filter(Boolean)
 }

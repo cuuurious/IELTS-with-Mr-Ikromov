@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { markWriting, writingContext } from '../../lib/writingAi'
+import { markWriting, portContext, writingContext } from '../../lib/writingAi'
 import PageFrame, { deleteDraft, forgetAutosave } from './PageFrame'
 import { createPortal } from 'react-dom'
 import { dropQueued, flushHandIns, isAuthError, isNetworkError, queueHandIn } from '../../lib/handinQueue'
 import { fetchPage } from '../../lib/fetchPage'
 import NativePage from '../practice/NativePage'
-import { NATIVE_RE, checkOnServer, clearNativeDraft, fetchExtras, workshopWordsSource, isAnswered, loadNativeDraft, nativeContent, questionNumbers, saveNativeDraft, serverCanMark, toServerAnswers } from '../../lib/nativePages'
+import PortedPage from '../practice/PortedPage'
+import { forgetPort } from '../practice/portStore'
+import { dropLessonDraft, flushLessonDraft, loadLessonDraft, sendLessonDraft } from '../../lib/lessonDraft'
+import { NATIVE_RE, PORT_RE, SITE_PROJECT_URL, checkOnServer, clearNativeDraft, fetchExtras, workshopWordsSource, isAnswered, isLesson, lessonProgress, loadNativeDraft, nativeContent, questionNumbers, saveNativeDraft, serverCanMark, toServerAnswers } from '../../lib/nativePages'
 import WritingFeedback from './WritingFeedback'
 import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate, workshopDoneList } from '../../lib/workshopGate'
 
@@ -28,7 +31,6 @@ import { needsWorkshop, openWorkshop, saveWorkshopWords, useWorkshopGate, worksh
 // Shadowing pages stream their video from the project's storage. They were written with the
 // first project's address; after the move to Frankfurt the site's own address is used instead.
 const OLD_PROJECT_URL = 'https://grdfwleehlgoooizyowz.supabase.co'
-const SITE_PROJECT_URL = String(import.meta.env.VITE_SUPABASE_URL || OLD_PROJECT_URL).replace(/\/+$/, '')
 export const PASS_PERCENT = 70
 
 export const HELPER = `<script>(function(){
@@ -37,7 +39,7 @@ try{window.localStorage.getItem('x')}catch(e){var mk=function(){var d={};return{
 function qsNow(){var out=[];try{document.querySelectorAll('#answerReviewList .answer-item').forEach(function(el){var b=el.querySelector('b');var n=parseInt(((b&&b.textContent)||'').replace(/[^0-9]/g,''),10);if(n)out.push({n:n,ok:!el.classList.contains('wrong')})});if(!out.length)document.querySelectorAll('#res-details .res-row').forEach(function(el){var n=parseInt(((el.querySelector('.res-num')||{}).textContent||''),10);if(n)out.push({n:n,ok:el.classList.contains('is-correct')||el.classList.contains('is-right')})});if(!out.length&&Array.isArray(window._det))window._det.forEach(function(d){if(d&&d[3]!==null&&d[3]!==undefined)out.push({n:+d[0],ok:!!d[3]})})}catch(_){}return out.slice(0,80)}
 var last='';function post(s,m,parts){s=+s;m=+m;if(!(m>0)||s<0||s>m)return;var qs=qsNow();var k=s+'/'+m+'|'+JSON.stringify(parts||[])+'|'+qs.length;if(k===last)return;last=k;parent.postMessage({type:'ielts-workshop-score',score:s,max:m,parts:parts||[],qs:qs},'*')}
 window.reportScore=function(s,m){post(s,m,[])};
-function t1(){return document.getElementById('answer')&&document.getElementById('scoreTot')&&document.getElementById('results')}function t1Res(){var r=t1();return r&&getComputedStyle(r).display!=='none'}var t1Last='';function scan(){if(window.__ieltsExplicitScore)return;if(document.getElementById('essay')&&document.getElementById('workshopView'))return;if(t1()){if(t1Res()){var g=parseInt(document.getElementById('scoreNum').textContent,10),tt=parseInt(document.getElementById('scoreTot').textContent,10);if(tt>0&&g+'/'+tt!==t1Last){t1Last=g+'/'+tt;parent.postMessage({type:'ielts-writing-check',got:g,tot:tt},'*')}}return}var sb=document.getElementById('scoreBig');if(sb){if(sb.offsetParent!==null){var tm=((sb.parentElement&&sb.parentElement.innerText)||'').match(/out\\s+of\\s+(\\d{1,3})/i);if(tm)post(parseInt(sb.textContent,10),+tm[1],[])}return}var rs=document.querySelector('.rcx-scorerow');if(rs){if(rs.offsetParent!==null){var bx=rs.querySelectorAll('.rcx-sbox .num');if(bx.length>1)post(parseInt(bx[0].textContent,10),parseInt(bx[1].textContent,10),[])}return}
+function t1(){return document.getElementById('answer')&&window.backToEdit&&document.getElementById('results')}function t1Res(){var r=t1();return r&&getComputedStyle(r).display!=='none'}function scan(){if(window.__ieltsExplicitScore)return;if(document.getElementById('essay')&&document.getElementById('workshopView'))return;if(t1())return;var sb=document.getElementById('scoreBig');if(sb){if(sb.offsetParent!==null){var tm=((sb.parentElement&&sb.parentElement.innerText)||'').match(/out\\s+of\\s+(\\d{1,3})/i);if(tm)post(parseInt(sb.textContent,10),+tm[1],[])}return}var rs=document.querySelector('.rcx-scorerow');if(rs){if(rs.offsetParent!==null){var bx=rs.querySelectorAll('.rcx-sbox .num');if(bx.length>1)post(parseInt(bx[0].textContent,10),parseInt(bx[1].textContent,10),[])}return}
 var t=(document.body&&document.body.innerText)||'';var found=[];var m;
 var re=/(score|result|correct|marks?|points?|you got|natija|ball|to'g'ri)[^0-9]{0,30}?(\\d{1,3})\\s*(?:\\/|out of|of|dan)\\s*(\\d{1,3})/ig;
 while((m=re.exec(t)))found.push({s:+m[2],m:+m[3],at:m.index,label:t.slice(Math.max(0,m.index-30),m.index+m[0].length).replace(/\\s+/g,' ').trim()});
@@ -253,7 +255,6 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   const [texts, setTexts] = useState([]) // typed answers (Writing pages)
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(null)
-  const [check, setCheck] = useState(null) // Task 1 self-check: { got, tot }
   const [hasSubmit, setHasSubmit] = useState(false) // the page has its own Submit
   const [ask, setAsk] = useState(false) // 'Hand in without Submit?' sheet
   // Until migration_150 is run on the database the new functions do not exist: then the page keeps the old
@@ -281,36 +282,57 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   const [receipt, setReceipt] = useState(null) // { at, score, max, attempt_no, pending }
   // The site's own screen for this page (2026-12-19): 'checking' | 'on' | 'off'. 'on' only when the page has
   // site content AND the server can mark it; otherwise the old HTML page is shown as before.
+  const draftId = task.extra ? null : task.id
   const nativeCandidate = !task.extra && NATIVE_RE.test(task.html_url || '')
-  const [nativeState, setNativeState] = useState(nativeCandidate ? 'checking' : 'off')
+  const portCandidate = PORT_RE.test(task.html_url || '')
+  const [port, setPort] = useState(null) // a page with its own script (Writing, lessons, Shadowing)
+  const portBack = useRef(null)
+  const [nativeState, setNativeState] = useState(nativeCandidate || portCandidate ? 'checking' : 'off')
   const [native, setNative] = useState(null)
   const [nativeAns, setNativeAns] = useState({})
   const [nativeReview, setNativeReview] = useState(null)
+  const [tooLow, setTooLow] = useState(false) // a lesson handed in under the pass mark
+  const [tryNo, setTryNo] = useState(0)
   useEffect(() => {
     if (nativeState !== 'checking') return undefined
+    if (portCandidate) {
+      let live = true
+      nativeContent(task.html_url).then((content) => {
+        if (!live) return
+        if (content?.kind === 'port') setPort(content)
+        setNativeState(content?.kind === 'port' ? 'on' : 'off')
+      })
+      return () => {
+        live = false
+      }
+    }
     if (!serverChecked) {
       setNativeState('off')
       return undefined
     }
     if (!opened) return undefined
     let cancelled = false
-    Promise.all([nativeContent(task.html_url), serverCanMark(task.html_url)]).then(([content, can]) => {
+    Promise.all([nativeContent(task.html_url), serverCanMark(task.html_url)]).then(async ([content, can]) => {
+      // Lessons take days: the newest copy of the work wins, from this device or from another one.
+      const saved = content && can && isLesson(content) && draftId ? await loadLessonDraft(studentId, task.html_url, draftId) : loadNativeDraft(studentId, task.html_url)
       if (cancelled) return
       if (content && can) {
         rawRef.current = workshopWordsSource(content) // Workshop words -> My words, as with the old pages
         setNative(content)
-        setNativeAns(loadNativeDraft(studentId, task.html_url))
+        setNativeAns(saved)
         setNativeState('on')
       } else setNativeState('off')
     })
     return () => {
       cancelled = true
     }
-  }, [nativeState, serverChecked, opened, task.html_url, studentId])
+  }, [nativeState, portCandidate, serverChecked, opened, task.html_url, studentId, draftId])
   const onNativeAns = (next) => {
     setNativeAns(next)
     saveNativeDraft(studentId, task.html_url, next)
+    if (draftId && isLesson(native)) sendLessonDraft(draftId, next)
   }
+  useEffect(() => () => flushLessonDraft(), [])
   // Shadowing Studio pages: the student records their voice, so the frame
   // is given the microphone (these pages are our own files).
   const isShadow = /\/practice\/shadowing\//.test(task.html_url || '')
@@ -356,17 +378,16 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   }, [task.html_url, isShadow, isFullReading, studentId, nativeState])
 
   useEffect(() => {
-    const onMessage = (e) => {
-      const d = e.data
-      if (d && d.type === 'ielts-workshop-score' && Number(d.max) > 0) setScore({ score: Number(d.score), max: Number(d.max), parts: Array.isArray(d.parts) ? d.parts.slice(0, 8) : [], qs: cleanQs(d.qs) })
-      if (d && d.type === 'ielts-has-submit') setHasSubmit(true)
-      if (d && d.type === 'ielts-progress' && Number(d.total) > 0) setProgress({ done: Math.min(Number(d.done) || 0, Number(d.total)), total: Number(d.total) })
-      if (d && d.type === 'ielts-writing-check' && Number(d.tot) > 0) setCheck({ got: Number(d.got) || 0, tot: Number(d.tot) })
-      if (d && d.type === 'ielts-workshop-text' && Array.isArray(d.texts)) setTexts(d.texts.slice(0, 4).map((t) => ({ id: String(t.id || '').slice(0, 40), text: String(t.text || '').slice(0, 20000) })))
-    }
+    const onMessage = (e) => onPageMessage.current(e.data)
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [])
+  const onPageMessage = useRef((d) => {
+      if (d && d.type === 'ielts-workshop-score' && Number(d.max) > 0) setScore({ score: Number(d.score), max: Number(d.max), parts: Array.isArray(d.parts) ? d.parts.slice(0, 8) : [], qs: cleanQs(d.qs) })
+      if (d && d.type === 'ielts-has-submit') setHasSubmit(true)
+      if (d && d.type === 'ielts-progress' && Number(d.total) > 0) setProgress({ done: Math.min(Number(d.done) || 0, Number(d.total)), total: Number(d.total) })
+      if (d && d.type === 'ielts-workshop-text' && Array.isArray(d.texts)) setTexts(d.texts.slice(0, 4).map((t) => ({ id: String(t.id || '').slice(0, 40), text: String(t.text || '').slice(0, 20000) })))
+  })
 
   // Writing pages (Task 1 / Task 2 essays): no score, the essay itself is
   // what is handed in (2026-11-05). The AI marks it after hand-in.
@@ -443,7 +464,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   }, [isWriting, isExtra, task.id])
 
   const runMarking = async (attemptId, results) => {
-    const ctx = writingContext(rawRef.current, task.html_url)
+    const ctx = port ? await portContext(port) : writingContext(rawRef.current, task.html_url)
     setFb({ id: attemptId, results: { ...results, ai: { status: 'processing', task: ctx.task } } })
     setShowFb(true)
     const res = await markWriting(attemptId, ctx, isExtra)
@@ -459,9 +480,14 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       openWorkshop()
       return
     }
+    const lesson = isLesson(native) ? lessonProgress(native, nativeAns) : null
+    if (lesson && lesson.done < lesson.total) {
+      setError(`${lesson.done} of ${lesson.total} exercises finished. Finish every exercise, then hand in.`)
+      return
+    }
     setSaving(true)
     setError('')
-    const args = { p_task_id: task.id, p_score: null, p_max: null, p_details: { answers: toServerAnswers(native, nativeAns), screen: 'site' } }
+    const args = { p_task_id: task.id, p_score: null, p_max: null, p_details: { answers: toServerAnswers(native, nativeAns), screen: 'site', ...(lesson ? { progress: lesson } : {}) } }
     const { data, error: rpcError } = await supabase.rpc('submit_homework_score2', args).then(
       (r) => r,
       (err) => ({ data: null, error: err })
@@ -475,10 +501,13 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
         return
       }
       setError(rpcError.message)
+      // In a lesson the first answers count, so a low score can only change with a new start.
+      setTooLow(Boolean(lesson) && /accepted from \d+%/.test(rpcError.message || ''))
       return
     }
     dropQueued(task.id)
     clearNativeDraft(studentId, task.html_url)
+    if (lesson) dropLessonDraft(draftId)
     const row = Array.isArray(data) ? data[0] : data
     setDone(row || { attempt_no: 1 })
     setReceipt({ at: new Date(), score: row?.score ?? null, max: row?.max_score ?? null, attempt_no: row?.attempt_no || 1 })
@@ -491,6 +520,13 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     setNativeReview(null)
     setNativeAns({})
     setDone(null)
+    if (tooLow) {
+      clearNativeDraft(studentId, task.html_url)
+      dropLessonDraft(draftId)
+      setTooLow(false)
+      setError('')
+      setTryNo((n) => n + 1)
+    }
   }
 
   const handIn = async (force = false) => {
@@ -532,8 +568,8 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       // Writing has no score: the teacher marks the essay itself.
       p_score: score && !isWriting ? score.score : null,
       p_max: score && !isWriting ? score.max : null,
-      p_details: texts.length || score?.parts?.length || score?.qs?.length || check || progress
-        ? { texts, parts: isWriting ? [] : score?.parts || [], qs: isWriting ? [] : score?.qs || [], ...(check ? { check } : {}), ...(progress ? { progress } : {}) }
+      p_details: texts.length || score?.parts?.length || score?.qs?.length || progress
+        ? { texts, parts: isWriting ? [] : score?.parts || [], qs: isWriting ? [] : score?.qs || [], ...(progress ? { progress } : {}) }
         : null,
     }
     const rpcName = serverChecked ? 'submit_homework_score2' : 'submit_homework_score'
@@ -561,7 +597,8 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       return
     }
     dropQueued(task.id)
-    forgetAutosave(studentId, html) // handed in: the next try starts clean
+    if (port) forgetPort(studentId, port) // handed in: the next try starts clean
+    else forgetAutosave(studentId, html)
     deleteDraft(task.id)
     if (isFullReading) {
       try {
@@ -578,7 +615,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     onChanged?.()
     // Writing: the AI marks the essay (about a minute).
     const essayWords = texts.length ? texts[0].text.trim().split(/\s+/).filter(Boolean).length : 0
-    if (isWriting && row?.id && essayWords >= 20 && aiOnRef.current !== false) runMarking(row.id, { texts, ...(check ? { check } : {}) })
+    if (isWriting && row?.id && essayWords >= 20 && aiOnRef.current !== false) runMarking(row.id, { texts })
   }
 
   const words = texts.length ? texts[0].text.trim().split(/\s+/).filter(Boolean).length : 0
@@ -586,10 +623,12 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   const nativeDone = native ? questionNumbers(native).filter((q) => isAnswered(native, nativeAns, q)).length : 0
   const status = native && !done && gate.on && !gate.complete
     ? `${gate.label} — finish the Workshop's word parts, then hand in.`
+    : isLesson(native) && !done
+    ? `${lessonProgress(native, nativeAns).done} of ${lessonProgress(native, nativeAns).total} exercises finished. Finish every exercise, then hand in. Your first answers count.`
     : native && !done
     ? `${nativeDone} of ${nativeTotal} answered — press Hand in when you finish. Your answers are marked by the site.`
     : native && nativeReview
-    ? `${nativeReview.score} / ${nativeReview.max} — look at your answers below.`
+    ? isLesson(native) ? `${nativeReview.score} / ${nativeReview.max} right first time.` : `${nativeReview.score} / ${nativeReview.max} — look at your answers below.`
     : done?.pending
     ? 'Saved on this device — it is sent as soon as the internet is back.'
     : done
@@ -600,7 +639,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       : 'Handed in as a retake. Your first try still counts.'
     : isWriting
       ? words
-        ? `${words} words${check ? ` · self-check ${check.got}/${check.tot}` : ''} — press Hand in when you finish. Your essay is sent with it.`
+        ? `${words} words — press Hand in when you finish. Your essay is sent with it.`
         : 'Write your essay in the page, then press Hand in.'
       : serverChecked && progress && progress.done < progress.total
       ? `${progress.done} of ${progress.total} exercises finished — finish every exercise, then hand in.`
@@ -616,7 +655,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
 
   // Leaving with an essay that was never handed in loses it.
   const leave = () => {
-    if (isWriting && words > 0 && !done && !window.confirm('Your essay is not handed in yet. Leave and lose it?')) return false
+    if (isWriting && words > 0 && !done && !window.confirm(port ? 'Your essay is not handed in yet. It is saved, so you can come back and finish it. Leave now?' : 'Your essay is not handed in yet. Leave and lose it?')) return false
     onClose?.()
     return true
   }
@@ -626,7 +665,8 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     <PageFrame
       title={task.title || 'Practice page'}
       kicker={isExtra ? 'Extra task' : 'Homework'}
-      html={native ? null : html}
+      html={native || port ? null : html}
+      bodyBack={port ? portBack : null}
       mic={isShadow || isFullReading || pageMic}
       draftId={isExtra ? null : task.id}
       error={error}
@@ -636,7 +676,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       status={showFb ? 'AI feedback on your hand-in' : status}
       cover={showFb && fb ? <FeedbackCover fb={fb} onBack={() => setShowFb(false)} onRetry={() => runMarking(fb.id, fb.results)} /> : null}
       onCloseCover={() => setShowFb(false)}
-      body={native ? <NativePage content={native} answers={nativeAns} onChange={onNativeAns} review={nativeReview} locked={saving || (!!done && !nativeReview)} workshopDone={workshopDoneList(task.html_url, studentId)} loadExtras={() => fetchExtras(task.html_url)} /> : null}
+      body={native ? <NativePage key={tryNo} content={native} answers={nativeAns} onChange={onNativeAns} review={nativeReview} locked={saving || (!!done && !nativeReview)} workshopDone={workshopDoneList(task.html_url, studentId)} loadExtras={() => fetchExtras(task.html_url)} /> : port ? <PortedPage content={port} studentId={studentId} draftId={isExtra ? null : task.id} onMessage={onPageMessage.current} locked={!!done} back={portBack} /> : null}
       action={
         <>
           {fb && !showFb && (
@@ -668,12 +708,12 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
           ) : (
             <button
               type="button"
-              onClick={() => (native && nativeReview ? retryNative() : handIn())}
-              disabled={saving || (!html && !native)}
+              onClick={() => (native && (nativeReview || tooLow) ? retryNative() : handIn())}
+              disabled={saving || (!html && !native && !port)}
               title={status}
               className="focus-ring h-10 shrink-0 rounded-[12px] bg-saffron px-3.5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:px-5"
             >
-              {saving ? 'Handing in…' : native && nativeReview ? 'Try again' : done ? '✓ Hand in again' : 'Hand in'}
+              {saving ? 'Handing in…' : native && nativeReview ? 'Try again' : tooLow ? 'Start again' : done ? '✓ Hand in again' : 'Hand in'}
             </button>
           )}
         </>

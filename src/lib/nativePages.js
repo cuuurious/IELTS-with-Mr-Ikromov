@@ -36,7 +36,10 @@ export async function nativeContent(url) {
       const r = await fetch(nativeJsonUrl(clean), { cache: 'no-cache' })
       if (r.ok) {
         const data = await r.json()
-        return data && Array.isArray(data.parts) ? data : null
+        // Listening content has `parts`; Reading content has `passage` + `questions` (2026-12-29: Reading was
+        // refused here, so its site screens never opened).
+        const ok = data && (Array.isArray(data.parts) || (data.kind === 'reading' && data.passage && data.questions) || ((data.kind === 'grammar' || data.kind === 'vocabulary') && data.body && data.exercises) || (data.kind === 'port' && data.engine && data.body !== undefined))
+        return ok ? data : null
       }
       if (r.status === 404) return null
     } catch {
@@ -80,11 +83,20 @@ export async function checkOnServer(url, answers) {
   return data
 }
 
-export { isAnswered, questionNumbers, toServerAnswers } from './nativeAnswers'
+export { isAnswered, isLesson, lessonProgress, questionNumbers, toServerAnswers } from './nativeAnswers'
 
 /** Page folders that have a site screen (the index decides page by page). */
-// Folders with a site screen: Listening parts and pre-tests, Reading by question type (2026-12-19).
-export const NATIVE_RE = /^\/practice\/(listening\/part-[1-4]|listening-pretest|reading)\//
+// Folders with a site screen: Listening parts and pre-tests, Reading by question type (2026-12-19), single Reading passages and full Reading tests, Grammar lessons, Vocabulary units (2026-12-29).
+export const NATIVE_RE = /^\/practice\/(listening\/part-[1-4]|listening-pretest|reading|reading-single|reading-full|grammar|vocabulary|vocabulary-advanced)\//
+
+/**
+ * Pages with a script of their own (2026-12-29): Writing tasks and lessons, Writing Lab, Shadowing. They need no
+ * answers on the server; their screen is PortedPage and they talk to the site as the old pages did.
+ */
+export const PORT_RE = /^\/practice\/(writing|task1-lessons|task2-lessons|writing-lab|shadowing)\//
+
+// The videos were written with the first project's address; the site's own project is used instead.
+export const SITE_PROJECT_URL = String(import.meta.env?.VITE_SUPABASE_URL || 'https://grdfwleehlgoooizyowz.supabase.co').replace(/\/+$/, '')
 
 /** Answers kept on this device while the student works (a phone may reload the page). */
 const draftKey = (who, url) => `ielts-native:${who || 'me'}:${cleanUrl(url)}`
@@ -95,6 +107,14 @@ export function loadNativeDraft(who, url) {
     return d && Date.now() - (d.at || 0) < 14 * 86400000 ? d.ans || {} : {}
   } catch {
     return {}
+  }
+}
+/** When this device's copy was last saved (0 = there is none). */
+export function nativeDraftTime(who, url) {
+  try {
+    return JSON.parse(localStorage.getItem(draftKey(who, url)) || 'null')?.at || 0
+  } catch {
+    return 0
   }
 }
 export function saveNativeDraft(who, url, ans) {
