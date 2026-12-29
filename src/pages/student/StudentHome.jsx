@@ -1,10 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { WishGoal } from '../../components/coins/RewardsShop'
-import { WarmupCard } from '../../components/speaking/SpeakingWarmup'
-import { NotebookCard } from '../../components/notebook/MistakeNotebook'
-import { GrammarCard } from '../../components/grammar/GrammarCards'
-import BandForecast from '../../components/progress/BandForecast'
-import { openCard, usePlanExtras } from '../../lib/planExtras'
 import { supabase } from '../../lib/supabaseClient'
 import { roundOverallBand, formatBand } from '../../lib/ieltsBands'
 import {
@@ -14,12 +8,14 @@ import {
   formatDue,
   STATE_PILL,
 } from '../../lib/skills'
-import SkillArt, { SkillIcon, VocabArt } from '../../components/SkillArt'
+import { SkillIcon } from '../../components/SkillArt'
 import TargetBandModal from '../../components/TargetBandModal'
-import { LearningCurve, PracticeTime, WordOfTheDay, useStudyActivity } from './HomeExtras'
 import { firstNameOf } from '../../lib/names'
-import { qtypeLabel } from '../../lib/questionTypes'
 import { CourseTodayCard } from '../../components/course/CourseTodayCard'
+import { buddyGet, loadPath, myPref } from '../../lib/fcourse'
+import BuddyFigure from '../../components/foundation/BuddyFigure'
+import { todayOf } from '../../components/foundation/LessonMap'
+import { BUDDY } from '../../components/foundation/Buddies'
 
 /*
  * STUDENT HOME — "Study room" design (approved 2026-10-05).
@@ -297,6 +293,60 @@ function Card({ className = '', children, ...rest }) {
   )
 }
 
+/* ---------- Foundation course card for the simple home page (29 Dec 2026) ---------- */
+function FoundationHomeCard({ onOpen }) {
+  const [info, setInfo] = useState(null)
+  useEffect(() => {
+    let alive = true
+    Promise.all([loadPath(), myPref().catch(() => ({})), buddyGet().catch(() => null)])
+      .then(([path, pref, look]) => {
+        if (!alive) return
+        const rows = path || []
+        const join = rows.find((l) => l.state !== 'catchup')?.lesson || 1
+        setInfo({
+          started: rows.length > 0,
+          today: todayOf(rows),
+          done: rows.filter((l) => l.lesson >= join && l.finished).length,
+          total: 37 - join,
+          stars: rows.reduce((s, l) => s + (l.points || 0), 0),
+          buddy: BUDDY[pref?.buddy] || null,
+          pet: pref?.buddy,
+          look,
+        })
+      })
+      .catch(() => alive && setInfo({ started: false }))
+    return () => { alive = false }
+  }, [])
+  const B = info?.buddy
+  const Draw = B?.Draw
+  return (
+    <button type="button" onClick={onOpen}
+      className={`focus-ring group relative flex min-h-[190px] flex-col overflow-hidden rounded-[20px] border border-line bg-panel p-5 text-left ${Draw ? 'pr-28 sm:pr-36' : ''} transition hover:-translate-y-0.5 hover:shadow-md`}>
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5 bg-[linear-gradient(90deg,#1d3f8f,#12a5a3)]" />
+      <span className="text-[13px] font-extrabold text-brass">IELTS Foundation</span>
+      <span className="mt-1 font-brand text-[22px] font-semibold leading-tight">
+        {!info ? 'Loading…' : !info.started ? 'Starts soon' : `Lesson ${info.today}`}
+      </span>
+      <span className="mt-1 text-[14px] font-semibold text-mist">
+        {!info ? '' : !info.started ? 'Your teacher opens it when your group begins.' : `${info.done} of ${info.total} lessons finished · ${info.stars.toLocaleString('en-US')} stars`}
+      </span>
+      {info?.started && (
+        <span className="mt-3 h-2 w-full max-w-[260px] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
+          <span className="block h-full rounded-full bg-reading" style={{ width: `${Math.round((info.done / Math.max(1, info.total)) * 100)}%` }} />
+        </span>
+      )}
+      <span className="mt-auto inline-flex h-11 w-fit items-center rounded-[14px] bg-saffron px-5 pt-0 text-[15px] font-extrabold text-onsaffron">
+        {info?.started ? 'Open my map' : 'Open'}
+      </span>
+      {Draw && (
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 h-[96px] w-[96px] sm:h-[130px] sm:w-[130px]">
+          {info.look ? <BuddyFigure id="hc" pet={info.pet} fed={info.look.fed} worn={info.look.worn} shine={info.look.shine} className="h-full w-full" /> : <Draw />}
+        </span>
+      )}
+    </button>
+  )
+}
+
 export default function StudentHome({
   profile,
   groups,
@@ -308,15 +358,17 @@ export default function StudentHome({
   onNavigate,
   onOpenMockCenter,
   onOpenCourse,
+  inFoundation = false,
+  onOpenFoundation,
 }) {
-  const bands = useReleasedBands(profile?.id)
+  /*
+   * SIMPLE HOME (29 Dec 2026, Jasur: "we have to simplify the home page of student ... seem so complicated").
+   * Only three things: a greeting, the student's courses (Foundation, Intensive, Homework) and missed work.
+   * Today's plan, daily habit cards, charts and extra tiles were removed; those screens are still in the menu.
+   */
   const [targetOpen, setTargetOpen] = useState(false)
-  const words = useWordsDue(profile?.id)
-  const extras = usePlanExtras(profile?.id)
+  const bands = useReleasedBands(profile?.id)
   const feedback = useLatestFeedback(profile?.id)
-  const activity = useStudyActivity(profile?.id)
-  const mock = useMockStatus(profile?.id)
-  const weakPractice = useWeakPractice(profile?.id)
 
   const now = useMemo(() => new Date(), [])
   const group = groups.find((g) => g.id === activeGroup)
@@ -330,464 +382,147 @@ export default function StudentHome({
       }),
     [homeworks, submissions, now]
   )
-
   const open = items.filter((i) => ['today', 'todo', 'overdue'].includes(i.state.key))
   const upcoming = open
     .filter((i) => i.state.key !== 'overdue')
     .sort((a, b) => new Date(a.hw.due_date || 8.64e15) - new Date(b.hw.due_date || 8.64e15))
-  // Missed work has its own strip now (2026-10-14), so the big card
-  // is always the next thing still to come.
-  const hero = upcoming[0] || null
-
-  const rest = [
-    ...upcoming.filter((i) => i !== hero),
-    ...items.filter((i) => ['sent', 'late', 'marked'].includes(i.state.key)),
-  ].slice(0, 4)
-
-  const skillRows = ['listening', 'reading', 'writing', 'speaking'].map((key) => ({
-    skill: SKILLS[key],
-    band: bands ? bands[key] : null,
-  }))
-
+  const next = upcoming[0] || null
   const overdue = open
     .filter((i) => i.state.key === 'overdue')
     .sort((a, b) => new Date(b.hw.due_date) - new Date(a.hw.due_date))
-  const weekEnd = new Date(now.getTime() + 7 * 86400000)
-  const dueThisWeek = upcoming.filter((i) => !i.hw.due_date || new Date(i.hw.due_date) <= weekEnd).length
   const firstName = firstNameOf(profile?.full_name)
-
-  // Hand-in record: deadlines that closed in the last 30 days.
-  const record = items
-    .filter((i) => i.hw.due_date && new Date(i.hw.due_date) < now && now - new Date(i.hw.due_date) <= 30 * 86400000)
-    .reduce(
-      (acc, i) => {
-        if (i.state.key === 'overdue') acc.missed += 1
-        else if (i.state.key === 'late') acc.late += 1
-        else acc.onTime += 1
-        return acc
-      },
-      { onTime: 0, late: 0, missed: 0 }
-    )
-  const recordTotal = record.onTime + record.late + record.missed
-  const recordPct = recordTotal ? Math.round(((record.onTime + record.late) / recordTotal) * 100) : null
-  const mockMeta = mock ? MOCK_STATUS[mock.kind] : null
+  const hasBands = bands && ['listening', 'reading', 'writing', 'speaking'].some((k) => bands[k] != null)
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      {/* TODAY — lapis band with the girih pattern (Registan look, 2026-10-16) */}
-      <section aria-label="Today" className="registan-band lg:col-span-12 rounded-[28px] px-5 py-7 sm:px-9 sm:py-9">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="font-brand text-[28px] font-semibold leading-[1.12] tracking-[-0.02em] text-onband sm:text-[40px]">
-                {greetingFor(now)}{firstName ? `, ${firstName}` : ''}
-              </h1>
-              <p className="mt-2 text-[16px] text-onband-dim sm:text-[17px]">
-                {group
-                  ? [
-                      dueThisWeek ? `${dueThisWeek} to do this week` : 'Nothing due this week',
-                      overdue.length ? `${overdue.length} missed` : null,
-                      words.streak > 1 ? `${words.streak}-day word streak` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : 'You’re not in a group yet'}
-              </p>
-            </div>
-            {groups.length > 1 ? (
-              <div role="group" aria-label="Group" className="flex max-w-full overflow-x-auto rounded-[12px] bg-white/10 p-1">
-                {groups.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => onSelectGroup(g.id)}
-                    className={`focus-ring h-9 shrink-0 rounded-[9px] px-3.5 text-sm font-bold transition-colors ${
-                      g.id === activeGroup ? 'bg-[#e6a33a] text-[#17213a]' : 'text-onband-dim hover:text-onband'
-                    }`}
-                  >
-                    {g.name}
-                  </button>
-                ))}
-              </div>
-            ) : group ? (
-              <span className="rounded-[10px] bg-[#e6a33a] px-3 py-1.5 text-sm font-extrabold text-[#17213a]">
-                {/^\d+$/.test((group.name || '').trim()) ? `Group ${group.name.trim()}` : group.name}
-              </span>
-            ) : null}
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
+      {/* GREETING */}
+      <section aria-label="Welcome" className="registan-band rounded-[28px] px-5 py-6 sm:px-8 sm:py-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-brand text-[26px] font-semibold leading-tight tracking-[-0.02em] text-onband sm:text-[34px]">
+              {greetingFor(now)}{firstName ? `, ${firstName}` : ''}
+            </h1>
+            <p className="mt-1.5 text-[15px] text-onband-dim sm:text-[16px]">
+              {!group ? 'You’re not in a group yet' : upcoming.length ? `${upcoming.length} homework${upcoming.length === 1 ? '' : 's'} to do` : 'No homework waiting. Well done!'}
+            </p>
           </div>
-
-          {hero ? (
-            <div className="tile-cut flex flex-col gap-4 bg-[#f6f5f1] p-5 text-[#17213a] sm:flex-row sm:items-center sm:p-6">
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                  <span className="inline-flex items-center gap-1.5 text-[#2456b0]">
-                    <SkillIcon skill={hero.skill.key} className="h-4 w-4" />
-                    {hero.skill.key === 'general' ? 'Homework' : hero.skill.label}
-                  </span>
-                  <span className={hero.state.key === 'today' ? 'text-[#b23a48]' : 'text-[#55607a]'}>
-                    · due {formatDue(hero.hw.due_date, now).replace(/^Today/, 'today').replace(/^Tomorrow/, 'tomorrow')}
-                  </span>
-                  {upcoming.length > 1 && <span className="font-medium text-[#55607a]">· {upcoming.length - 1} more after this</span>}
-                </p>
-                <h2 className="mt-1.5 text-[22px] font-extrabold leading-tight text-[#17213a] sm:text-[24px]">{hero.hw.title}</h2>
-                {hero.hw.description && <p className="mt-1 line-clamp-2 text-[15px] leading-relaxed text-[#3a4560]">{hero.hw.description}</p>}
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenHomework(hero.hw.id)}
-                  className="focus-ring inline-flex h-12 items-center gap-2 rounded-[12px] bg-[#2456b0] px-5 text-[15px] font-bold text-white hover:bg-[#2a63c6]"
-                >
-                  {hero.skill.key === 'writing' ? 'Start writing' : hero.skill.key === 'speaking' ? 'Start recording' : 'Open homework'}
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          {groups.length > 1 ? (
+            <div role="group" aria-label="Group" className="flex max-w-full overflow-x-auto rounded-[12px] bg-white/10 p-1">
+              {groups.map((g) => (
+                <button key={g.id} type="button" onClick={() => onSelectGroup(g.id)}
+                  className={`focus-ring h-9 shrink-0 rounded-[9px] px-3.5 text-sm font-bold transition-colors ${g.id === activeGroup ? 'bg-[#e6a33a] text-[#17213a]' : 'text-onband-dim hover:text-onband'}`}>
+                  {g.name}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('homework')}
-                  className="focus-ring inline-flex h-12 items-center rounded-[12px] border-2 border-[#2456b0] px-4 text-[15px] font-bold text-[#2456b0] hover:bg-[#2456b0] hover:text-white"
-                >
-                  All homework
-                </button>
-              </div>
+              ))}
             </div>
-          ) : (
-            <div className="tile-cut flex flex-col gap-3 bg-[#f6f5f1] p-5 text-[#17213a] sm:flex-row sm:items-center sm:p-6">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[22px] font-extrabold text-[#17213a]">
-                  {!group ? 'You’re not in a group yet' : overdue.length ? 'No new homework right now' : 'You’re up to date'}
-                </h2>
-                <p className="mt-1 text-[15px] text-[#3a4560]">
-                  {group
-                    ? overdue.length
-                      ? 'A good moment to catch up on the missed work below.'
-                      : 'Nothing is waiting for you right now. Revise some words or look back at your marked work.'
-                    : 'Ask Mr Ikromov to add you to a group, and your homework will appear here.'}
-                </p>
-              </div>
-              {group && (
-                <button
-                  type="button"
-                  onClick={() => (overdue.length ? onOpenHomework(overdue[0].hw.id) : onNavigate('wordlists'))}
-                  className="focus-ring inline-flex h-12 w-fit shrink-0 items-center rounded-[12px] bg-[#2456b0] px-5 text-[15px] font-bold text-white hover:bg-[#2a63c6]"
-                >
-                  {overdue.length ? 'Catch up now' : 'Revise words'}
-                </button>
-              )}
-            </div>
-          )}
+          ) : group ? (
+            <span className="rounded-[10px] bg-[#e6a33a] px-3 py-1.5 text-sm font-extrabold text-[#17213a]">
+              {/^\d+$/.test((group.name || '').trim()) ? `Group ${group.name.trim()}` : group.name}
+            </span>
+          ) : null}
         </div>
       </section>
 
-      {/* PRACTICE COURSE — only students the teacher enrolled see this (2026-12-18) */}
-      {onOpenCourse && (
-        <div className="lg:col-span-12 empty:hidden">
-          <CourseTodayCard studentId={profile?.id} onOpen={onOpenCourse} />
-        </div>
-      )}
-
       {/* MISSED WORK — can still be handed in late */}
       {overdue.length > 0 && (
-        <div className="tile-cut lg:col-span-12 flex flex-col gap-3 bg-urgent-tint px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-panel text-urgent">
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-            </span>
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-urgent">
-                {overdue.length === 1 ? '1 homework missed its deadline' : `${overdue.length} homeworks missed their deadline`}
-              </p>
-              <p className="truncate text-sm text-paper-dim">
-                You can still hand {overdue.length === 1 ? 'it' : 'them'} in late: {overdue.map((i) => i.hw.title).join(', ')}
-              </p>
-            </div>
+        <div className="flex flex-col gap-3 rounded-[20px] bg-urgent-tint px-5 py-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-extrabold text-urgent">
+              {overdue.length === 1 ? '1 homework missed its deadline' : `${overdue.length} homeworks missed their deadline`}
+            </p>
+            <p className="truncate text-sm text-paper-dim">You can still hand {overdue.length === 1 ? 'it' : 'them'} in late: {overdue.map((i) => i.hw.title).join(', ')}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenHomework(overdue[0].hw.id)}
-            className="focus-ring inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-panel px-4 text-sm font-semibold text-paper hover:bg-panel-2"
-          >
+          <button type="button" onClick={() => onOpenHomework(overdue[0].hw.id)}
+            className="focus-ring inline-flex h-10 shrink-0 items-center rounded-[14px] bg-panel px-4 text-sm font-extrabold text-paper hover:bg-panel-2">
             {overdue.length === 1 ? 'Do it now' : 'Start with the latest'}
           </button>
         </div>
       )}
 
-      {/* TODAY'S PLAN (2026-11-05) — a short to-do list for today:
-          homework due soonest, words to revise, one page for the weak spot. */}
-      {(() => {
-        const soon = upcoming.filter((i) => i.hw.due_date && new Date(i.hw.due_date) - now <= 2 * 86400000).slice(0, 3)
-        const plan = [
-          ...soon.map((i) => ({
-            key: i.hw.id,
-            skill: i.skill.key,
-            title: i.hw.title,
-            line: `Homework · due ${formatDue(i.hw.due_date, now)}`,
-            go: () => onOpenHomework(i.hw.id),
-            cta: 'Start',
-          })),
-          ...(words.due
-            ? [{ key: 'words', skill: 'vocab', title: `Revise ${words.due} ${words.due === 1 ? 'word' : 'words'}`, line: 'Word review · about 5 minutes', go: () => onNavigate('wordlists'), cta: 'Review' }]
-            : []),
-          // Daily habits (2026-11-05): warm-up, notebook, grammar cards.
-          ...(extras.warmup
-            ? [{ key: 'warmup', skill: 'speaking', title: 'Speaking warm-up', line: '3 questions · about 3 minutes', go: () => openCard('warmup'), cta: 'Start' }]
-            : []),
-          ...(extras.notebook
-            ? [{ key: 'notebook', skill: 'reading', title: `Fix ${Math.min(extras.notebook, 5)} ${Math.min(extras.notebook, 5) === 1 ? 'mistake' : 'mistakes'} from your notebook`, line: `${extras.notebook} waiting · Mistake notebook`, go: () => openCard('notebook'), cta: 'Fix' }]
-            : []),
-          ...(extras.grammar
-            ? [{ key: 'grammar', skill: 'writing', title: `Review ${Math.min(extras.grammar, 10)} grammar ${Math.min(extras.grammar, 10) === 1 ? 'mistake' : 'mistakes'}`, line: 'From your own writing and speaking · 2 minutes', go: () => openCard('grammar'), cta: 'Review' }]
-            : []),
-          ...(weakPractice
-            ? [{
-                key: 'weak',
-                skill: 'reading',
-                title: weakPractice.page ? `${qtypeLabel(weakPractice.qtype)} · ${weakPractice.page.title}` : `Practise ${qtypeLabel(weakPractice.qtype)}`,
-                line: `Your weak spot (${weakPractice.pct}%) · Practice shelf`,
-                go: () => onNavigate('books'),
-                cta: 'Practise',
-              }]
-            : []),
-        ]
-        return (
-          <section aria-labelledby="sh-plan" className="lg:col-span-12 rounded-[20px] border border-line bg-panel p-4 sm:p-5">
-            <div className="mb-3 flex items-baseline justify-between gap-2">
-              <h2 id="sh-plan" className="font-brand text-[18px] font-semibold text-brass">Today’s plan</h2>
-              <span className="text-xs font-bold text-mist">{plan.length ? `${plan.length} thing${plan.length === 1 ? '' : 's'} to do` : ''}</span>
+      {/* MY COURSES */}
+      <section aria-labelledby="sh-courses" className="flex flex-col gap-3">
+        <h2 id="sh-courses" className="font-brand text-[20px] font-semibold text-brass">My courses</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {inFoundation && <FoundationHomeCard onOpen={onOpenFoundation} />}
+
+          {/* HOMEWORK */}
+          <div className="relative flex min-h-[190px] flex-col overflow-hidden rounded-[20px] border border-line bg-panel p-5">
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5 bg-writing" />
+            <span className="text-[13px] font-extrabold text-writing">Homework</span>
+            {next ? (
+              <>
+                <span className="mt-1 line-clamp-2 font-brand text-[20px] font-semibold leading-tight">{next.hw.title}</span>
+                <span className={`mt-1 text-[14px] font-semibold ${next.state.key === 'today' ? 'text-coral' : 'text-mist'}`}>
+                  Due {formatDue(next.hw.due_date, now)}{upcoming.length > 1 ? ` · ${upcoming.length - 1} more after this` : ''}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="mt-1 font-brand text-[20px] font-semibold leading-tight">You’re up to date</span>
+                <span className="mt-1 text-[14px] font-semibold text-mist">New homework from Mr Ikromov will appear here.</span>
+              </>
+            )}
+            <div className="mt-auto flex flex-wrap gap-2 pt-4">
+              {next && (
+                <button type="button" onClick={() => onOpenHomework(next.hw.id)}
+                  className="focus-ring inline-flex h-11 items-center gap-1.5 rounded-[14px] bg-brass px-5 text-[15px] font-extrabold text-onbrass hover:brightness-110">
+                  <SkillIcon skill={next.skill.key} className="h-4 w-4" />
+                  {next.skill.key === 'writing' ? 'Start writing' : next.skill.key === 'speaking' ? 'Start recording' : 'Open homework'}
+                </button>
+              )}
+              <button type="button" onClick={() => onNavigate('homework')}
+                className="focus-ring inline-flex h-11 items-center rounded-[14px] border-2 border-brass px-4 text-[15px] font-extrabold text-brass hover:bg-brass hover:text-onbrass">
+                All homework
+              </button>
             </div>
-            {plan.length === 0 ? (
-              <p className="rounded-[14px] bg-panel-2 px-4 py-3 text-sm font-bold text-paper-dim">Nothing due today. Well done — a page from the Practice shelf keeps you sharp.</p>
-            ) : (
-              <ol className="flex flex-col gap-2">
-                {plan.map((p, n) => {
-                  const sk = SKILLS[p.skill] || SKILLS.reading
-                  return (
-                    <li key={p.key}>
-                      <button
-                        type="button"
-                        onClick={p.go}
-                        className="focus-ring flex w-full items-center gap-3 rounded-[14px] bg-panel-2 px-3 py-2.5 text-left transition hover:ring-1 hover:ring-brass/40"
-                      >
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-panel text-[13px] font-extrabold text-mist">{n + 1}</span>
-                        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${sk.tint || 'bg-panel'} ${sk.text || 'text-paper'}`}>
-                          <SkillIcon skill={p.skill} className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px] font-extrabold text-paper">{p.title}</span>
-                          <span className="block truncate text-xs font-semibold text-mist">{p.line}</span>
-                        </span>
-                        <span className={`shrink-0 rounded-[12px] px-3 py-1.5 text-xs font-extrabold bg-panel text-brass`}>{p.cta}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ol>
-            )}
-          </section>
-        )
-      })()}
-
-      {/* BANDS — one tile per skill */}
-      {/* Daily habits (2026-11-05): warm-up, mistake notebook, saving goal.
-          Cards that have nothing to show hide themselves. */}
-      <BandForecast studentId={profile?.id} className="lg:col-span-12" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-12">
-        <WarmupCard studentId={profile?.id} />
-        <NotebookCard studentId={profile?.id} />
-        <GrammarCard studentId={profile?.id} />
-        <WishGoal studentId={profile?.id} onOpen={() => onNavigate('courses')} />
-      </div>
-
-      <section aria-labelledby="sh-bands" className="lg:col-span-12 flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="sh-bands" className="font-brand text-[22px] font-semibold text-brass">Your bands</h2>
-          <button
-            type="button"
-            onClick={() => setTargetOpen(true)}
-            className="focus-ring rounded-lg px-1.5 py-0.5 text-[14px] text-mist hover:bg-panel-2 hover:text-paper"
-            title="Change your target band"
-          >
-            {target != null ? (
-              <>Target <strong className="font-extrabold text-paper">{formatBand(target)}</strong></>
-            ) : (
-              'Set your target'
-            )}
-          </button>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          {skillRows.map(({ skill, band }) => {
-            const tone = BAND_TILE[skill.key]
-            const gap = band != null && target != null ? target - band : null
-            return (
-              <div key={skill.key} className="tile-cut relative flex flex-col gap-1 overflow-hidden border border-line bg-panel px-4 pb-4 pt-5 text-paper">
-                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1.5 ${BAND_BAR[skill.key]}`} />
-                <span className={`flex items-center gap-1.5 text-[13px] font-bold ${tone}`}>
-                  <SkillIcon skill={skill.key} className="h-4 w-4" />
-                  {skill.label}
-                </span>
-                <span className={`font-brand text-[30px] font-semibold leading-tight tabular-nums ${band != null ? tone : 'text-mist'}`}>{band != null ? formatBand(band) : '–'}</span>
-                <span className="text-[12.5px] text-mist">
-                  {band == null ? 'After your first mock' : gap == null ? 'Set a target to compare' : gap <= 0 ? 'Target reached' : `${formatBand(gap)} to target`}
-                </span>
-              </div>
-            )
-          })}
-          <button
-            type="button"
-            onClick={onOpenMockCenter}
-            className="tile-cut registan-band col-span-2 flex flex-col justify-between gap-1 px-4 py-4 text-left text-white md:col-span-1"
-          >
-            <span className="text-[13px] font-bold">Overall</span>
-            <span className="font-brand text-[30px] font-semibold leading-tight tabular-nums">{bands?.overall != null ? formatBand(bands.overall) : '–'}</span>
-            <span className="text-[12.5px]">
-              {bands?.overall != null
-                ? `From your ${bands.releasedAt ? new Date(bands.releasedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'latest'} mock`
-                : 'Needs all four skills'}
-            </span>
-          </button>
-        </div>
-        {mockMeta && (
-          <button
-            type="button"
-            onClick={onOpenMockCenter}
-            className={`tile-cut tile-cut-sm focus-ring flex items-center gap-3 px-4 py-3 text-left ${mockMeta.tone}`}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-extrabold">{mockMeta.title}</span>
-              <span className="text-[12.5px] opacity-80">{mockMeta.body}</span>
-            </span>
-            <span className="shrink-0 text-[13px] font-extrabold underline-offset-2 hover:underline">{mockMeta.action} →</span>
-          </button>
+
+        {/* INTENSIVE IELTS — only students the teacher enrolled see this (2026-12-18) */}
+        {onOpenCourse && (
+          <div className="empty:hidden">
+            <CourseTodayCard studentId={profile?.id} onOpen={onOpenCourse} />
+          </div>
         )}
       </section>
 
-      {/* THIS WEEK */}
-      {rest.length > 0 && (
-        <>
-          <div className="lg:col-span-12 mt-1 flex items-baseline justify-between">
-            <h2 className="font-brand text-[22px] font-semibold text-brass">{rest.some((i) => ['today', 'todo'].includes(i.state.key)) ? 'Next up' : 'Recently handed in'}</h2>
-            <button type="button" onClick={() => onNavigate('homework')} className="focus-ring text-sm font-medium text-paper-dim hover:text-paper">
-              All homework
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-4">
-          {rest.map(({ hw, skill, state }) => (
-            <button
-              key={hw.id}
-              type="button"
-              onClick={() => onOpenHomework(hw.id)}
-              className="tile-cut tile-cut-lg focus-ring group flex flex-col overflow-hidden border border-line bg-panel text-left transition hover:brightness-[1.02]"
-            >
-              <div className={`flex h-[118px] items-center justify-center ${skill.tint}`}>
-                <SkillArt skill={skill.key} title={hw.title} className="h-[96px] w-[220px]" />
-              </div>
-              <div className="flex flex-1 flex-col gap-2 px-[18px] pb-[18px] pt-4">
-                <span className={`text-xs font-semibold ${skill.text}`}>{skill.key === 'general' ? 'Homework' : skill.label}</span>
-                <span className="text-base font-medium leading-snug text-paper line-clamp-2">{hw.title}</span>
-                <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
-                  <span className="text-[13px] text-mist">
-                    {['sent', 'late', 'marked'].includes(state.key)
-                      ? 'Sent'
-                      : hw.due_date
-                        ? `Due ${formatDue(hw.due_date, now)}`
-                        : 'No deadline'}
+      {/* BANDS + LATEST MARKING — small, only when there is something to show */}
+      {(hasBands || feedback) && (
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {hasBands && (
+            <button type="button" onClick={onOpenMockCenter} className="focus-ring flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5 text-left hover:shadow-md">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] font-extrabold text-brass">My latest mock</span>
+                <span className="text-[13px] text-mist">{target != null ? <>Target <b className="text-paper">{formatBand(target)}</b></> : ''}</span>
+              </span>
+              <span className="grid grid-cols-5 gap-2">
+                {['listening', 'reading', 'writing', 'speaking'].map((k) => (
+                  <span key={k} className="flex flex-col items-center rounded-[14px] bg-panel-2 py-2">
+                    <span className={`text-[11px] font-extrabold ${SKILLS[k].text}`}>{SKILLS[k].label.slice(0, 1)}</span>
+                    <span className="font-brand text-[18px] font-semibold tabular-nums">{bands[k] != null ? formatBand(bands[k]) : '–'}</span>
                   </span>
-                  <Pill state={state} />
-                </div>
-              </div>
+                ))}
+                <span className="registan-band flex flex-col items-center rounded-[14px] py-2 text-white">
+                  <span className="text-[11px] font-extrabold">All</span>
+                  <span className="font-brand text-[18px] font-semibold tabular-nums">{bands.overall != null ? formatBand(bands.overall) : '–'}</span>
+                </span>
+              </span>
             </button>
-          ))}
-          </div>
-        </>
+          )}
+          {feedback && (
+            <button type="button" onClick={() => onOpenHomework(feedback.homework_id)} className="focus-ring flex items-start gap-3 rounded-[20px] border border-line bg-panel p-5 text-left hover:shadow-md">
+              <img src={TEACHER_PHOTO} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+              <span className="min-w-0">
+                <span className="block text-[15px] font-extrabold">Mr Ikromov marked your work</span>
+                <span className="block truncate text-[13px] text-mist">
+                  {feedback.homeworks?.title || 'Homework'}{feedback.examiner_band != null ? `, band ${formatBand(Number(feedback.examiner_band))}` : ''}
+                </span>
+                <span className="mt-1 block text-[13px] font-extrabold text-brass">See the feedback ›</span>
+              </span>
+            </button>
+          )}
+        </section>
       )}
-
-      {/* WORDS */}
-      <Card className="lg:col-span-4 flex items-center gap-5 p-6">
-        <div className="relative h-[110px] w-[140px] shrink-0 rounded-2xl bg-vocab-tint">
-          <VocabArt front="sustainable" back="barqaror" className="absolute inset-0 h-full w-full" />
-        </div>
-        <div className="flex flex-col gap-2">
-          <h2 className="font-brand text-[17px] font-semibold text-brass">
-            {words.due == null ? 'Word review' : words.due === 0 ? 'No words due today' : `${words.due} ${words.due === 1 ? 'word' : 'words'} to revise`}
-          </h2>
-          <p className="text-sm text-mist">
-            {words.streak > 0 ? `${words.streak}-day streak. Keep it going.` : 'A few minutes a day keeps words in your memory.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => onNavigate('wordlists')}
-            className="focus-ring mt-1 inline-flex h-10 w-fit items-center rounded-[11px] bg-vocab-tint px-4 text-sm font-semibold text-vocab hover:brightness-95"
-          >
-            {words.due ? 'Start review' : 'Open word lists'}
-          </button>
-        </div>
-      </Card>
-
-      {/* LATEST MARKING */}
-      <Card className="lg:col-span-5 flex flex-col gap-3.5 p-6">
-        <div className="flex items-center gap-3">
-          <img src={TEACHER_PHOTO} alt="" className="h-10 w-10 rounded-xl object-cover" />
-          <div className="flex min-w-0 flex-col leading-snug">
-            <h2 className="text-[15px] font-semibold">
-              {feedback ? 'Mr Ikromov marked your work' : 'Mr Ikromov’s feedback'}
-            </h2>
-            <span className="truncate text-[13px] text-mist">
-              {feedback
-                ? `${feedback.homeworks?.title || 'Homework'}${feedback.examiner_band != null ? `, band ${formatBand(Number(feedback.examiner_band))}` : ''}`
-                : 'Feedback on your homework will appear here.'}
-            </span>
-          </div>
-        </div>
-        {feedback && (
-          <>
-            <div className="flex items-start gap-2.5 rounded-xl bg-panel-2 px-3.5 py-3">
-              <svg className="mt-0.5 h-[18px] w-[18px] shrink-0 text-writing" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
-              <p className="line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-paper-dim">{feedback.examiner_feedback}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenHomework(feedback.homework_id)}
-              className="focus-ring w-fit text-sm font-medium text-paper hover:underline"
-            >
-              See the full feedback
-            </button>
-          </>
-        )}
-      </Card>
-
-      {/* HAND-IN RECORD + LEADERBOARD (2026-10-14: real numbers instead of
-          the decorative bars) */}
-      <Card className="lg:col-span-3 flex flex-col gap-3 p-6">
-        <h2 className="text-[15px] font-semibold">Your hand-in record</h2>
-        {recordTotal ? (
-          <>
-            <p className="text-[32px] font-semibold leading-none tracking-[-0.02em]">
-              {recordPct}%
-              <span className="ml-1.5 text-[13px] font-normal tracking-normal text-mist">handed in</span>
-            </p>
-            <div className="flex h-2 overflow-hidden rounded bg-panel-2" aria-hidden="true">
-              <span className="bg-reading" style={{ width: `${(record.onTime / recordTotal) * 100}%` }} />
-              <span className="bg-writing" style={{ width: `${(record.late / recordTotal) * 100}%` }} />
-              <span className="bg-urgent" style={{ width: `${(record.missed / recordTotal) * 100}%` }} />
-            </div>
-            <p className="text-[13px] text-mist">
-              Last 30 days: {record.onTime} on time · {record.late} late · {record.missed} missed
-            </p>
-          </>
-        ) : (
-          <p className="text-[13px] text-mist">Your record starts after your first deadline.</p>
-        )}
-        <button
-          type="button"
-          onClick={() => onNavigate('leaderboard')}
-          className="focus-ring mt-auto inline-flex h-10 w-fit items-center rounded-[11px] border border-line px-4 text-sm font-medium hover:bg-panel-2"
-        >
-          {group ? `${group.name} leaderboard` : 'Leaderboard'}
-        </button>
-      </Card>
-      {/* LEARNING CURVE · WHEN YOU STUDY · WORD OF THE DAY (2026-10-06) */}
-      <LearningCurve activity={activity} onNavigate={onNavigate} className="lg:col-span-5" />
-      <PracticeTime activity={activity} className="lg:col-span-3" />
-      <WordOfTheDay onNavigate={onNavigate} className="lg:col-span-4" />
       {targetOpen && <TargetBandModal onClose={() => setTargetOpen(false)} />}
     </div>
   )

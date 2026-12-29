@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import FoundationPlayer from '../../components/foundation/FoundationPlayer'
 import FoundationProgress from './FoundationProgress'
-import { PARTS_OF, TOTAL_PARTS, fmtWhen, lessonChip, loadPath, myPref, partsDone, reqParts, setBuddy, setLastSeen } from '../../lib/fcourse'
+import { PARTS_OF, TOTAL_PARTS, buddyGet, fmtWhen, lessonChip, loadPath, myPref, partsDone, reqParts, setBuddy, setLastSeen } from '../../lib/fcourse'
 import LessonMap, { mapState, todayOf } from '../../components/foundation/LessonMap'
 import ChooseBuddy from '../../components/foundation/ChooseBuddy'
 import LessonScores from '../../components/foundation/LessonScores'
+import LessonWindow from '../../components/foundation/LessonWindow'
+import BuddyCorner from '../../components/foundation/BuddyCorner'
+import FoundationRanking from '../../components/foundation/FoundationRanking'
 import { BUDDY } from '../../components/foundation/Buddies'
 
 /*
@@ -43,45 +46,6 @@ function Ring({ done, total = TOTAL_PARTS }) {
   )
 }
 
-/* ---------- The card above the map: the lesson the student tapped (29 Dec 2026, Command 8) ---------- */
-function LessonCard({ l, state, onPlay, onScores }) {
-  const locked = state === 'lock'
-  const TAG = { today: ['Today', 'bg-writing-tint text-writing'], fin: ['Finished', 'bg-reading-tint text-reading'], late: ['Finished late', 'bg-writing-tint text-writing'], catch: ['Catch up', 'bg-urgent-tint text-coral'], bonus: ['Bonus', 'bg-panel-2 text-mist'], lock: ['Locked', 'bg-panel-2 text-mist'] }[state]
-  const sub = locked ? (l.open_at ? `Opens ${fmtWhen(l.open_at)}` : 'Opens after your next class')
-    : state === 'fin' || state === 'late' ? `${l.points || 0} stars earned${state === 'late' ? ' (0 for a late lesson)' : ''}${l.pct != null ? ` · ${Math.round(l.pct)}%` : ''}`
-      : state === 'bonus' ? `${partsDone(l)} of ${TOTAL_PARTS} parts finished · no deadline, extra stars`
-        : state === 'catch' ? `${partsDone(l)} of ${TOTAL_PARTS} parts finished · no deadline`
-          : `${partsDone(l)} of ${TOTAL_PARTS} parts finished${l.due_at ? ` · due ${fmtWhen(l.due_at)}` : ' · due after the next class'}`
-  const review = state === 'fin' || state === 'late'
-  return (
-    <div className="rounded-[20px] border border-line bg-panel p-5 shadow-sm">
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <span className={`inline-flex h-7 items-center rounded-xl px-2.5 text-[12px] font-extrabold ${TAG[1]}`}>{TAG[0]}</span>
-          <p className="mt-2 font-brand text-[22px] font-semibold">{lessonName(l)}</p>
-          <p className="mt-0.5 text-sm font-semibold text-mist">{sub}</p>
-        </div>
-        {!locked && (
-          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-            {['class', 'workbook'].map((k, i) => (
-              <button key={k} type="button" onClick={() => onPlay(l.lesson, k)}
-                className={`focus-ring h-12 rounded-[14px] px-6 text-[15px] font-extrabold ${i === 0 && !review ? 'bg-saffron text-onsaffron' : 'border-2 border-brass text-brass'}`}>
-                {review ? `Review ${k === 'class' ? 'class' : 'workbook'}` : state === 'today' ? (k === 'class' ? 'Class' : 'Workbook') : `Open ${k === 'class' ? 'Class' : 'Workbook'}`}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {!locked && (
-        <button type="button" onClick={() => onScores(l.lesson)} className="mt-4 flex w-full items-center justify-between rounded-[14px] bg-panel-2 px-4 py-3 text-left text-sm font-extrabold hover:brightness-95">
-          <span>Lesson scores <span className="font-semibold text-mist">· Class {reqParts(l, 'class')}/{PARTS_OF.class.length} · Workbook {reqParts(l, 'workbook')}/{PARTS_OF.workbook.length}</span></span>
-          <span aria-hidden="true">›</span>
-        </button>
-      )}
-    </div>
-  )
-}
-
 export default function FoundationCoursePage({ user, profile }) {
   const studentId = user?.id
   const [path, setPath] = useState(null)
@@ -91,6 +55,10 @@ export default function FoundationCoursePage({ user, profile }) {
   const [pref, setPref] = useState(null) // null = loading, false = not available (migration 173 not run yet)
   const [sel, setSel] = useState(null)
   const [scores, setScores] = useState(null) // lesson number for the score page
+  const [winLesson, setWinLesson] = useState(null) // lesson shown in the pop-up window
+  const [corner, setCorner] = useState(false) // Luna's / Rex's corner (Command 8c)
+  const [look, setLook] = useState(null) // buddy state from migration_174 (fed, clothes); null = plain drawing
+  useEffect(() => { if (pref?.buddy && !corner) buddyGet().then(setLook, () => setLook(null)) }, [pref?.buddy, corner])
 
   const reload = useCallback(async () => {
     try {
@@ -117,6 +85,7 @@ export default function FoundationCoursePage({ user, profile }) {
   const B = BUDDY[pref?.buddy] || null
 
   if (pref && !pref.buddy && path && path.length > 0) return <ChooseBuddy onChoose={chooseBuddy} />
+  if (corner && pref?.buddy) return <BuddyCorner name={first} onBack={() => setCorner(false)} />
   if (scores) return <LessonScores lesson={scores} row={(path || []).find((l) => l.lesson === scores)} buddy={pref?.buddy} name={first} onBack={() => setScores(null)} onPlay={(k) => { setPlay({ lesson: scores, kind: k }); setScores(null) }} />
 
   if (play) {
@@ -135,41 +104,56 @@ export default function FoundationCoursePage({ user, profile }) {
     )
   }
 
+  const win = winLesson != null ? (path || []).find((l) => l.lesson === winLesson) : null
   return (
     <div className="flex flex-col gap-5 pb-16">
-      {pref && B && path && path.length > 0 && (
-        <section className="registan-band flex flex-col gap-4 rounded-[28px] px-5 py-5 text-white sm:flex-row sm:items-center sm:px-7">
+      {pref && B && path && path.length > 0 && tab !== 'progress' ? (
+        /* Header as in design picture 01: big title, one greeting line, stats on the right (29 Dec 2026). */
+        <section className="registan-band flex flex-col gap-4 rounded-[28px] px-5 py-6 text-white sm:flex-row sm:items-center sm:px-8 sm:py-7">
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-extrabold">Hi, {first}! Your {B.animal}, {B.name}, is waiting on Lesson {mapToday}.</p>
-            <p className="mt-0.5 text-[13px] font-semibold text-white/85">Finish it and {B.her} {B.animal === 'bunny' ? 'hops' : 'runs'} to the next one.</p>
+            <h1 className="font-brand text-[26px] font-semibold leading-tight text-white sm:text-[34px]">Foundation course</h1>
+            <p className="mt-1.5 text-[15px] font-bold text-white/90 sm:text-[16px]">
+              Hi, {first}! Your {B.animal}, {B.name}, is waiting on Lesson {mapToday}. Tap a lesson to open it.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {tab !== 'map' && <button type="button" onClick={() => setTab('map')} className="focus-ring h-9 rounded-xl bg-white px-3.5 text-[13px] font-extrabold text-[#1d3f8f]">← Back to the map</button>}
+              <button type="button" onClick={() => setCorner(true)} className="focus-ring h-9 rounded-xl bg-saffron px-3.5 text-[13px] font-extrabold text-onsaffron">{B.name}'s corner: feed and dress</button>
+              <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-9 rounded-xl px-3.5 text-[13px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <div className="rounded-[14px] bg-white/15 px-4 py-2"><b className="block font-brand text-[20px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons finished</span></div>
-            <button type="button" onClick={() => setTab('progress')} className="rounded-[14px] bg-white/15 px-4 py-2 text-left hover:bg-white/25"><b className="block font-brand text-[20px] font-semibold leading-tight">{stars.toLocaleString('en-US')}</b><span className="text-[12px] font-bold text-white/85">stars ›</span></button>
+          <div className="flex gap-2 sm:self-start">
+            <div className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5"><b className="block font-brand text-[22px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons finished</span></div>
+            <button type="button" onClick={() => setTab('progress')} className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5 text-left hover:bg-[#0b2a6b]/60"><b className="block font-brand text-[22px] font-semibold leading-tight">{stars.toLocaleString('en-US')}</b><span className="text-[12px] font-bold text-white/85">stars (points)</span></button>
           </div>
         </section>
+      ) : pref && B && tab === 'progress' ? null : (
+        <div className="flex gap-2" role="tablist">
+          {[['lessons', 'Lessons'], ['progress', 'My progress']].map(([k, t]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`focus-ring h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-saffron text-onsaffron' : 'border border-line'}`}>
+              {t}
+            </button>
+          ))}
+        </div>
       )}
-      <div className="flex gap-2" role="tablist">
-        {[...(pref ? [['map', 'Map']] : []), ['lessons', pref ? 'List' : 'Lessons'], ['progress', 'My progress']].map(([k, t]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`focus-ring h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-saffron text-onsaffron' : 'border border-line'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
+      {win && (
+        <LessonWindow l={win} state={mapState(win, mapToday)} onClose={() => setWinLesson(null)}
+          onPlay={(lesson, kind) => { setWinLesson(null); setPlay({ lesson, kind }) }}
+          onScores={(n) => { setWinLesson(null); setScores(n) }} />
+      )}
 
       {tab === 'progress' ? (
-        <FoundationProgress />
+        <div className="flex flex-col gap-5">
+          <FoundationRanking name={first} onBack={pref ? () => setTab('map') : null} />
+          <h2 className="font-brand text-[19px] font-semibold">More details</h2>
+          <FoundationProgress />
+        </div>
       ) : tab === 'map' && pref ? (
         <div className="flex flex-col gap-4">
           {error && <p className="rounded-[14px] bg-urgent-tint p-3 text-sm font-semibold">{error}</p>}
           {!path && !error && <p className="text-sm font-semibold text-mist">Loading…</p>}
           {path && path.length === 0 && <p className="rounded-[20px] border border-line p-5 text-sm font-semibold">Your Foundation course has not started yet. Your teacher will open it when your group begins.</p>}
-          {path && path.length > 0 && (() => {
-            const cur = path.find((l) => l.lesson === (sel || mapToday)) || path[0]
-            return <LessonCard l={cur} state={mapState(cur, mapToday)} onPlay={(lesson, kind) => setPlay({ lesson, kind })} onScores={setScores} />
-          })()}
           {path && path.length > 0 && join > 1 && <p className="rounded-[14px] bg-listening-tint px-4 py-3 text-sm font-extrabold text-listening">You joined at Lesson {join}. Lessons 1 to {join - 1} are bonus lessons: do them any time for extra stars. Nothing is late.</p>}
-          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} selected={sel || mapToday} onSelect={setSel} lastSeen={pref.last_seen_lesson} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
+          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} look={look} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
         </div>
       ) : (
         <div>

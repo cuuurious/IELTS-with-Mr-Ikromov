@@ -73,7 +73,9 @@ export const loadBoard = async () => (await rpc('fcourse_group_board')) || []
 export const myPref = async () => { const r = await rpc('foundation_my_pref'); return (Array.isArray(r) ? r[0] : r) || {} }
 export const setBuddy = (buddy, student = null) => rpc('foundation_set_buddy', { p_buddy: buddy, p_student: student })
 export const setLastSeen = (lesson) => rpc('foundation_set_last_seen', { p_lesson: lesson })
-export const loadAttempts = async (lesson) => (await rpc('fcourse_my_attempts', { p_lesson: lesson })) || []
+export const buddyGet = () => rpc('foundation_buddy_get')
+export const buddyAct = (kind, item) => rpc('foundation_buddy_act', { p_kind: kind, p_item: item })
+export const loadAttempts =async (lesson) => (await rpc('fcourse_my_attempts', { p_lesson: lesson })) || []
 export const telegramToken = () => rpc('fcourse_telegram_token')
 export const loadCertificate = (month) => rpc('fcourse_certificate', { p_month: month })
 

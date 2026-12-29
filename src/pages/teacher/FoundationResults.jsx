@@ -859,8 +859,44 @@ function Course({ group, started, goSetup, groupLabel }) {
 }
 
 /* ---------- Points (29 Dec 2026, Command 5): the group's Foundation points, highest first ---------- */
+// 29 Dec 2026: each student's pet (migration 174): buddy, how fed it is now (8 a day off since the last meal), stars spent.
+function usePets(ids) {
+  const [pets, setPets] = useState({})
+  const key = ids.join(',')
+  useEffect(() => {
+    if (!ids.length) return
+    Promise.all([
+      supabase.from('foundation_student_pref').select('student_id,buddy').in('student_id', ids),
+      supabase.from('foundation_buddy_state').select('student_id,fed,fed_at').in('student_id', ids),
+      supabase.from('foundation_star_spend').select('student_id,price').in('student_id', ids),
+    ]).then(([p, s, sp]) => {
+      const out = {}
+      for (const r of p.data || []) out[r.student_id] = { buddy: r.buddy, fed: null, spent: 0 }
+      for (const r of s.data || []) {
+        const days = r.fed_at ? (Date.now() - new Date(r.fed_at).getTime()) / 86400000 : 0
+        ;(out[r.student_id] ||= { spent: 0 }).fed = Math.max(0, Math.round(r.fed - 8 * days))
+      }
+      for (const r of sp.data || []) (out[r.student_id] ||= { fed: null, spent: 0 }).spent += r.price
+      setPets(out)
+    }, () => setPets({}))
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return pets
+}
+function PetCell({ p }) {
+  if (!p || !p.buddy) return <span className="hidden text-right text-[12.5px] font-semibold text-mist sm:block">no buddy yet</span>
+  const name = p.buddy === 'rex' ? 'Rex' : 'Luna'
+  const tone = p.fed == null ? 'text-mist' : p.fed < 25 ? 'text-coral' : p.fed < 60 ? 'text-writing' : 'text-reading'
+  return (
+    <span className="hidden text-right text-[12.5px] font-bold leading-tight sm:block" title="How fed the pet is now, and stars spent in the pet corner">
+      {name} · <span className={tone}>{p.fed == null ? 'not visited' : `${p.fed}% fed`}</span>
+      <span className="block font-semibold text-mist">{p.spent} stars spent</span>
+    </span>
+  )
+}
+
 function Points({ group, started, goSetup }) {
   const { rows, err } = useCourseRows(group, started)
+  const pets = usePets((rows || []).map((r) => r.student_id))
   if (!started) return <Empty title="This group has not started the Foundation course">Points appear once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
   if (err) return <p className="text-sm font-semibold text-coral">{err}</p>
   if (!rows) return <p className="text-sm font-semibold text-mist">Loading…</p>
@@ -881,13 +917,13 @@ function Points({ group, started, goSetup }) {
         <Tile n={total} label="Total points of the group" />
       </div>
       <div className="rounded-[20px] border border-line bg-panel">
-        <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 text-[12px] font-extrabold text-mist sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem]">
-          <span>#</span><span>Student</span><span className="hidden sm:block" /><span className="text-right">Points</span><span className="hidden text-right sm:block">Finished</span><span className="hidden text-right sm:block">Late</span>
+        <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 text-[12px] font-extrabold text-mist sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem_8.5rem]">
+          <span>#</span><span>Student</span><span className="hidden sm:block" /><span className="text-right">Points</span><span className="hidden text-right sm:block">Finished</span><span className="hidden text-right sm:block">Late</span><span className="hidden text-right sm:block">Pet</span>
         </div>
         {[...withPts, ...zero].map((r, i) => {
           const rank = r.points > 0 ? i + 1 : null
           return (
-            <div key={r.student_id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 last:border-0 sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem]">
+            <div key={r.student_id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 last:border-0 sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem_8.5rem]">
               <span className={`grid h-8 w-8 place-items-center rounded-xl text-[13px] font-extrabold ${rank && rank <= 3 ? MEDAL[rank - 1] : 'text-mist'}`}>{rank || '–'}</span>
               <div className="min-w-0">
                 <b className="block truncate text-[14px]">{r.name}</b>
@@ -897,11 +933,12 @@ function Points({ group, started, goSetup }) {
               <b className="text-right font-brand text-[15px] font-semibold">{r.points}</b>
               <span className="hidden text-right text-[13px] font-bold sm:block">{r.done}</span>
               <span className={`hidden text-right text-[13px] font-bold sm:block ${r.late ? 'text-coral' : 'text-mist'}`}>{r.late}</span>
+              <PetCell p={pets[r.student_id]} />
             </div>
           )
         })}
       </div>
-      <p className="text-[12px] font-semibold text-mist">Foundation points only (Homework and Intensive have their own leaderboards). Finished = lessons finished; Late = lessons finished after their due time.</p>
+      <p className="text-[12px] font-semibold text-mist">Foundation points only (Homework and Intensive have their own leaderboards). Finished = lessons finished; Late = lessons finished after their due time. Pet = the student's buddy, how fed it is now, and stars spent on it (spending never lowers points).</p>
     </div>
   )
 }

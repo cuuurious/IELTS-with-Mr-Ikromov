@@ -1,3 +1,4 @@
+import BuddyFigure from './BuddyFigure'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BUDDY } from './Buddies'
 
@@ -128,7 +129,7 @@ function Lock() {
  * path: rows of fcourse_my_path. buddy: 'luna' | 'rex'. selected / onSelect: the lesson shown in the card above.
  * lastSeen: the lesson the map showed last time (for the jump). onSeen(n): save it.
  */
-export default function LessonMap({ path, buddy, selected, onSelect, lastSeen, onSeen }) {
+export default function LessonMap({ path, buddy, selected, onSelect, lastSeen, onSeen, look }) {
   const wrap = useRef(null)
   const [width, setWidth] = useState(0)
   const reduced = usePrefersReducedMotion()
@@ -204,14 +205,15 @@ export default function LessonMap({ path, buddy, selected, onSelect, lastSeen, o
                   {s === 'lock' ? <Lock /> : l.lesson}
                   {(s === 'fin' || s === 'late') && <Tick />}
                 </button>
-                {label && <span className="lm-lbl" style={{ top: size + 8 }}>{label}</span>}
+                {/* hide the label that the buddy would sit on (lesson right above today) */}
+                {label && !(at && l.lesson !== at && Math.abs(p.x - pts[at - 1].x) < 70 && pts[at - 1].y - p.y > 0 && pts[at - 1].y - p.y < 230) && <span className="lm-lbl" style={{ top: size + 8 }}>{label}</span>}
               </div>
             )
           })}
           {at && (
             <div className={`lm-buddy lm-${buddy === 'rex' ? 'rex' : 'luna'} ${jump ? 'lm-jump' : ''}`}
-              style={{ left: pts[at - 1].x, top: pts[at - 1].y - L.sizes.today * 0.42, width: L.phone ? 96 : 112 }}>
-              <B.Draw label={`${B.name} the ${B.animal}`} />
+              style={{ left: pts[at - 1].x, top: pts[at - 1].y - L.sizes.today * 0.42, width: (L.phone ? 96 : 112) * (look ? (L.phone ? 1.1 : 1.4) : 1) }}>
+              {look ? <BuddyFigure id="lm" pet={buddy === 'rex' ? 'rex' : 'luna'} fed={look.fed} worn={look.worn} shine={look.shine} label={`${B.name} the ${B.animal}`} className="block h-auto w-full" /> : <B.Draw label={`${B.name} the ${B.animal}`} />}
             </div>
           )}
           {jump && jump.stars > 0 && <span className="lm-stars" style={{ left: pts[today - 1].x, top: pts[today - 1].y - L.sizes.today * 1.3 }}>+{jump.stars} stars</span>}

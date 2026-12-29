@@ -932,6 +932,8 @@ const messageId = linkParts[2] || null
             onNavigate={handleTabChange}
             onOpenMockCenter={() => setMockCenterOpen(true)}
             onOpenCourse={() => setTab('pcourse')}
+            inFoundation={!!inFoundation}
+            onOpenFoundation={() => setTab('fcourse')}
             onOpenHomework={(homeworkId) => {
               setTab('homework')
               setLessonView(false)
