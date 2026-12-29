@@ -69,6 +69,10 @@ export function useFoundationEnrolled(studentId) {
 export const loadPath = async () => (await rpc('fcourse_my_path')) || []
 export const loadProgress = () => rpc('fcourse_my_progress')
 export const loadBoard = async () => (await rpc('fcourse_group_board')) || []
+// migration 173: the student's buddy (Luna the bunny / Rex the wolf) and the last lesson the map showed
+export const myPref = async () => { const r = await rpc('foundation_my_pref'); return (Array.isArray(r) ? r[0] : r) || {} }
+export const setBuddy = (buddy, student = null) => rpc('foundation_set_buddy', { p_buddy: buddy, p_student: student })
+export const setLastSeen = (lesson) => rpc('foundation_set_last_seen', { p_lesson: lesson })
 export const loadAttempts = async (lesson) => (await rpc('fcourse_my_attempts', { p_lesson: lesson })) || []
 export const telegramToken = () => rpc('fcourse_telegram_token')
 export const loadCertificate = (month) => rpc('fcourse_certificate', { p_month: month })
@@ -263,6 +267,8 @@ export const LABELS = {
 /* ---------------- teacher ---------------- */
 export const teacherDay = async (group, lesson) => (await rpc('fcourse_teacher_day', { p_group: group, p_lesson: lesson })) || []
 export const teacherCourse = async (group) => (await rpc('fcourse_teacher_course', { p_group: group })) || []
+// migration 172: one row per group for the teacher's group boxes
+export const groupsOverview = async () => (await rpc('foundation_groups_overview', {})) || []
 export const teacherAttempts = async (student, lesson, kind, part) => (await rpc('fcourse_teacher_attempts', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })) || []
 export const unlockRetake = (student, lesson, kind, part) => rpc('fcourse_unlock_retake', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })
 export const teach = (group) => rpc('foundation_teach', { p_group: group })

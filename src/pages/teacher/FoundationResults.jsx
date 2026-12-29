@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import {
   LABELS, PARTS_OF, TABLE_PARTS, isOptionalPart, announceDayOff, calendar, courseState, markAttempt, startCourse, stopCourse, fmtDay, fmtWhen, isBandPart, partLabel, setupGroup, suggestEnd,
-  teach, openForStudent, teacherAttempts, teacherCourse, teacherDay, unlockRetake, removeStudent, readdStudent, removedList,
+  teach, openForStudent, teacherAttempts, teacherCourse, teacherDay, groupsOverview, setBuddy, unlockRetake, removeStudent, readdStudent, removedList,
 } from '../../lib/fcourse'
+import { groupColour } from '../../lib/groupLook'
+import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
 
 /*
  * FOUNDATION: teacher page (2026-12-20, made clearer 2026-12-22).
@@ -398,6 +400,16 @@ function StudentDetail({ s, onClose, onRemoved, onChanged }) {
   const [removing, setRemoving] = useState(false)
   const [opening, setOpening] = useState(false)
   const [okMsg, setOkMsg] = useState('')
+  // 29 Dec 2026 (Command 8b): the student's buddy; only a teacher can change it after the first choice. null = table not there yet.
+  const [buddy, setBuddyState] = useState(undefined)
+  useEffect(() => {
+    supabase.from('foundation_student_pref').select('buddy').eq('student_id', s.student_id).maybeSingle()
+      .then(({ data, error }) => setBuddyState(error ? null : data?.buddy || ''))
+  }, [s.student_id])
+  const changeBuddy = async (b) => {
+    setErr(''); setOkMsg('')
+    try { await setBuddy(b, s.student_id); setBuddyState(b); setOkMsg(`${s.name}'s buddy is now ${b === 'rex' ? 'Rex the wolf' : 'Luna the bunny'}.`) } catch (e) { setErr(e.message) }
+  }
   // 2026-12-27: open the lesson shown below by hand for this one student
   const openNow = async () => {
     setOpening(true); setErr(''); setOkMsg('')
@@ -423,13 +435,22 @@ function StudentDetail({ s, onClose, onRemoved, onChanged }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="font-brand text-[20px] font-semibold">{s.name}</h3>
-            <p className="text-sm font-semibold text-mist">Group {s.group} · {s.points} points · {s.finished} of {s.opened} opened lessons finished · last active {ago(s.last).toLowerCase()}</p>
+            <p className="text-sm font-semibold text-mist">Group {s.group} · {s.points} points · {s.finished} of {s.opened} opened lessons finished{s.last !== undefined ? ` · last active ${ago(s.last).toLowerCase()}` : ''}</p>
           </div>
           <div className="flex gap-2">
             <button type="button" disabled={removing} onClick={remove} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold text-coral disabled:opacity-60">{removing ? 'Removing…' : 'Remove from the course'}</button>
             <button type="button" onClick={onClose} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
           </div>
         </div>
+        {buddy !== undefined && buddy !== null && (
+          <label className="mt-3 flex items-center gap-2 text-[13px] font-extrabold">Buddy
+            <select value={buddy} onChange={(e) => changeBuddy(e.target.value)} className="h-9 rounded-[14px] border border-line bg-transparent px-2 text-[13px] font-extrabold" aria-label="Buddy">
+              {!buddy && <option value="">Not chosen yet</option>}
+              <option value="luna">Luna the bunny</option>
+              <option value="rex">Rex the wolf</option>
+            </select>
+          </label>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3].map((m) => <span key={m} className="flex items-center gap-1.5 text-[12px] font-extrabold text-mist">Month {m}: <Label k={s.labels[m - 1]} /></span>)}</div>
 
         <h4 className="mt-5 text-sm font-extrabold">All 36 lessons <span className="font-semibold text-mist">(click one to see its parts)</span></h4>
@@ -613,55 +634,129 @@ function AllStudents({ sched, groupName, goSetup, one = null }) {
   )
 }
 
-/* ---------- One lesson: one group, one lesson, every part ---------- */
-function Day({ group, started, goSetup }) {
-  const [lesson, setLesson] = useState(null)
+/* ---------- This lesson (29 Dec 2026, Command 3): one group, one lesson, every class exercise ---------- */
+const DAY_CLASS = ['listen', 'lb_listen', 'read', 'lb_read', 'translation', 'script', 't1', 'art', 'write', 'speak']
+const DAY_HEAD = { listen: 'Listen', lb_listen: 'Lang L', read: 'Read', lb_read: 'Lang R', translation: 'Transl.', script: 'Script', t1: 'Task 1', art: 'Ideas', write: 'Writing', speak: 'Speak' }
+const ROW_STATE = {
+  finished: ['Finished', 'bg-reading-tint text-reading'],
+  late: ['Late', 'bg-urgent-tint text-coral'],
+  working: ['Working', 'bg-listening-tint text-listening'],
+  none: ['Not started', 'bg-panel-2 text-mist'],
+  locked: ['Not open yet', 'bg-panel-2 text-mist'],
+}
+const dayState = (r) => {
+  if (r.status === 'locked') return 'locked'
+  if (r.finished) return 'finished'
+  if (r.late) return 'late'
+  return Object.keys(r.cells || {}).length ? 'working' : 'none'
+}
+const wbDone = (r) => PARTS_OF.workbook.filter((p) => r.cells?.[`workbook.${p}`]?.passed).length
+const isTester = (name) => /^website tester$/i.test(String(name || '').trim())
+
+function Tile({ n, label, tone = '' }) {
+  return (
+    <div className="rounded-[20px] border border-line bg-panel p-4">
+      <b className={`block font-brand text-[28px] font-semibold leading-none ${tone}`}>{n}</b>
+      <span className="mt-1 block text-[13px] font-bold text-mist">{label}</span>
+    </div>
+  )
+}
+
+function Day({ group, started, goSetup, lessonNow }) {
+  const [lesson, setLesson] = useState(lessonNow || null)
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [open, setOpen] = useState(null)
   const [t1open, setT1open] = useState(null)
-  useEffect(() => { setLesson(null); setRows(null); if (started) courseState(group).then((s) => setLesson(s?.lesson_now || 1), () => setLesson(1)) }, [group, started])
+  const [showWb, setShowWb] = useState(false)
+  useEffect(() => {
+    setRows(null)
+    if (lessonNow) { setLesson(lessonNow); return }
+    setLesson(null)
+    if (started) courseState(group).then((s) => setLesson(s?.lesson_now || 1), () => setLesson(1))
+  }, [group, started, lessonNow])
   const load = useCallback(() => { if (lesson) teacherDay(group, lesson).then((r) => { setRows(r); setErr('') }, (e) => setErr(e.message)) }, [group, lesson])
   useEffect(() => { setRows(null); load() }, [load])
   const t1 = useTaskOneCells(rows?.map((r) => r.student_id), lesson)
-  const doTeach = async () => { try { const n = await teach(group); setMsg(`Lesson ${n} is now open for every student of this group.`); if (n) setLesson(n); load() } catch (e) { setErr(e.message) } }
+  const doTeach = async () => {
+    if (!window.confirm('Open today\'s lesson for every student of this group now, before the class time?')) return
+    try { const n = await teach(group); setMsg(`Lesson ${n} is now open for every student of this group.`); if (n) setLesson(n); load() } catch (e) { setErr(e.message) }
+  }
+  const sorted = useMemo(() => {
+    const order = { finished: 0, working: 1, late: 1, none: 2, locked: 3 }
+    return [...(rows || [])].sort((a, b) => (order[dayState(a)] - order[dayState(b)]) || ((b.lesson_pct || 0) - (a.lesson_pct || 0)) || a.name.localeCompare(b.name))
+  }, [rows])
   if (!started) return <Empty title="This group has not started the Foundation course">Results appear here once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
+  const st = (rows || []).map(dayState)
+  const startedRows = (rows || []).filter((r, i) => st[i] !== 'locked' && st[i] !== 'none')
+  const avg = startedRows.length ? Math.round(startedRows.reduce((s, r) => s + Number(r.lesson_pct || 0), 0) / startedRows.length) : null
+  const cellFor = (r, p) => {
+    if (p === 't1') {
+      const c = t1[r.student_id]?.class
+      return <button type="button" title="Writing Task 1 (Introduction and Overview): click to read what the student wrote" onClick={() => setT1open(r)} className={`h-8 w-full min-w-[46px] rounded-xl text-[12px] font-extrabold ${c ? (c.pass === true ? 'bg-reading-tint text-reading' : c.pass === false ? 'bg-urgent-tint text-coral' : 'bg-writing-tint text-writing') : 'bg-panel-2 text-mist'}`}>{c?.text || '–'}</button>
+    }
+    const c = r.cells?.[`class.${p}`]
+    return <button type="button" title={`${partLabel('class', p)}${c?.attempts ? ` · ${c.attempts} ${c.attempts === 1 ? 'try' : 'tries'}` : ' · not tried'}`} onClick={() => setOpen({ r, k: 'class', p })} className={`h-8 w-full min-w-[46px] rounded-xl text-[12px] font-extrabold ${!c ? 'bg-panel-2 text-mist' : c.passed ? 'bg-reading-tint text-reading' : 'bg-writing-tint text-writing'}`}>{cellText('class', p, c) || (c ? '✓' : '–')}</button>
+  }
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm font-semibold text-mist">One lesson, every student of the group. Each box is the student's best result for that part. Click a box to see every try.</p>
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={!lesson || lesson <= 1} onClick={() => setLesson(lesson - 1)} className="h-10 rounded-[14px] border border-line px-3 text-sm font-extrabold disabled:opacity-40" aria-label="Previous lesson">‹</button>
-        <label className="text-sm font-extrabold">Lesson <input type="number" min="1" max="36" value={lesson || ''} onChange={(e) => setLesson(Math.min(36, Math.max(1, +e.target.value || 1)))} className="ml-1 h-10 w-20 rounded-[14px] border border-line bg-transparent px-3" /></label>
-        <button type="button" disabled={!lesson || lesson >= 36} onClick={() => setLesson(lesson + 1)} className="h-10 rounded-[14px] border border-line px-3 text-sm font-extrabold disabled:opacity-40" aria-label="Next lesson">›</button>
-        <button type="button" onClick={doTeach} title="Opens today's lesson for every student now, even before the class time." className="focus-ring ml-auto h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Open today's lesson now</button>
+        <button type="button" disabled={!lesson || lesson <= 1} onClick={() => setLesson(lesson - 1)} className="h-11 w-11 rounded-[14px] border border-line bg-panel text-lg font-extrabold disabled:opacity-40" aria-label="Previous lesson">‹</button>
+        <label className="flex items-center gap-2 font-brand text-[20px] font-semibold">Lesson
+          <select value={lesson || ''} onChange={(e) => setLesson(+e.target.value)} className="h-11 rounded-[14px] border border-line bg-panel px-2 font-brand text-[18px]" aria-label="Lesson">
+            {Array.from({ length: 36 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={!lesson || lesson >= 36} onClick={() => setLesson(lesson + 1)} className="h-11 w-11 rounded-[14px] border border-line bg-panel text-lg font-extrabold disabled:opacity-40" aria-label="Next lesson">›</button>
+        <span className="text-sm font-semibold text-mist">{lesson === lessonNow ? "Today's lesson for this group" : `Lesson ${lessonNow ? `${lessonNow} is today's` : ''}`} · each box is the student's best result for that exercise</span>
+        <button type="button" onClick={doTeach} title="Opens today's lesson for every student now, even before the class time." className="ml-auto h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Open today's lesson now</button>
       </div>
       {msg && <p className="text-sm font-extrabold">{msg}</p>}
       {err && <p className="text-sm font-semibold text-coral">{err}</p>}
       {!rows ? <p className="text-sm font-semibold text-mist">Loading…</p> : rows.length === 0 ? <Empty title="No students yet">This group has no students in the Foundation course.</Empty> : (
-        <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
-          <table className="w-full min-w-[1100px] text-left text-[12px] font-semibold">
-            <thead className="text-mist">
-              <tr><th rowSpan={2} className="sticky left-0 z-10 bg-panel p-2 align-bottom text-[12px]">Student</th><th colSpan={TABLE_PARTS.class.length + 1} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Class page</th><th colSpan={TABLE_PARTS.workbook.length + 1} className="border-l border-line p-1.5 text-center text-[13px] font-extrabold text-paper">Workbook (homework)</th><th rowSpan={2} className="border-l border-line p-2 align-bottom">Lesson %</th><th rowSpan={2} className="p-2 align-bottom">Lesson</th></tr>
-              <tr className="border-b border-line">
-                {['class', 'workbook'].flatMap((k) => [...TABLE_PARTS[k].map((p, i) => <th key={k + p} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel(k, p)}>{shortName(k, p)}</th>), <th key={k + 't1'} className="p-1 text-center text-[11px] leading-tight" title={k === 'class' ? 'Writing Task 1 practice: read what the student wrote' : 'Writing Task 1 report: read what the student wrote'}>T1 text</th>])}
-              </tr>
-            </thead>
-            <tbody>{rows.map((r) => (
-              <tr key={r.student_id} className="border-b border-line last:border-0">
-                <td className="sticky left-0 z-10 bg-panel p-2 text-[13px] font-extrabold">{r.name}{r.late && <span className="ml-1 rounded-xl bg-urgent-tint px-1.5 text-coral">Late</span>}</td>
-                {['class', 'workbook'].flatMap((k) => TABLE_PARTS[k].map((p, i) => {
-                  const c = r.cells?.[`${k}.${p}`]
-                  return <td key={k + p} className={`p-0.5 text-center ${i === 0 ? 'border-l border-line' : ''}`}><button type="button" title={`${partLabel(k, p)}${c?.attempts ? ` · ${c.attempts} tries` : ''}`} onClick={() => setOpen({ r, k, p })} className={`h-8 w-full min-w-[44px] rounded-xl ${tone(c)}`}>{cellText(k, p, c) || '·'}</button></td>
-                }).concat(<td key={k + 't1'} className="p-0.5 text-center"><button type="button" title="Writing Task 1: click to read what the student wrote" onClick={() => setT1open(r)} className={`h-8 w-full min-w-[44px] rounded-xl ${t1Tone(t1[r.student_id]?.[k])}`}>{t1[r.student_id]?.[k]?.text || '·'}</button></td>))}
-                <td className="border-l border-line p-2">{r.lesson_pct != null ? `${Math.round(r.lesson_pct)}%` : ''}</td>
-                <td className="p-2">{STATUS_WORD[r.status] || r.status}</td>
-              </tr>))}</tbody>
-          </table>
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Tile n={st.filter((x) => x === 'finished').length} label="Finished" tone="text-reading" />
+            <Tile n={st.filter((x) => x === 'working' || x === 'late').length} label="Working" />
+            <Tile n={st.filter((x) => x === 'none').length} label="Not started" />
+            <Tile n={st.filter((x) => x === 'locked').length} label="Not open yet" />
+            <Tile n={avg == null ? '–' : `${avg}%`} label="Average progress of students who started" tone="text-brass" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-[13px] font-extrabold"><input type="checkbox" checked={showWb} onChange={(e) => setShowWb(e.target.checked)} className="h-4 w-4" />Show every Workbook part</label>
+          </div>
+          <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
+            <table className="w-full min-w-[980px] text-left text-[12px] font-semibold">
+              <thead className="text-mist">
+                <tr className="border-b border-line">
+                  <th className="sticky left-0 z-10 bg-panel p-2 text-[12px]">Student</th>
+                  {DAY_CLASS.map((p) => <th key={p} className={`p-1 text-center text-[11px] leading-tight ${isOptionalPart('class', p) ? 'text-speaking' : ''}`} title={p === 't1' ? 'Writing Task 1: Introduction and Overview' : partLabel('class', p)}>{DAY_HEAD[p]}{isOptionalPart('class', p) && <span className="block text-[10px]">(opt.)</span>}</th>)}
+                  {showWb ? TABLE_PARTS.workbook.map((p, i) => <th key={`w${p}`} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel('workbook', p)}>WB {shortName('workbook', p)}</th>)
+                    : <th className="border-l border-line p-1 text-center text-[11px]" title="Workbook: the 9 required parts">Work&shy;book</th>}
+                  <th className="p-2">Lesson progress</th><th className="p-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>{sorted.map((r) => {
+                const s = dayState(r), pct = Math.round(Number(r.lesson_pct || 0))
+                return (
+                  <tr key={r.student_id} className="border-b border-line last:border-0">
+                    <td className="sticky left-0 z-10 max-w-[180px] truncate bg-panel p-2 text-[13px] font-extrabold" title={r.name}>{r.name}</td>
+                    {DAY_CLASS.map((p) => <td key={p} className="p-0.5 text-center">{cellFor(r, p)}</td>)}
+                    {showWb ? TABLE_PARTS.workbook.map((p, i) => {
+                      const c = r.cells?.[`workbook.${p}`]
+                      return <td key={`w${p}`} className={`p-0.5 text-center ${i === 0 ? 'border-l border-line' : ''}`}><button type="button" onClick={() => (p === 't1' ? setT1open(r) : setOpen({ r, k: 'workbook', p }))} className={`h-8 w-full min-w-[44px] rounded-xl ${tone(c)}`}>{cellText('workbook', p, c) || '·'}</button></td>
+                    }) : <td className="border-l border-line p-2 text-center font-extrabold">{wbDone(r)}/{PARTS_OF.workbook.length}</td>}
+                    <td className="p-2"><div className="flex items-center gap-2"><div className="h-2 w-24 overflow-hidden rounded-full bg-panel-2"><i className="block h-full rounded-full bg-brass" style={{ width: `${pct}%` }} /></div><b className="w-9 text-right">{pct}%</b></div></td>
+                    <td className="p-2"><span className={`whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-extrabold ${ROW_STATE[s][1]}`}>{ROW_STATE[s][0]}</span></td>
+                  </tr>)
+              })}</tbody>
+            </table>
+          </div>
+          <Legend items={[['bg-reading-tint', 'Passed'], ['bg-writing-tint', 'Below the pass mark'], ['bg-panel-2', 'Not tried']]} />
+          <p className="text-[12px] font-semibold text-mist">Percent for tests, band for Speaking and the Ideas talk. Task 1: 1/2 = one of the two steps passed, Done = both passed. Lang L / Lang R = language boxes (Listening / Reading). (opt.) = optional Extra practice, not needed to finish. Click a box to see every try.</p>
+        </>
       )}
-      <Legend items={[['bg-reading-tint', 'Passed'], ['bg-urgent-tint', 'Not passed'], ['bg-panel-2', 'Not done yet']]} />
-      <p className="text-[12px] font-semibold text-mist">Percent for tests, band for Speaking, the Ideas talk and the essay. Lang. box = language box. Task 1: 1/2 = Introduction or Overview passed, Draft = started, a band or word count = report sent; click it to read the writing. Point at a column name to see its full name.</p>
       {open && <Attempts row={open.r} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}
       {t1open && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-3" onClick={() => setT1open(null)}>
@@ -675,30 +770,138 @@ function Day({ group, started, goSetup }) {
   )
 }
 
-/* ---------- Course map: 36 boxes per student ---------- */
-function Course({ group, started, goSetup }) {
+/* ---------- Course map (29 Dec 2026, Command 4): 36 boxes per student, in three months ---------- */
+const MAP_STATE = {
+  F: ['bg-reading text-white', 'Finished on time'],
+  f: ['bg-saffron text-onsaffron', 'Finished late'],
+  O: ['bg-listening-tint text-listening ring-1 ring-listening', 'Open now'],
+  L: ['bg-coral text-white', 'Overdue, not finished'],
+  C: ['bg-panel border border-dashed border-mist/50 text-mist', 'Catch-up (no deadline)'],
+  X: ['bg-panel-2 text-mist/60', 'Not open yet'],
+}
+const mapCode = (b) => (b.finished ? (b.late ? 'f' : 'F') : b.status === 'locked' ? 'X' : b.status === 'catchup' ? 'C' : b.late ? 'L' : 'O')
+const whereText = (boxes) => {
+  const open = boxes.filter((b) => b.status === 'open')
+  const cur = open.length ? open[open.length - 1] : null
+  const behind = boxes.filter((b) => mapCode(b) === 'L').length
+  if (!cur) return { lesson: 0, text: 'Not open yet' }
+  const what = behind ? `${behind} behind` : cur.finished ? 'finished' : cur.pct ? 'working' : 'not started'
+  return { lesson: cur.lesson, text: `Lesson ${cur.lesson} · ${what}` }
+}
+/** teacherCourse rows -> the shape StudentDetail reads */
+const detailRow = (r, group, groupLabel) => ({
+  ...r, group_id: group, group: groupLabel, last: undefined,
+  finished: r.boxes.filter((b) => b.finished).length, opened: r.boxes.filter((b) => b.status !== 'locked').length,
+  lessonNow: whereText(r.boxes).lesson || 1,
+})
+
+function useCourseRows(group, started) {
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
-  useEffect(() => { setRows(null); if (started) teacherCourse(group).then(setRows, (e) => setErr(e.message)) }, [group, started])
+  const load = useCallback(() => { setErr(''); if (started) teacherCourse(group).then(setRows, (e) => setErr(e.message)) }, [group, started])
+  useEffect(() => { setRows(null); load() }, [load])
+  return { rows, err, load }
+}
+
+function Course({ group, started, goSetup, groupLabel }) {
+  const { rows, err, load } = useCourseRows(group, started)
+  const [sort, setSort] = useState('where')
+  const [q, setQ] = useState('')
+  const [detail, setDetail] = useState(null)
   if (!started) return <Empty title="This group has not started the Foundation course">The course map appears once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
   if (err) return <p className="text-sm font-semibold text-coral">{err}</p>
   if (!rows) return <p className="text-sm font-semibold text-mist">Loading…</p>
   if (!rows.length) return <Empty title="No students yet">This group has no students in the Foundation course.</Empty>
+  const list = rows
+    .map((r) => ({ r, w: whereText(r.boxes || []), done: (r.boxes || []).filter((b) => b.finished).length }))
+    .filter((x) => !q || x.r.name.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => (sort === 'name' ? a.r.name.localeCompare(b.r.name) : (b.w.lesson - a.w.lesson) || (b.done - a.done) || a.r.name.localeCompare(b.r.name)))
+  const fmtTitle = (b) => `Lesson ${b.lesson} · ${MAP_STATE[mapCode(b)][1].toLowerCase()}${b.pct != null && b.status !== 'locked' ? ` · ${Math.round(b.pct)}%` : ''}`
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm font-semibold text-mist">The whole course at a glance: one row per student, one box per lesson, and the status for each month.</p>
-      <Legend items={[['bg-reading-tint', 'Finished'], ['bg-listening-tint', 'Open, not finished'], ['bg-urgent-tint', 'Late'], ['bg-panel-2', 'Not open yet']]} />
-      <div className="grid gap-3">
-        {rows.map((r) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a student" aria-label="Find a student" className="h-10 w-52 rounded-[14px] border border-line bg-panel px-3 text-sm font-semibold" />
+        <div className="flex rounded-[14px] border border-line p-0.5" role="group" aria-label="Sort">
+          {[['where', 'Furthest first'], ['name', 'Name A to Z']].map(([k, t]) => <button key={k} type="button" onClick={() => setSort(k)} className={`h-9 rounded-xl px-3 text-[13px] font-extrabold ${sort === k ? 'bg-brass text-onbrass' : ''}`}>{t}</button>)}
+        </div>
+        <button type="button" onClick={load} className="ml-auto h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold">Refresh</button>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-semibold text-mist">
+        {Object.entries(MAP_STATE).map(([k, [cls, t]]) => <span key={k} className="flex items-center gap-1.5"><span className={`grid h-5 w-5 place-items-center rounded-md text-[10px] font-extrabold ${cls}`}>{k}</span>{t}</span>)}
+      </div>
+      <div className="grid gap-2">
+        {list.map(({ r, w }) => (
           <div key={r.student_id} className="rounded-[20px] border border-line bg-panel p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <b className="text-sm">{r.name}</b>
-              <span className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-mist">{[0, 1, 2].map((i) => <span key={i} className="flex items-center gap-1">M{i + 1} <Label k={(r.labels || [])[i]} /></span>)}<span>{r.points} pts</span></span>
+              <div><b className="text-sm">{r.name}</b><span className={`ml-2 text-[12px] font-bold ${/behind/.test(w.text) ? 'text-coral' : 'text-mist'}`}>{w.text}</span></div>
+              <b className="text-[13px]">{r.points} <span className="font-semibold text-mist">points</span></b>
             </div>
-            <div className="mt-2 grid grid-cols-12 gap-1">{(r.boxes || []).map((b) => <div key={b.lesson} title={`Lesson ${b.lesson} · ${b.finished ? 'finished' : STATUS_WORD[b.status] || b.status}${b.pct != null ? ` · ${Math.round(b.pct)}%` : ''}`} className={`grid h-7 place-items-center rounded-lg text-[10px] font-extrabold ${boxTone(b)}`}>{b.lesson}</div>)}</div>
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              {[1, 2, 3].map((m) => (
+                <div key={m}>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-mist">Month {m}</span>
+                  <div className="mt-1 grid grid-cols-12 gap-0.5">
+                    {(r.boxes || []).filter((b) => monthOf(b.lesson) === m).map((b) => {
+                      const c = mapCode(b)
+                      return <button key={b.lesson} type="button" title={fmtTitle(b)} onClick={() => setDetail({ s: detailRow(r, group, groupLabel), lesson: b.lesson })} className={`grid h-7 place-items-center rounded-md text-[10px] font-extrabold ${MAP_STATE[c][0]}`}>{b.lesson}</button>
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
+      <p className="text-[12px] font-semibold text-mist">Click a box to open the student on that lesson. Catch-up lessons (before the lesson a student joined at, or missed ones) have no deadline and are never late.</p>
+      {detail && <StudentDetail s={{ ...detail.s, lessonNow: detail.lesson }} onClose={() => setDetail(null)} onRemoved={() => { setDetail(null); load() }} onChanged={load} />}
+    </div>
+  )
+}
+
+/* ---------- Points (29 Dec 2026, Command 5): the group's Foundation points, highest first ---------- */
+function Points({ group, started, goSetup }) {
+  const { rows, err } = useCourseRows(group, started)
+  if (!started) return <Empty title="This group has not started the Foundation course">Points appear once the course is running. <button type="button" onClick={goSetup} className="font-extrabold text-brass underline">Set it up in Setup</button>.</Empty>
+  if (err) return <p className="text-sm font-semibold text-coral">{err}</p>
+  if (!rows) return <p className="text-sm font-semibold text-mist">Loading…</p>
+  const list = rows.filter((r) => !isTester(r.name)).map((r) => ({
+    ...r, done: (r.boxes || []).filter((b) => b.finished).length, late: (r.boxes || []).filter((b) => b.finished && b.late).length,
+  }))
+  if (!list.length) return <Empty title="No students yet">This group has no students in the Foundation course.</Empty>
+  const ranked = [...list].sort((a, b) => (b.points - a.points) || a.name.localeCompare(b.name))
+  const withPts = ranked.filter((r) => r.points > 0), zero = ranked.filter((r) => r.points <= 0).sort((a, b) => a.name.localeCompare(b.name))
+  const max = Math.max(1, ...list.map((r) => r.points))
+  const total = list.reduce((s, r) => s + r.points, 0)
+  const MEDAL = ['bg-saffron text-onsaffron', 'bg-panel-2 text-paper ring-2 ring-mist/40', 'bg-writing-tint text-writing ring-2 ring-writing/40']
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-3">
+        <Tile n={max === 1 && !withPts.length ? 0 : max} label="Highest points" tone="text-brass" />
+        <Tile n={Math.round(total / list.length)} label="Average points" />
+        <Tile n={total} label="Total points of the group" />
+      </div>
+      <div className="rounded-[20px] border border-line bg-panel">
+        <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 text-[12px] font-extrabold text-mist sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem]">
+          <span>#</span><span>Student</span><span className="hidden sm:block" /><span className="text-right">Points</span><span className="hidden text-right sm:block">Finished</span><span className="hidden text-right sm:block">Late</span>
+        </div>
+        {[...withPts, ...zero].map((r, i) => {
+          const rank = r.points > 0 ? i + 1 : null
+          return (
+            <div key={r.student_id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-line px-3 py-2 last:border-0 sm:grid-cols-[2.5rem_minmax(0,14rem)_minmax(0,1fr)_4.5rem_5rem_3.5rem]">
+              <span className={`grid h-8 w-8 place-items-center rounded-xl text-[13px] font-extrabold ${rank && rank <= 3 ? MEDAL[rank - 1] : 'text-mist'}`}>{rank || '–'}</span>
+              <div className="min-w-0">
+                <b className="block truncate text-[14px]">{r.name}</b>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-panel-2 sm:hidden"><i className="block h-full rounded-full bg-brass" style={{ width: `${(r.points / max) * 100}%` }} /></div>
+              </div>
+              <div className="hidden h-2.5 overflow-hidden rounded-full bg-panel-2 sm:block"><i className="block h-full rounded-full bg-brass" style={{ width: `${(r.points / max) * 100}%` }} /></div>
+              <b className="text-right font-brand text-[15px] font-semibold">{r.points}</b>
+              <span className="hidden text-right text-[13px] font-bold sm:block">{r.done}</span>
+              <span className={`hidden text-right text-[13px] font-bold sm:block ${r.late ? 'text-coral' : 'text-mist'}`}>{r.late}</span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="text-[12px] font-semibold text-mist">Foundation points only (Homework and Intensive have their own leaderboards). Finished = lessons finished; Late = lessons finished after their due time.</p>
     </div>
   )
 }
@@ -927,49 +1130,121 @@ function Decks({ sched, groupName }) {
   )
 }
 
+/* ---------- Main (29 Dec 2026, Commands 1 and 2): group boxes, then one group's page with tabs ---------- */
+const GROUP_TABS = [['lesson', 'This lesson'], ['map', 'Course map'], ['points', 'Points'], ['decks', 'Decks'], ['students', 'Students'], ['setup', 'Setup']]
+const readUrl = () => { const p = new URLSearchParams(window.location.search); return { group: p.get('fgroup') || '', tab: p.get('ftab') || '' } }
+const writeUrl = (group, tab) => {
+  const p = new URLSearchParams(window.location.search)
+  if (group) p.set('fgroup', group); else p.delete('fgroup')
+  if (tab) p.set('ftab', tab); else p.delete('ftab')
+  const qs = p.toString()
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`)
+}
+
+function GroupHeader({ g, colour, onBack, onTeach }) {
+  return (
+    <div className="registan-band relative overflow-hidden rounded-[28px] px-5 pb-4 pt-4 text-white sm:px-7">
+      <button type="button" onClick={onBack} className="text-[13px] font-extrabold text-white/90 hover:text-white">‹ All groups</button>
+      <div className="mt-2 flex flex-wrap items-center gap-4">
+        <span className="font-brand text-[52px] font-semibold leading-none">{g.name}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-brand text-[20px] font-semibold text-white">{/^\d+$/.test(g.name) ? `Group ${g.name}` : g.name} · Foundation course</h2>
+          <p className="text-[13px] font-semibold text-white/85">{slotText(g.slots)}{g.started ? ` · Lesson ${g.lesson_now} of 36` : ' · not started'}{g.course_end ? ` · course ends ${fmtEnd(g.course_end)}` : ''}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {g.started && <span className={`rounded-xl px-3 py-1.5 text-[13px] font-extrabold ${g.behind > 0 ? 'bg-white text-coral' : 'bg-white text-reading'}`}>{g.behind > 0 ? `${g.behind} behind` : 'All on time'}</span>}
+          {g.started && <button type="button" onClick={onTeach} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-onsaffron">Teach lesson {g.lesson_now} today</button>}
+        </div>
+      </div>
+      <span className={`absolute inset-x-0 bottom-0 h-1.5 ${colour.bar}`} aria-hidden="true" />
+    </div>
+  )
+}
+
 export default function FoundationResults() {
   const [groups, setGroups] = useState([])
   const [sched, setSched] = useState(null)
-  const [group, setGroup] = useState('')
-  const [tab, setTab] = useState('group')
+  const [over, setOver] = useState(null)
+  const [err, setErr] = useState('')
+  const start = readUrl()
+  const [group, setGroup] = useState(start.group)
+  const [tab, setTab] = useState(start.tab || (start.group ? 'lesson' : ''))
+  const [allView, setAllView] = useState(start.tab === 'all')
+  const [setupPick, setSetupPick] = useState(false)
+  const [showTest, setShowTest] = useState(() => localStorage.getItem('fcourse:showTestGroups') === '1')
   const loadSched = useCallback(() => supabase.from('foundation_group_schedule').select('group_id,started_at,course_start,course_end').then(({ data }) => data || []), [])
+  const loadOver = useCallback(() => groupsOverview().then((r) => { setOver(r); setErr('') }, (e) => { setOver([]); setErr(e.message) }), [])
   useEffect(() => {
-    Promise.all([supabase.from('groups').select('id,name').order('created_at').then(({ data }) => data || []), loadSched()]).then(([g, s]) => {
-      setGroups(g); setSched(s)
-      const run = s.find((x) => x.started_at) || s[0]
-      setGroup(run?.group_id || g[0]?.id || '')
-    })
-  }, [loadSched])
-  // Setup can start or pause a course: read the schedules again when leaving it
-  const go = (k) => { if (tab === 'setup' && k !== 'setup') loadSched().then(setSched); setTab(k) }
+    Promise.all([supabase.from('groups').select('id,name').order('created_at').then(({ data }) => data || []), loadSched()]).then(([g, s]) => { setGroups(g); setSched(s) })
+    loadOver()
+  }, [loadSched, loadOver])
+  useEffect(() => { writeUrl(group, allView ? 'all' : group ? tab : '') }, [group, tab, allView])
   const groupName = useCallback((id) => groups.find((g) => g.id === id)?.name || '?', [groups])
-  const stateOf = (id) => { const s = (sched || []).find((x) => x.group_id === id); return !s ? 'not set up' : s.started_at ? 'running' : 'set up, not started' }
-  const sortedGroups = [...groups].sort((a, b) => ['running', 'set up, not started', 'not set up'].indexOf(stateOf(a.id)) - ['running', 'set up, not started', 'not set up'].indexOf(stateOf(b.id)))
-  const started = stateOf(group) === 'running'
-  const tabs = [['group', 'Group students'], ['all', 'All students'], ['day', 'One lesson'], ['course', 'Course map'], ['setup', 'Setup'], ['decks', 'Decks']]
-  const needsGroup = tab === 'group' || tab === 'day' || tab === 'course' || tab === 'setup'
+  const colourIndex = useCallback((id) => groups.findIndex((g) => g.id === id), [groups])
+  const goTab = (k) => { if (tab === 'setup' && k !== 'setup') { loadSched().then(setSched); loadOver() } setTab(k) }
+  const openGroup = (id, t = 'lesson') => { setAllView(false); setSetupPick(false); setGroup(id); setTab(t) }
+  const back = () => { setGroup(''); setTab(''); setAllView(false); setSetupPick(false); loadOver(); loadSched().then(setSched) }
+  const teachDeck = (g) => { if (window.confirm(`Open the lesson ${g.lesson_now} deck for group ${g.name} now?`)) openGroup(g.group_id, 'decks') }
+  const toggleTest = (v) => { setShowTest(v); localStorage.setItem('fcourse:showTestGroups', v ? '1' : '0') }
+
+  if (!sched || !over) return <p className="text-sm font-semibold text-mist">Loading…</p>
+
+  // All students of all running groups (the old first tab)
+  if (allView) {
+    return (
+      <div className="flex flex-col gap-4 pb-16">
+        <button type="button" onClick={back} className="self-start text-[13px] font-extrabold text-brass">‹ All groups</button>
+        <AllStudents sched={sched} groupName={groupName} goSetup={() => setSetupPick(true)} />
+      </div>
+    )
+  }
+
+  // "Set up a new course": pick a group that has no course yet, then its Setup tab
+  if (setupPick) {
+    const have = new Set(sched.map((s) => s.group_id))
+    const free = groups.filter((g) => !have.has(g.id))
+    return (
+      <div className="flex flex-col gap-4 pb-16">
+        <button type="button" onClick={back} className="self-start text-[13px] font-extrabold text-brass">‹ All groups</button>
+        <section className="rounded-[20px] border border-line bg-panel p-5">
+          <h3 className="font-brand text-[18px] font-semibold">Set up a new course</h3>
+          <p className="mt-1 text-sm font-semibold text-mist">Choose the group. Then save its class days, the start date and the first lesson, and press Start when the group begins.</p>
+          {free.length === 0 ? <p className="mt-3 text-sm font-semibold">Every group already has a Foundation course. Open a group box to change its days.</p> : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {free.map((g) => <button key={g.id} type="button" onClick={() => openGroup(g.id, 'setup')} className="h-11 rounded-[14px] border border-line px-4 text-sm font-extrabold hover:bg-panel-2">{/^\d+$/.test(g.name) ? `Group ${g.name}` : g.name}</button>)}
+            </div>
+          )}
+        </section>
+      </div>
+    )
+  }
+
+  // Landing: the group boxes
+  if (!group) {
+    return (
+      <div className="pb-16">
+        {err && <p className="mb-3 text-sm font-semibold text-coral">{err}</p>}
+        <FoundationGroups rows={over} colourIndex={colourIndex} showTest={showTest} onShowTest={toggleTest} onOpen={(id) => openGroup(id)} onTeach={teachDeck} onNewCourse={() => setSetupPick(true)} onAllStudents={() => setAllView(true)} />
+      </div>
+    )
+  }
+
+  // One group's page
+  const g = over.find((x) => x.group_id === group) || { group_id: group, name: groupName(group), started: false, slots: [], behind: 0, lesson_now: null, course_end: null }
+  const started = !!g.started
+  const ownSched = sched.filter((s) => s.group_id === group)
   return (
     <div className="flex flex-col gap-4 pb-16">
-      <div className="flex flex-wrap items-center gap-2" role="tablist">
-        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-saffron text-onsaffron' : 'border border-line'}`}>{t}</button>)}
-        {needsGroup && groups.length > 0 && (
-          <label className="ml-auto flex items-center gap-2 text-sm font-extrabold">Group
-            <select value={group} onChange={(e) => setGroup(e.target.value)} className="h-10 rounded-[14px] border border-line bg-transparent px-3 text-sm font-extrabold" aria-label="Group">
-              {sortedGroups.map((g) => <option key={g.id} value={g.id}>{g.name} · {stateOf(g.id)}</option>)}
-            </select>
-          </label>
-        )}
+      <GroupHeader g={g} colour={groupColour(colourIndex(group))} onBack={back} onTeach={() => teachDeck(g)} />
+      <div className="flex flex-wrap gap-2" role="tablist">
+        {GROUP_TABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => goTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-brass text-onbrass' : 'border border-line bg-panel'}`}>{t}</button>)}
       </div>
-      {!sched ? <p className="text-sm font-semibold text-mist">Loading…</p> : (
-        <>
-          {group && tab === 'group' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => go('setup')} />}
-          {tab === 'all' && <AllStudents sched={sched} groupName={groupName} goSetup={() => go('setup')} />}
-          {group && tab === 'day' && <Day group={group} started={started} goSetup={() => go('setup')} />}
-          {group && tab === 'course' && <Course group={group} started={started} goSetup={() => go('setup')} />}
-          {group && tab === 'setup' && <Setup group={group} />}
-          {tab === 'decks' && <Decks sched={sched} groupName={groupName} />}
-        </>
-      )}
+      {tab === 'lesson' && <Day key={group} group={group} started={started} lessonNow={g.lesson_now} goSetup={() => goTab('setup')} />}
+      {tab === 'map' && <Course key={group} group={group} started={started} groupLabel={g.name} goSetup={() => goTab('setup')} />}
+      {tab === 'points' && <Points key={group} group={group} started={started} goSetup={() => goTab('setup')} />}
+      {tab === 'decks' && <Decks sched={ownSched} groupName={groupName} />}
+      {tab === 'students' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => goTab('setup')} />}
+      {tab === 'setup' && <Setup key={group} group={group} />}
     </div>
   )
 }
