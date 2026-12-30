@@ -1,4 +1,5 @@
 import CoursesPracticeToday from '../../components/teacher/CoursesPracticeToday'
+import { useLatestWork } from '../../components/teacher/latestWork'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { skillOfHomework, formatDue, isSameDay } from '../../lib/skills'
@@ -228,6 +229,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
   const [reloadKey, setReloadKey] = useState(0)
   const { data, error } = useTeacherOverview(reloadKey)
   const now = useMemo(() => new Date(), [])
+  const work = useLatestWork()
   const firstName = firstNameOf(profile?.full_name)
   const [confirmDialog, setConfirmDialog] = useState(null)
   const [reminding, setReminding] = useState('')
@@ -701,9 +703,30 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       <div className="lg:col-span-7 lg:h-0 lg:min-h-full">
       <Card id="teacher-home-feed" className="flex scroll-mt-24 flex-col gap-4 p-6 lg:h-full">
         <h2 className="font-brand text-[18px] font-semibold text-brass">Latest hand-ins</h2>
-        {model.feed.length ? (
+        {model.feed.length || work.length ? (
           <ul className="-mr-2 flex flex-col pr-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            {model.feed.map((s) => {
+            {[...model.feed.map((s) => ({ ...s, at: s.submitted_at })), ...work].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 30).map((s) => {
+              if (s.where) {
+                return (
+                  <li key={s.id} className="border-t border-line first:border-0">
+                    <div className="flex w-full items-center gap-3 px-1.5 py-2.5">
+                      <Avatar person={s.person} size="h-9 w-9" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[15px]">
+                          <span className="font-medium">{s.person?.full_name || 'A student'}</span>
+                          <span className="text-mist"> finished </span>
+                          {s.what}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[13px] text-mist">
+                          <i className={`h-2 w-2 shrink-0 rounded-full bg-${s.tone}`} />
+                          {s.where}, {timeAgo(s.at, now)}
+                        </span>
+                      </span>
+                      {s.mark && <b className={`shrink-0 font-brand text-[14px] text-${s.tone}`}>{s.mark}</b>}
+                    </div>
+                  </li>
+                )
+              }
               const skill = s.hw ? skillOfHomework(s.hw) : null
               return (
                 <li key={s.id} className="border-t border-line first:border-0">

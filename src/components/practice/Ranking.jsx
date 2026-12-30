@@ -109,11 +109,12 @@ export default function RankingPage({ my, onBack }) {
         <BackButton onClick={onBack} />
         <div className="min-w-0 flex-1">
           <h2 className="font-brand text-xl font-bold text-paper">Practice ranking</h2>
-          <p className="text-xs font-semibold text-mist">Points for Reading and Listening pages, and for Writing and Speaking checked by the AI.</p>
+          <p className="text-xs font-semibold text-mist">Points for Reading, Listening, Grammar and Vocabulary pages, and for Writing and Speaking checked by the AI.</p>
         </div>
       </div>
 
       <RankCard my={my} />
+      <SkillSplit period={period} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Tabs label="Period" items={[['week', 'This week'], ['month', 'This month'], ['all', 'All time']]} value={period} onChange={setPeriod} />
@@ -171,9 +172,37 @@ export default function RankingPage({ my, onBack }) {
       )}
 
       <div className="rounded-[20px] bg-panel-2 p-5 text-sm font-semibold leading-relaxed text-paper">
-        <b>How points work.</b> A Reading or Listening page gives up to 10 points the first time you check it: 10 for every answer right,
+        <b>How points work.</b> A Reading, Listening, Grammar or Vocabulary page gives up to 10 points the first time you check it: 10 for every answer right,
         5 for half. At most 120 page points a day. Writing or Speaking checked by the AI: 9 points for band 5, 12 for band 6, 15 for band 7,
         18 for band 8. Levels: Silver 300, Gold 1000, Platinum 2500 points. The week starts on Monday.
+      </div>
+    </div>
+  )
+}
+
+// Where the points come from, by skill (migration_201). Hidden until it is run or while there are no points.
+const SPLIT = [['reading', 'Reading', 'bg-reading'], ['listening', 'Listening', 'bg-listening'], ['grammar', 'Grammar', 'bg-brass'], ['vocabulary', 'Vocabulary', 'bg-vocab'], ['writing', 'Writing', 'bg-writing'], ['speaking', 'Speaking', 'bg-speaking']]
+function SkillSplit({ period }) {
+  const [split, setSplit] = useState(null)
+  useEffect(() => {
+    let off = false
+    supabase.rpc('gym_my_split', { p_period: period }).then(({ data, error }) => !off && setSplit(error ? null : data || {}))
+    return () => { off = true }
+  }, [period])
+  const total = split ? SPLIT.reduce((n, [k]) => n + (split[k] || 0), 0) : 0
+  if (!total) return null
+  return (
+    <div className="rounded-[20px] border border-line bg-panel p-5 shadow-sm">
+      <h3 className="text-sm font-extrabold text-paper">Where your points come from</h3>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-panel-2" role="img" aria-label={SPLIT.map(([k, l]) => `${l} ${split[k] || 0}`).join(', ')}>
+        {SPLIT.filter(([k]) => split[k]).map(([k, , c]) => <i key={k} className={`block h-full ${c}`} style={{ width: `${(100 * split[k]) / total}%` }} />)}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {SPLIT.map(([k, l, c]) => (
+          <span key={k} className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-extrabold ${split[k] ? 'bg-panel-2 text-paper' : 'bg-panel-2 text-mist'}`}>
+            <i className={`h-2 w-2 rounded-full ${c}`} />{l} <b>{split[k] || 0}</b>
+          </span>
+        ))}
       </div>
     </div>
   )

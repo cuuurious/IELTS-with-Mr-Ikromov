@@ -83,7 +83,7 @@ function missingParts(step) {
   return (step.required_parts || []).filter((p) => !(step.parts || []).includes(p))
 }
 
-export default function PracticeCoursePage({ studentId, onHome }) {
+export default function PracticeCoursePage({ studentId, onHome, onOpenBank }) {
   const { path, results, rewards, error, reload } = useCoursePath(studentId)
   const [playing, setPlaying] = useState(null)
   const [speak, setSpeak] = useState(null) // { step, n, course }
@@ -205,7 +205,7 @@ export default function PracticeCoursePage({ studentId, onHome }) {
                 <BackButton onClick={onHome}>Home</BackButton>
               </div>
             )}
-            <IntensiveHero home={home} today={today} path={path} onOpen={() => navigate('/app/practice')} onOpenLesson={(st) => setView(st.step_id)} />
+            <IntensiveHero home={home} today={today} path={path} onOpen={() => (onOpenBank ? onOpenBank() : navigate('/app'))} onOpenLesson={(st) => setView(st.step_id)} />
             <CourseRewards studentId={studentId} rewards={rewards} />
             <CourseExtras studentId={studentId} />
             <IntensivePath home={home} path={path} onPick={(st) => setView(st.step_id)} />

@@ -50,7 +50,8 @@ function Icon({ name, className = 'h-5 w-5' }) {
 
 function Band({ tone, back, onBack, title, sub, progress, right }) {
   return (
-    <section className={`${tone ? TONE[tone].band : 'registan-band'} rounded-[28px] px-5 pb-6 pt-5 text-white sm:px-8 sm:pb-8`}>
+    // With a search box (right) the band lets its result list hang over the boxes below it.
+    <section className={`${tone ? TONE[tone].band : 'registan-band'} ${right ? 'relative z-30 overflow-visible!' : ''} rounded-[28px] px-5 pb-6 pt-5 text-white sm:px-8 sm:pb-8`}>
       {onBack && <BackButton onDark onClick={onBack}>{back}</BackButton>}
       <div className="mt-1 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
@@ -143,7 +144,6 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
           const mine = bank.items.filter((i) => i.box === b.key)
           const done = mine.filter((i) => bank.results[i.id]).length
           const t = TONE[b.tone]
-          const rows = b.sections.flatMap((s) => s.groups || []).slice(0, 4)
           return (
             <button key={b.key} type="button" onClick={() => openBox(b.key)} className={`focus-ring flex flex-col rounded-[20px] border p-5 text-left transition hover:-translate-y-0.5 hover:shadow-md ${t.card}`}>
               <div className="flex items-start justify-between">
@@ -151,13 +151,8 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
                 <span className="text-right"><b className={`block font-brand text-[38px] font-semibold leading-none ${t.text}`}>{mine.length}</b><span className={`text-[13px] font-extrabold ${t.text}`}>{b.unit}</span></span>
               </div>
               <b className="mt-3 font-brand text-[22px] font-semibold">{b.label}</b>
-              <p className="mt-1 text-[14px] font-semibold text-mist">{b.blurb}</p>
-              <ul className="mt-3 flex flex-col gap-1.5">
-                {b.key === 'speaking' ? [['By part', mine.filter((i) => /^part/.test(i.kind)).length], ['Full tests', mine.filter((i) => i.kind === 'full').length], ['Speaking spinner', 'Soon'], ['Shadowing lab', mine.filter((i) => i.kind === 'shadowing').length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
-                  : b.key === 'writing' ? [['Full mock', '60 min'], ['Task 1 practice', mine.filter((i) => i.kind.startsWith('t1:')).length], ['Task 2 practice', mine.filter((i) => i.kind.startsWith('t2:')).length], ['Lessons and lab', mine.filter((i) => /lesson|lab/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
-                  : b.key === 'listening' ? [['Full tests', mine.filter((i) => i.kind === 'full').length], ['Part by part', mine.filter((i) => /^part/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
-                  : rows.filter((g) => g.key !== 'passage' || mine.some((i) => g.match(i.kind))).map((g) => <Row key={g.key} l={g.label} n={g.soon ? 'Soon' : mine.filter((i) => g.match(i.kind)).length} t={t} />)}
-              </ul>
+              {/* 30 Dec (Jasur): a picture on the box face instead of a list of what is inside. */}
+              <BoxArt kind={b.key} className={`mt-3 ${t.text}`} />
               <Progress done={done} total={mine.length} tone={b.tone} />
             </button>
           )
@@ -167,7 +162,72 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
     </div>
   )
 }
-const Row = ({ l, n, t }) => <li className="flex items-center justify-between rounded-[10px] bg-panel/80 px-3 py-1.5 text-[14px] font-extrabold"><span>{l}</span><span className={t.text}>{n}</span></li>
+// A small drawing for each box, in the box's own colour (currentColor). Decorative only.
+function BoxArt({ kind, className = '' }) {
+  const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  const soft = { fill: 'currentColor', opacity: 0.14 }
+  const art = {
+    listening: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <path d="M128 70v-10a32 32 0 0 1 64 0v10" {...S} />
+        <rect x="118" y="66" width="18" height="30" rx="8" fill="currentColor" />
+        <rect x="184" y="66" width="18" height="30" rx="8" fill="currentColor" />
+        <path d="M222 50q10 12 0 24M236 42q18 20 0 40M98 50q-10 12 0 24M84 42q-18 20 0 40" {...S} opacity="0.6" />
+      </>
+    ),
+    reading: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <path d="M160 40q-24-12-52-6v58q28-6 52 6q24-12 52-6V34q-28-6-52 6z" {...S} />
+        <path d="M160 40v58" {...S} />
+        <path d="M120 50h26M120 62h26M120 74h20M174 50h26M174 62h26M174 74h20" {...S} strokeWidth="2.5" opacity="0.55" />
+      </>
+    ),
+    writing: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <rect x="118" y="28" width="62" height="74" rx="8" {...S} />
+        <path d="M130 46h38M130 58h38M130 70h26" {...S} strokeWidth="2.5" opacity="0.55" />
+        <path d="M214 34l12 12-40 40-16 4 4-16z" fill="currentColor" />
+        <path d="M150 92q12-8 22 0" {...S} strokeWidth="2.5" />
+      </>
+    ),
+    speaking: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <rect x="146" y="26" width="28" height="48" rx="14" fill="currentColor" />
+        <path d="M132 62a28 28 0 0 0 56 0M160 90v12M146 102h28" {...S} />
+        <path d="M206 48q8 14 0 28M220 40q16 22 0 44" {...S} opacity="0.6" />
+        <path d="M96 40h34a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8h-20l-10 8v-8h-4a8 8 0 0 1-8-8v-8a8 8 0 0 1 8-8z" {...S} strokeWidth="2.5" opacity="0.7" />
+      </>
+    ),
+    grammar: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <rect x="104" y="72" width="40" height="26" rx="6" fill="currentColor" />
+        <rect x="148" y="72" width="40" height="26" rx="6" {...S} />
+        <rect x="126" y="42" width="40" height="26" rx="6" {...S} />
+        <rect x="170" y="42" width="40" height="26" rx="6" fill="currentColor" opacity="0.55" />
+        <rect x="148" y="12" width="40" height="26" rx="6" fill="currentColor" />
+      </>
+    ),
+    vocabulary: (
+      <>
+        <circle cx="160" cy="62" r="46" {...soft} />
+        <rect x="112" y="30" width="62" height="44" rx="8" transform="rotate(-10 143 52)" {...S} />
+        <rect x="146" y="42" width="62" height="44" rx="8" transform="rotate(8 177 64)" fill="currentColor" />
+        <path d="M164 58h30M164 70h20" stroke="white" strokeWidth="3" strokeLinecap="round" transform="rotate(8 177 64)" opacity="0.85" />
+        <path d="M222 30l4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="currentColor" opacity="0.7" />
+      </>
+    ),
+  }[kind]
+  return (
+    <div aria-hidden="true" className={`flex h-[124px] items-center justify-center rounded-[14px] bg-panel/70 ${className}`}>
+      <svg viewBox="60 4 200 112" className="h-full w-auto max-w-full">{art}</svg>
+    </div>
+  )
+}
 
 function Stars({ stars }) {
   if (!stars) return null

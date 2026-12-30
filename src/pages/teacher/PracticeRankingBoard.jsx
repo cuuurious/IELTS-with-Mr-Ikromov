@@ -37,7 +37,7 @@ export default function PracticeRankingBoard() {
           {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
         <p className="min-w-[240px] flex-1 text-xs font-semibold text-paper-dim">
-          Practice Bank points: Reading and Listening pages marked by the server (up to 10 the first time, 120 a day at most) and Writing or Speaking checked by the AI.
+          Practice Bank points: Reading, Listening, Grammar and Vocabulary pages marked by the server (up to 10 the first time, 120 a day at most) and Writing or Speaking checked by the AI.
         </p>
       </div>
       {err && <p className="rounded-[14px] bg-urgent-tint p-4 text-sm font-bold">{err}</p>}
