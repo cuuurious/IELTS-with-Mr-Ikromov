@@ -262,6 +262,8 @@ function DayCell({ c, step, onPick }) {
 }
 
 /* ---------------- one lesson: six parts ---------------- */
+const LB_AFTER = { lb_reading: 'reading', lb_listening: 'listening' }
+
 export function IntensiveLesson({ lesson, step, onBack, onOpen, onSpeaking, onResults, hasResults }) {
   const done = partsDone(lesson)
   const finished = lesson.state === 'finished'
@@ -297,7 +299,10 @@ export function IntensiveLesson({ lesson, step, onBack, onOpen, onSpeaking, onRe
         {PARTS.map((p) => {
           const st = lesson.parts?.[p.key] || 'todo'
           const band = lesson.bands?.[p.key]
-          const isNext = lesson.state === 'open' && st !== 'done' && PARTS.find((q) => lesson.parts?.[q.key] !== 'done')?.key === p.key
+          // A Language Box opens only after its test is handed in, so it is never "next up" before that.
+          const ready = (k) => !LB_AFTER[k] || (lesson.parts?.[LB_AFTER[k]] || 'todo') !== 'todo'
+          const waits = !ready(p.key) && st !== 'done'
+          const isNext = lesson.state === 'open' && st !== 'done' && PARTS.find((q) => lesson.parts?.[q.key] !== 'done' && ready(q.key))?.key === p.key
           return (
             <li key={p.key} className="relative overflow-hidden rounded-[20px] border bg-panel p-4 pt-5" style={{ borderColor: isNext ? '#e6a33a' : 'var(--color-line)', borderWidth: isNext ? 2 : 1 }}>
               <span className="absolute inset-x-0 top-0 h-1.5" style={{ background: p.color }} />
@@ -312,14 +317,14 @@ export function IntensiveLesson({ lesson, step, onBack, onOpen, onSpeaking, onRe
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <span className={`rounded-[10px] px-2.5 py-1 text-xs font-extrabold ${st === 'done' ? 'bg-sage/15 text-sage' : st === 'review' ? 'bg-saffron/25 text-amber' : isNext ? 'bg-saffron/25 text-amber' : 'bg-panel-2 text-paper-dim'}`}>
-                  {st === 'done' && band != null ? `Done · band ${bandText(band)}` : isNext && st === 'todo' ? 'Next up' : STATE_LABEL[st]}
+                  {st === 'done' && band != null ? `Done · band ${bandText(band)}` : waits ? `After the ${LB_AFTER[p.key] === 'reading' ? 'Reading' : 'Listening'} test` : isNext && st === 'todo' ? 'Next up' : STATE_LABEL[st]}
                 </span>
                 {p.key === 'speaking' && step?.speaking_count > 0 && st !== 'done' && lesson.state !== 'locked' ? (
                   <button type="button" onClick={onSpeaking} className="focus-ring h-10 rounded-[12px] bg-speaking px-4 text-sm font-extrabold text-white hover:brightness-105">Record</button>
                 ) : (
                   <button
                     type="button"
-                    onClick={onOpen}
+                    onClick={() => onOpen(p.key)}
                     disabled={!step?.has_file}
                     className={`focus-ring h-10 rounded-[12px] px-4 text-sm font-extrabold hover:brightness-105 disabled:opacity-50 ${isNext ? 'bg-saffron text-[#17213a]' : st === 'done' ? 'bg-panel-2 text-accent ring-1 ring-inset ring-line' : 'bg-brass text-onbrass'}`}
                   >

@@ -44,8 +44,10 @@ function selectionIn(root) {
   return { isCollapsed: range.collapsed, getRangeAt: () => range, removeAllRanges: () => s.removeAllRanges() }
 }
 
-export default function LessonScreen({ page, part = null, onState, onSubmit, onSpeaking, back = null }) {
+export default function LessonScreen({ page, part = null, start = null, onState, onSubmit, onSpeaking, back = null }) {
   const host = useRef(null)
+  const startAt = useRef(start)
+  startAt.current = start
   const say = useRef({})
   say.current = { onState, onSubmit, onSpeaking }
   const [failed, setFailed] = useState(false)
@@ -107,6 +109,22 @@ export default function LessonScreen({ page, part = null, onState, onSubmit, onS
         speaking: () => say.current.onSpeaking?.(),
       }
       run(port.env)
+      // Open the lesson at the part the student pressed, not at the tab they used last time.
+      const start = startAt.current
+      if (!part && start) {
+        const go = (t) => root.getElementById('t_' + t)?.click()
+        const tab = { reading: 'read', listening: 'listen', writing: 'write', speaking: 'speak' }[start]
+        if (tab) go(tab)
+        else if (start === 'lb_reading' || start === 'lb_listening') {
+          // A lesson has several Language Boxes of each kind: show the tab and scroll to the first one.
+          const kind = start === 'lb_reading' ? 'R' : 'L'
+          const box = (lang || []).find((x) => x.kind === kind)
+          const btn = box && root.querySelector(`[data-lb="${CSS.escape(box.id)}"]`)
+          const pane = btn?.closest('[id^="p_"]')
+          go(pane ? pane.id.slice(2) : kind === 'R' ? 'read' : 'listen')
+          if (btn) window.requestAnimationFrame(() => btn.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        }
+      }
       timer = window.setTimeout(send, 1500)
     } catch (e) {
       console.error(e)

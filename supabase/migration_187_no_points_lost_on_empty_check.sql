@@ -1,3 +1,4 @@
+-- Run on the live database 2026-12-30 (Jasur's yes).
 -- migration_187_no_points_lost_on_empty_check.sql  (2026-12-30)
 -- Bug in migration_182: only the first saved check of a page earns ranking points. A student who pressed Check on an
 -- empty page got a 0 saved as that first try, so the page could never earn points again (empty check, then 40/40 = 0).

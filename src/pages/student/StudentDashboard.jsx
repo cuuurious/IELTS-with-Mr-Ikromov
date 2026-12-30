@@ -1180,7 +1180,7 @@ const messageId = linkParts[2] || null
 
         {tab === 'books' && <PracticeBankPage studentId={profile.id} />}
 
-        {tab === 'pcourse' && inCourse && <PracticeCoursePage studentId={profile.id} />}
+        {tab === 'pcourse' && inCourse && <PracticeCoursePage studentId={profile.id} onHome={() => setTab('home')} />}
         {tab === 'fcourse' && inFoundation && <FoundationCoursePage user={{ id: profile.id }} profile={profile} />}
 
         {tab === 'progress' && <MyProgress studentId={profile.id} />}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import BackButton from '../../components/BackButton'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import PageFrame from '../../components/homework/PageFrame'
@@ -82,7 +83,7 @@ function missingParts(step) {
   return (step.required_parts || []).filter((p) => !(step.parts || []).includes(p))
 }
 
-export default function PracticeCoursePage({ studentId }) {
+export default function PracticeCoursePage({ studentId, onHome }) {
   const { path, results, rewards, error, reload } = useCoursePath(studentId)
   const [playing, setPlaying] = useState(null)
   const [speak, setSpeak] = useState(null) // { step, n, course }
@@ -191,7 +192,7 @@ export default function PracticeCoursePage({ studentId }) {
                 setView(null)
                 setShowing(null)
               }}
-              onOpen={() => setPlaying(homeStep)}
+              onOpen={(partKey) => setPlaying({ ...homeStep, startAt: partKey })}
               onSpeaking={() => openSpeaking(homeStep)}
               onResults={() => setShowing(homeStep.step_id)}
             />
@@ -199,6 +200,11 @@ export default function PracticeCoursePage({ studentId }) {
           </>
         ) : (
           <>
+            {onHome && (
+              <div>
+                <BackButton onClick={onHome}>Home</BackButton>
+              </div>
+            )}
             <IntensiveHero home={home} today={today} path={path} onOpen={() => navigate('/app/practice')} onOpenLesson={(st) => setView(st.step_id)} />
             <CourseRewards studentId={studentId} rewards={rewards} />
             <CourseExtras studentId={studentId} />
@@ -427,7 +433,7 @@ function LessonPlayer({ step, studentId, onClose, onSpeaking }) {
     </div>
   ) : null
 
-  return <PageFrame title={step.title} kicker="Intensive IELTS" body={page && <LessonScreen page={page} onState={(m) => saver.current?.push(m)} onSubmit={(part, payload) => submitPart(step.step_id, part, payload || {}).then((r) => r.unlock)} onSpeaking={onSpeaking} back={back} />} bodyBack={back} error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
+  return <PageFrame title={step.title} kicker="Intensive IELTS" body={page && <LessonScreen page={page} start={step.startAt || null} onState={(m) => saver.current?.push(m)} onSubmit={(part, payload) => submitPart(step.step_id, part, payload || {}).then((r) => r.unlock)} onSpeaking={onSpeaking} back={back} />} bodyBack={back} error={error} onClose={onClose} status={status} cover={cover} onCloseCover={onClose} />
 }
 
 /* The results of one lesson: scores, AI feedback and the speaking test. */
