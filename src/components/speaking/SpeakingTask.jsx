@@ -3,6 +3,7 @@ import { keepScreenOn, micErrorText } from '../../lib/micHelp'
 import { supabase } from '../../lib/supabaseClient'
 import { LIMITS, SPEAKING_PARTS, buildSteps, fetchVoice, fmtTime, linesOf, loadSpeakingSet, modelFor, parseSpeakingUrl, setTitle, withMockPart1 } from '../../lib/speaking'
 import SpeakingFeedback, { MicIcon } from './SpeakingFeedback'
+import { checkSpeakingPart, joinSpeakingResults, starsToday } from '../../lib/practiceAi'
 import { GetReady, targets } from './speakingPrep'
 
 /*
@@ -105,7 +106,9 @@ function Voice({ on }) {
   )
 }
 
-export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null, leaveRef: outerLeave = null }) {
+export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null, bank = null, leaveRef: outerLeave = null }) {
+  // bank (30 Dec 2026): a Speaking topic or full test from the Practice Bank ({ source }). The real-test flow,
+  // then each part is marked by the AI for one star (practice-ai-check), with the model answers after.
   // mock (2026-11-05): a speaking mock ({ id, status, band, results }) from
   // speaking_mocks instead of a homework task; marked the same way.
   const table = course ? 'pcourse_results' : mock ? 'speaking_mocks' : 'homework_attempts'
@@ -147,7 +150,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   // Homework (2026-11-05): before each question a "Get ready" step with the
   // words, grammar and a quick practice from its Band 8 answer. Mocks and
   // the teacher preview keep the real-test flow.
-  const coached = !mock && !preview && !course
+  const coached = !mock && !preview && !course && !bank
   const steps = useMemo(() => {
     if (!set) return []
     if (course?.steps) return course.steps(set)
@@ -185,7 +188,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       try {
         let s = course ? await course.load() : await loadSpeakingSet(ref.setId)
         // A mock on a Part 2 & 3 topic gets its Part 1 from the Part 1 bank.
-        if (mock && ref.part === 'full') s = await withMockPart1(s, mock.id).catch(() => s)
+        if ((mock || bank?.mock) && ref.part === 'full') s = await withMockPart1(s, mock?.id || bank.mock).catch(() => s)
         if (cancelled) return
         setSet(s)
         if (course) {
@@ -198,7 +201,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
           setStage('feedback')
           return
         }
-        if (!preview && !mock && task.id && studentId) {
+        if (!preview && !mock && !bank && task.id && studentId) {
           const { data } = await supabase
             .from('homework_attempts')
             .select('id, attempt_no, submitted_at, band, results')
@@ -226,7 +229,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     return () => {
       cancelled = true
     }
-  }, [ref, task.id, studentId, preview, mock, course])
+  }, [ref, task.id, studentId, preview, mock, course, bank])
 
   // Prepare the examiner's voice while the student reads the intro.
   useEffect(() => {
@@ -247,7 +250,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
 
   // While marking, check every few seconds.
   useEffect(() => {
-    if (own || stage !== 'feedback' || attempt?.results?.ai?.status !== 'processing') return undefined
+    if (own || bank || stage !== 'feedback' || attempt?.results?.ai?.status !== 'processing') return undefined
     const t = setInterval(async () => {
       const { data } = await supabase.from(table).select(mock || course ? 'id, submitted_at, band, results' : 'id, attempt_no, submitted_at, band, results').eq('id', attempt.id).maybeSingle()
       if (data && data.results?.ai?.status !== 'processing' && (!course || data.results?.ai)) {
@@ -619,6 +622,27 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       }
       if (!answers.length) throw new Error('Nothing was recorded. Check the microphone and take the test again.')
       const results = { speaking: { setId: set.id, set_number: set.number, part, answers, notes } }
+      if (bank) {
+        // One AI check (one star) per part, one after another; the feedback joins them.
+        const parts = [...new Set(answers.map((a) => Number(a.part) || 1))].sort()
+        const stars = await starsToday()
+        if (stars && stars.left < parts.length) throw new Error(`Marking this needs ${parts.length} star${parts.length === 1 ? '' : 's'} (one for each part) and you have ${stars.left} left today. Try again tomorrow, or practise one part.`)
+        setAttempt({ id: null, attempt_no: 1, submitted_at: new Date().toISOString(), band: null, results: { ...results, ai: { status: 'processing' } } })
+        setStage('feedback')
+        const done = []
+        let firstError = ''
+        for (const p of parts) {
+          const r = await checkSpeakingPart({ source: `${bank.source}#part${p}`, part: p, answers: answers.filter((a) => (Number(a.part) || 1) === p) })
+          if (r.result) done.push(r.result)
+          else if (!firstError) firstError = r.error
+          if (r.noStars) break
+        }
+        const ai = joinSpeakingResults(done)
+        const note = done.length < parts.length ? (firstError || 'Some parts could not be marked.') : ''
+        setAttempt((a) => ({ ...a, band: ai?.overall_band ?? null, results: { ...a.results, ai: ai ? { ...ai, note } : { status: 'error', error: firstError || 'Marking failed.' } } }))
+        onChanged?.()
+        return
+      }
       const { data, error: rpcError } = course
         ? await course.submit(results)
         : mock
@@ -687,7 +711,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     return ''
   })()
   const c = set?.content || {}
-  const title = course ? course.title : set ? setTitle(set, part) : 'Speaking test'
+  const title = course ? course.title : bank?.mock ? 'Full speaking mock' : set ? setTitle(set, part) : 'Speaking test'
   // A Part 2 & 3 topic opened as a whole (no Part 1) is not a full test.
   const partInfo = own ? SPEAKING_PARTS.full : part === 'full' && set && !(set.content?.part1 || []).some((t) => (t.questions || []).length) ? { label: 'Parts 2 & 3', minutes: '8–9 min' } : SPEAKING_PARTS[part]
 
@@ -865,7 +889,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
             <section className="flex flex-col gap-4 rounded-[20px] border border-line bg-panel p-5 sm:p-6">
               <div>
                 <p className="font-brand text-[20px] font-semibold text-paper">{preview ? 'End of the test' : 'Well done — that’s the end of the test'}</p>
-                <p className="text-[13px] font-semibold text-mist">{own ? course.total - course.missing() : answeredCount} of {own ? course.total : answerSteps.length} answers recorded. {own ? 'Hand in for your band. You pass at band 6.0.' : preview ? 'Model answers are below each question.' : 'Listen back if you like, then hand in for your band and feedback.'}</p>
+                <p className="text-[13px] font-semibold text-mist">{own ? course.total - course.missing() : answeredCount} of {own ? course.total : answerSteps.length} answers recorded. {own ? 'Hand in for your band. You pass at band 6.0.' : bank ? `Hand in and the AI marks each part for one star (${new Set(answerSteps.map((s) => s.part)).size} star${new Set(answerSteps.map((s) => s.part)).size === 1 ? '' : 's'}).` : preview ? 'Model answers are below each question.' : 'Listen back if you like, then hand in for your band and feedback.'}</p>
               </div>
               <ol className="flex flex-col gap-2.5">
                 {answerSteps.map((s, i) => (
@@ -898,12 +922,12 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
 
           {stage === 'feedback' && attempt && (
             <>
-              {attempt.results?.ai?.status === 'error' && (
+              {attempt.results?.ai?.status === 'error' && !bank && (
                 <button type="button" onClick={markAgain} className="focus-ring h-11 self-start rounded-[14px] bg-speaking px-5 text-sm font-extrabold text-white">Mark it again</button>
               )}
               <SpeakingFeedback set={set} results={attempt.results} onAgain={mock ? null : own ? () => reopen(true) : () => { setTakes({}); setAgain({}); setStage('intro') }} />
               <p className="text-center text-[12px] font-semibold text-mist">
-                {own ? (attempt.passed ? 'Passed. The ideas and useful language of this part are open on the lesson page.' : 'Not passed yet. You need band 6.0, so take the test again when you are ready.') : attempt.attempt_no === 1 ? 'Handed in. Your first try counts.' : 'Handed in as a retake. Your first try still counts.'}
+                {bank ? (attempt.results?.ai?.status === 'processing' ? 'Marking each part… about a minute a part. Keep this page open.' : attempt.results?.ai?.note || attempt.results?.ai?.error || 'Practice Bank: one star for each part. Your points are added to the ranking.') : own ? (attempt.passed ? 'Passed. The ideas and useful language of this part are open on the lesson page.' : 'Not passed yet. You need band 6.0, so take the test again when you are ready.') : attempt.attempt_no === 1 ? 'Handed in. Your first try counts.' : 'Handed in as a retake. Your first try still counts.'}
               </p>
             </>
           )}

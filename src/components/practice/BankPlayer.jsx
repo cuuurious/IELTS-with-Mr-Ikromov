@@ -16,7 +16,8 @@ export default function BankPlayer({ item, studentId, onClose }) {
   if (/^t[12]:/.test(item.kind || '')) {
     screen = <WritingPractice url={item.url} title={item.title} kicker={`Practice Bank · ${item.kind.startsWith('t1:') ? 'Task 1' : 'Task 2'}`} onClose={onClose} />
   } else if (/^speaking:/.test(item.url || '')) {
-    screen = <SpeakingTask task={{ id: `bank-${item.id}`, html_url: item.url, title: item.title }} studentId={studentId} onClose={onClose} preview />
+    // 30 Dec: the real-test flow, then the AI marks each part for one star (no longer the teacher preview).
+    screen = <SpeakingTask task={{ id: `bank-${item.id}`, html_url: item.url, title: item.title }} studentId={studentId} onClose={onClose} bank={{ source: `practice/speaking/${item.id}` }} />
   } else {
     screen = <BookPlayer item={item} studentId={studentId} onClose={onClose} />
   }

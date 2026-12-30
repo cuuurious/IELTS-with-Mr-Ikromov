@@ -1139,7 +1139,16 @@ Deno.serve(async (req) => {
       if (!kind) return jsonResponse({ ok: false, error: 'bad_input', message: 'kind must be task1, task2 or speaking.' }, 400)
       const words = text ? text.split(/\s+/).length : 0
       if (kind !== 'speaking' && words < 20) return jsonResponse({ ok: false, error: 'bad_input', message: 'The answer is too short to check (under 20 words).' }, 400)
-      if (kind === 'speaking' && !audio && words < 5) return jsonResponse({ ok: false, error: 'bad_input', message: 'Record your answer first.' }, 400)
+      // 30 Dec 2026: a whole Speaking part from the Practice Bank, as the student's own recordings in storage
+      // (submissions/<their id>/...), one star for the part. Only the caller's own files are accepted.
+      const ownBase = `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/submissions/${caller.id}/`
+      const partAnswers = kind === 'speaking' && Array.isArray(payload?.answers)
+        ? payload.answers
+            .filter((a) => a && typeof a.url === 'string' && a.url.startsWith(ownBase) && !a.url.includes('..'))
+            .slice(0, 16)
+            .map((a, i) => ({ key: String(a.key || `a${i + 1}`).slice(0, 40), part, q: String(a.q || '').slice(0, 600), url: a.url, secs: Number(a.secs) || 0 }))
+        : []
+      if (kind === 'speaking' && !audio && !partAnswers.length && words < 5) return jsonResponse({ ok: false, error: 'bad_input', message: 'Record your answer first.' }, 400)
 
       const { data: checkId, error: takeError } = await admin.rpc('practice_ai_take', { p_student: caller.id, p_kind: kind, p_part: part, p_source: source })
       if (takeError) throw takeError
@@ -1151,7 +1160,26 @@ Deno.serve(async (req) => {
       try {
         let result
         let transcript = null
-        if (kind === 'speaking') {
+        if (kind === 'speaking' && partAnswers.length) {
+          const transcripts = []
+          const errs = []
+          for (let i = 0; i < partAnswers.length; i += 5) {
+            const chunk = partAnswers.slice(i, i + 5)
+            const texts = await Promise.all(chunk.map((a) => transcribeAudio(openaiKey, a.url, `answer-${i}`).catch((err) => { errs.push(String(err?.message || err)); return '' })))
+            chunk.forEach((a, j) => transcripts.push({ key: a.key, text: (texts[j] || '').trim() }))
+          }
+          if (!transcripts.some((t) => t.text)) throw new Error(errs.length ? `The recordings could not be sent for marking: ${errs.join(' | ').slice(0, 200)}` : 'No speech was heard in the recordings. Check the microphone and try again.')
+          transcript = transcripts.map((t) => t.text).join('\n')
+          const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'speaking').maybeSingle()
+          const criteriaText = crit?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA
+          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, partAnswers, transcripts)
+          const evaluation = await callOpenAiResponses(openaiKey, {
+            model: TEXT_MODEL,
+            input: [{ role: 'user', content: [{ type: 'input_text', text: promptText }] }],
+            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: SPEAKING_TASK_SCHEMA } },
+          })
+          result = parseJsonLoose(extractOutputText(evaluation))
+        } else if (kind === 'speaking') {
           transcript = text
           if (audio) {
             const [head, b64] = audio.split(',')

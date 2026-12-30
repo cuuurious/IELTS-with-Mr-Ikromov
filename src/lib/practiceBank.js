@@ -42,7 +42,7 @@ export const BOXES = [
     sub: 'Learn the method first, then practise on a graph or essay question you have not done yet, then sit a full mock.',
     sections: [
       { title: 'Practice', note: 'Every try shows a question you have not done', groups: [
-        { key: 'mock', label: 'Full writing mock', unit: 'mock tests', icon: 'clip', blurb: 'A Task 1 and a Task 2 you have not done, one 60-minute clock, an AI band for each and one mock band.', mock: true },
+        { key: 'mock', label: 'Full writing mock', unit: 'mock tests', icon: 'clip', blurb: 'A Task 1 and a Task 2 you have not done, one 60-minute clock, an AI band for each and one mock band.', mock: true, minutes: '60' },
         { key: 't1', label: 'Task 1 practice', unit: 'graphs', icon: 'chart', blurb: 'A new graph each time. The ones you did are marked, so you never repeat by accident.', match: (k) => k.startsWith('t1:'), graphs: true },
         { key: 't2', label: 'Task 2 practice', unit: 'questions', icon: 'pen', blurb: 'A new essay question each time, with a model answer after you submit.', match: (k) => k.startsWith('t2:'), graphs: true },
       ] },
@@ -66,6 +66,7 @@ export const BOXES = [
         { key: 'part3', label: 'Part 3', unit: 'topics', icon: 'mic', blurb: 'Discuss bigger ideas with reasons and examples.', match: (k) => k === 'part3' },
       ] },
       { title: 'More', note: 'Whole tests and extra practice', groups: [
+        { key: 'smock', label: 'Full speaking mock', unit: 'minutes', icon: 'clip', blurb: 'The examiner reads every question. Parts 1, 2 and 3 you have not done, one AI band for the whole test.', mock: true, minutes: '14' },
         { key: 'full', label: 'Full speaking tests', unit: 'tests', icon: 'clip', blurb: 'Parts 1, 2 and 3 in one sitting, like the real test.', match: (k) => k === 'full' },
         { key: 'spinner', label: 'Speaking spinner', unit: '', icon: 'spin', blurb: 'Spin for a random question and answer it at once.', soon: 'Soon' },
         { key: 'shadowing', label: 'Shadowing lab', unit: 'lessons', icon: 'play', blurb: 'Watch, listen and repeat after real speakers.', match: (k) => k === 'shadowing' },

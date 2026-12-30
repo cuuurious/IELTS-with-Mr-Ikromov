@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, levelOf, loadBank, markOpened, shownTitle } from '../../lib/practiceBank'
+import { createPortal } from 'react-dom'
 import BankPlayer from '../../components/practice/BankPlayer'
+import SpeakingTask from '../../components/speaking/SpeakingTask'
 import WritingPractice from '../../components/practice/WritingPractice'
 import { sourceId } from '../../lib/practiceAi'
 import { supabase } from '../../lib/supabaseClient'
@@ -281,9 +283,9 @@ function Box({ bank, box, onBack, openList, psgPick, setPsgPick, openMock }) {
                 const list = g.match ? mine.filter((i) => g.match(i.kind)) : []
                 if (g.key === 'passage' && !list.length) return null // single passages kept for homework only (migration_186)
                 if (g.mock && teacher) return null // the timed mock is the student's own sitting
-                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon || g.mock ? (g.key === 'mock' ? '60' : '') : list.length} unit={g.mock ? 'minutes' : g.unit} title={g.label} blurb={g.blurb}
+                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon || g.mock ? (g.minutes || '') : list.length} unit={g.mock ? 'minutes' : g.unit} title={g.label} blurb={g.blurb}
                   done={doneOf(list)} total={g.mock ? null : list.length} soon={g.soon}
-                  onOpen={() => (g.mock ? openMock() : g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
+                  onOpen={() => (g.mock ? openMock(box) : g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
               })}
             </div>
             {s.id && <span id={`sec-${s.id}`} />}
@@ -425,6 +427,51 @@ function WritingMock({ bank, studentId, onBack }) {
   )
 }
 
+/* ---------------- Full speaking mock (30 Dec, Jasur) ----------------
+ * A full test the student has not done: the examiner reads every question (nothing written), Part 1 is
+ * borrowed from the Part 1 bank when the topic has none, and the three parts are marked by the AI for
+ * one star each, joined into one band. It saves to the same page as the topic, so it is ticked off there.
+ */
+function SpeakingMock({ bank, studentId, onBack }) {
+  const [item, setItem] = useState(null)
+  const [seed, setSeed] = useState('')
+  const fresh = bank.items.filter((i) => i.box === 'speaking' && i.kind === 'full' && !bank.results[i.id])
+  const left = bank.stars?.left
+  const enough = left == null || left >= 3
+  const start = () => {
+    const i = fresh[Math.floor(Math.random() * fresh.length)]
+    markOpened(i.id)
+    setSeed(`${studentId || 'me'}:${Date.now()}`)
+    setItem(i)
+  }
+  if (item) {
+    return createPortal(
+      <SpeakingTask task={{ id: `bank-${item.id}`, html_url: item.url, title: 'Full speaking mock' }} studentId={studentId} onClose={onBack}
+        bank={{ source: `practice/speaking/${item.id}`, mock: seed }} />,
+      document.body,
+    )
+  }
+  return (
+    <div className="flex flex-col gap-5 pb-16">
+      <Band tone="speaking" back="Speaking box" onBack={onBack} title="Full speaking mock" sub="Parts 1, 2 and 3 in one sitting, about 14 minutes, like the real test. You get a test you have not done yet." />
+      <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5">
+        <b className="text-[17px]">How it works</b>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[15px] font-semibold text-mist">
+          <li>The examiner reads every question out loud. The questions are not written, so you only hear them, like the real test.</li>
+          <li>Find a quiet place and allow the microphone. Your answer is recorded as soon as the question ends.</li>
+          <li>Part 2 gives you one minute to make notes, then you speak for up to two minutes.</li>
+          <li>When you finish, the AI marks each part and gives you one band for the whole test. This costs three stars, one for each part.</li>
+        </ul>
+        {!fresh.length
+          ? <p className="text-[15px] font-bold text-coral">You have done every full test in the bank. Ask your teacher for a new one.</p>
+          : enough
+            ? <button type="button" onClick={start} className="focus-ring mt-1 h-12 self-start rounded-[14px] bg-saffron px-6 text-[16px] font-extrabold text-onsaffron max-sm:w-full">Start the speaking mock</button>
+            : <p className="text-[15px] font-bold text-coral">The mock needs three stars and you have {left} left today. Your stars come back at midnight.</p>}
+      </section>
+      <Stars stars={bank.stars} />
+    </div>
+  )
+}
 /* ---------------- A list of pages (designs 11, 12, 13) ---------------- */
 function List({ bank, list, onBack, openItem }) {
   const teacher = useContext(Teach)
@@ -561,8 +608,9 @@ function BankPages({ studentId, teacher }) {
   if (!bank) return <p className="text-sm font-semibold text-mist">Loading the Practice Bank…</p>
   if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load(); setTick((n) => n + 1) }} />
   if (ranking) return <RankingPage my={my} onBack={() => setRanking(false)} />
+  if (mock === 'speaking') return <SpeakingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />
   if (mock) return <WritingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />
   if (list) return <List bank={bank} list={list} onBack={() => setList(null)} openItem={openItem} />
-  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} openMock={() => setMock(true)} />
+  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} openMock={(bx) => setMock(bx === 'speaking' ? 'speaking' : 'writing')} />
   return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { if (!teacher) setBox(i.box); openItem(i) }} />
 }
