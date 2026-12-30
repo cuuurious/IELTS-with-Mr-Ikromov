@@ -2357,7 +2357,7 @@ export default function Chat({
       {/* HEADER — tap the name/photo to view their profile; Select
           picks several messages at once; the bin deletes the chat */}
 
-      <div className="relative z-20 flex h-[68px] shrink-0 items-center gap-1.5 border-b border-line bg-panel/90 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-brass)_14%,transparent),transparent_55%)] px-2 backdrop-blur-md sm:px-4">
+      <div className="relative z-20 flex h-[68px] shrink-0 items-center gap-1.5 border-b border-line bg-panel/90 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-brass)_30%,transparent),transparent_70%)] px-2 backdrop-blur-md sm:px-4">
 
         {onBack && (
           <button
@@ -2378,7 +2378,7 @@ export default function Chat({
           title="View profile"
         >
           <span className="relative shrink-0">
-            <ChatAvatar name={peerName} url={peerAvatarUrl} seed={peerId} size="h-11 w-11" text="text-[15px]" className="ring-2 ring-brass/25 ring-offset-2 ring-offset-panel" />
+            <ChatAvatar name={peerName} url={peerAvatarUrl} seed={peerId} size="h-11 w-11" text="text-[15px]" className="ring-2 ring-brass/60 ring-offset-2 ring-offset-panel" />
             {seenFresh && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-panel bg-[#3a9d5d]" aria-label="Online" />}
           </span>
 

@@ -604,7 +604,7 @@ export default function GroupSettingsModal({
       onClick={onClose}
     >
       <div
-        className="surface my-4 w-full max-w-lg overflow-hidden rounded-[24px] shadow-2xl"
+        className="surface my-4 w-full max-w-md overflow-hidden rounded-[24px] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
 
@@ -626,184 +626,167 @@ export default function GroupSettingsModal({
           }}
         />
 
-        {/* HEADER — banner in the group's own colour (2026-11-02). */}
-              <div className={`relative h-28 overflow-hidden ${look.bar}`}>
-                <div className="absolute -bottom-6 left-8 h-24 w-16 rounded-[999px_999px_0_0] bg-white/15" aria-hidden="true" />
-                <div className="absolute -top-4 right-24 h-20 w-14 rounded-[0_0_999px_999px] bg-white/15" aria-hidden="true" />
-                <div className="absolute bottom-3 right-36 h-12 w-9 rounded-[999px_999px_0_0] border-[3px] border-b-0 border-white/50" aria-hidden="true" />
-                <div className="absolute left-5 top-4 text-xs font-extrabold uppercase tracking-[0.08em] text-white/90 sm:left-6">Group info</div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="focus-ring absolute right-4 top-3 flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 text-lg text-white transition hover:bg-white/30"
-                  aria-label="Close"
-                >
-                  ×
-                </button>
-              </div>
+        {/* HEADER — Telegram-style group card (30 Dec 2026): a soft wash of
+            the group's colour, the photo in the middle, the name and member
+            count under it, then round action buttons. */}
+        <div className="relative overflow-hidden px-5 pb-5 pt-6 text-center sm:px-6">
+          <div className={`pointer-events-none absolute inset-x-0 top-0 h-44 ${look.bar}`} style={{ opacity: 0.35, WebkitMaskImage: 'linear-gradient(to bottom, #000 20%, transparent)', maskImage: 'linear-gradient(to bottom, #000 20%, transparent)' }} aria-hidden="true" />
 
-              <div className="-mt-10 flex flex-col gap-6 px-5 pb-5 sm:px-6 sm:pb-6">
-                <div className="flex flex-col items-start gap-3">
-                  <label
-                    className={`relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[22px] border-4 border-panel font-brand text-2xl font-bold shadow-md ${look.tint} ${look.text} ${
-                      isGroupAdmin && editMode ? 'cursor-pointer' : ''
-                    }`}
-                    title={isGroupAdmin && editMode ? 'Change group photo' : undefined}
-                  >
-                    {photoUrl ? (
-                      <img src={photoUrl} alt={name || 'Group photo'} className="h-full w-full object-cover" />
-                    ) : (
-                      groupBadge(name)
-                    )}
-                    {isGroupAdmin && editMode && (
-                      <>
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition hover:bg-black/40 hover:text-white">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z" />
-                            <circle cx="12" cy="13" r="4" />
-                          </svg>
-                        </div>
-                        <input type="file" accept="image/*" className="hidden" disabled={photoUploading} onChange={handlePhotoChange} />
-                      </>
-                    )}
-                  </label>
+          <button
+            type="button"
+            onClick={onClose}
+            className="focus-ring absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-paper-dim transition hover:bg-panel-2 hover:text-paper"
+            aria-label="Close"
+          >
+            <Icon name="close" className="h-5 w-5" />
+          </button>
 
-                  <div className="w-full min-w-0">
-                    {isGroupAdmin && editMode ? (
-                      <input
-                        value={name}
-                        onChange={(e) => {
-                          setName(e.target.value)
-                          setDetailsDirty(true)
-                        }}
-                        placeholder="Group name"
-                        className="focus-ring w-full rounded-xl border border-line bg-panel-2 px-3 py-2 font-brand text-lg text-paper outline-none"
-                      />
-                    ) : (
-                      <div className={`truncate font-brand text-[22px] font-semibold ${look.text}`}>{groupDisplayName(name)}</div>
-                    )}
-                    <div className="mt-0.5 text-[13px] font-bold text-mist">
-                      {loadingMembers ? 'Group chat' : `${members.length} member${members.length === 1 ? '' : 's'} · Group chat`}
-                    </div>
-                    {photoUploading && <div className="mt-1 text-xs text-mist">Uploading photo…</div>}
-                    {photoError && <div className="mt-1 text-xs text-coral">{photoError}</div>}
-                  </div>
+          <label
+            className={`relative z-[1] mx-auto flex h-28 w-28 items-center justify-center overflow-hidden rounded-full font-brand text-4xl font-bold shadow-xl ring-4 ring-black/10 ${look.tint} ${look.text} ${
+              isGroupAdmin && editMode ? 'cursor-pointer' : ''
+            }`}
+            title={isGroupAdmin && editMode ? 'Change group photo' : undefined}
+          >
+            {photoUrl ? (
+              <img src={photoUrl} alt={name || 'Group photo'} className="h-full w-full object-cover" />
+            ) : (
+              groupBadge(name)
+            )}
+            {isGroupAdmin && editMode && (
+              <>
+                <div className="absolute inset-0 flex items-center justify-center bg-black/35 text-white">
+                  <Icon name="camera" className="h-7 w-7" />
                 </div>
+                <input type="file" accept="image/*" className="hidden" disabled={photoUploading} onChange={handlePhotoChange} />
+              </>
+            )}
+          </label>
 
-          {/* DESCRIPTION */}
-
-          <div>
-            {(editMode && isGroupAdmin) || description ? (
-              <div className="mb-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
-                Description
-              </div>
-            ) : null}
-
+          <div className="relative z-[1] mt-4">
             {isGroupAdmin && editMode ? (
-              <textarea
-                rows={2}
-                value={description}
+              <input
+                value={name}
                 onChange={(e) => {
-                  setDescription(e.target.value)
+                  setName(e.target.value)
                   setDetailsDirty(true)
                 }}
-                placeholder="What this group is for — visible to everyone in it."
-                className="focus-ring w-full resize-none rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-paper outline-none"
+                placeholder="Group name"
+                className="focus-ring mx-auto w-full max-w-xs rounded-xl border border-line bg-panel-2 px-3 py-2 text-center font-brand text-lg text-paper outline-none"
               />
-            ) : description ? (
-              <p className="text-sm text-paper-dim">{description}</p>
-            ) : null}
-
-            {isGroupAdmin && editMode && (
-              <div className="mt-2 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={saveDetails}
-                  disabled={!detailsDirty || savingDetails}
-                  className="btn-secondary text-xs disabled:opacity-40"
-                >
-                  {savingDetails ? 'Saving…' : 'Save changes'}
-                </button>
-
-                {detailsError && (
-                  <span className="text-xs text-coral">{detailsError}</span>
-                )}
-              </div>
+            ) : (
+              <div className="truncate font-brand text-[24px] font-semibold text-paper">{groupDisplayName(name)}</div>
             )}
+            <div className="mt-1 text-[14px] text-mist">
+              {loadingMembers ? 'group' : `${members.length} member${members.length === 1 ? '' : 's'}`}
+            </div>
+            {photoUploading && <div className="mt-1 text-xs text-mist">Uploading photo…</div>}
+            {photoError && <div className="mt-1 text-xs text-coral">{photoError}</div>}
           </div>
 
-          {/* ACTION BUTTONS — Telegram's Mute / Manage / Leave row.
-              Nothing here is live "on tap" — Manage only ever toggles
-              edit mode, it never edits anything by itself. */}
-
-          <div className="flex items-center gap-2">
-
+          {/* Round action buttons with a label under each, like Telegram. */}
+          <div className="relative z-[1] mt-5 flex justify-center gap-2">
             {isGroupAdmin && (
               <button
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
-                className={`focus-ring flex h-11 flex-1 items-center justify-center gap-2 rounded-[14px] px-3 text-sm font-extrabold transition ${
-                  editMode ? `border-2 ${look.border} ${look.tint} ${look.text}` : `${look.bar} text-white hover:brightness-110`
-                }`}
+                className={`focus-ring flex w-24 flex-col items-center gap-1.5 rounded-2xl py-2.5 text-[12.5px] font-semibold transition ${editMode ? `${look.tint} ${look.text}` : 'bg-panel-2 text-paper hover:bg-line'}`}
               >
-                {editMode ? 'Done' : 'Manage group'}
+                <Icon name={editMode ? 'check' : 'pencil'} className="h-5 w-5" />
+                {editMode ? 'Done' : 'Manage'}
               </button>
             )}
-
             {!isTeacherAccount && (
               <button
                 type="button"
                 onClick={toggleMute}
                 disabled={mutingBusy}
-                className={`focus-ring h-11 flex-1 rounded-[14px] border px-3 text-sm font-extrabold transition disabled:opacity-50 ${
-                  selfMuted
-                    ? 'border-brass/50 bg-brass/15 text-brass'
-                    : 'border-line text-paper hover:border-brass/40'
-                }`}
+                className={`focus-ring flex w-24 flex-col items-center gap-1.5 rounded-2xl py-2.5 text-[12.5px] font-semibold transition disabled:opacity-50 ${selfMuted ? 'bg-brass/15 text-brass' : 'bg-panel-2 text-paper hover:bg-line'}`}
               >
+                <Icon name="bell" className="h-5 w-5" />
                 {selfMuted ? 'Unmute' : 'Mute'}
               </button>
             )}
-
             {!isTeacherAccount && (
               <button
                 type="button"
                 onClick={leaveGroup}
                 disabled={leaving}
-                className="focus-ring h-11 flex-1 rounded-[14px] border border-coral/40 bg-coral/5 px-3 text-sm font-extrabold text-coral transition hover:bg-coral/10 disabled:opacity-50"
+                className="focus-ring flex w-24 flex-col items-center gap-1.5 rounded-2xl bg-panel-2 py-2.5 text-[12.5px] font-semibold text-coral transition hover:bg-coral/10 disabled:opacity-50"
               >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" /></svg>
                 {leaving ? 'Leaving…' : 'Leave'}
               </button>
             )}
-
           </div>
+        </div>
+
+        <div className="flex flex-col gap-5 px-5 pb-6 sm:px-6">
+
+          {/* INFO — the description as one Telegram-style info row. */}
+          {(isGroupAdmin && editMode) || description ? (
+            <div className="overflow-hidden rounded-[16px] bg-panel-2">
+              <div className="flex gap-3 px-4 py-3">
+                <span className="mt-0.5 text-mist"><Icon name="notes" className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1 text-left">
+                  {isGroupAdmin && editMode ? (
+                    <textarea
+                      rows={2}
+                      value={description}
+                      onChange={(e) => {
+                        setDescription(e.target.value)
+                        setDetailsDirty(true)
+                      }}
+                      placeholder="What this group is for. Everyone in it can see this."
+                      className="focus-ring w-full resize-none rounded-lg border border-line bg-panel px-3 py-2 text-sm text-paper outline-none"
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap text-[14.5px] text-paper">{description}</p>
+                  )}
+                  <div className="mt-0.5 text-[12.5px] text-mist">Description</div>
+                </div>
+              </div>
+              {isGroupAdmin && editMode && (
+                <div className="flex items-center gap-3 border-t border-line px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={saveDetails}
+                    disabled={!detailsDirty || savingDetails}
+                    className="focus-ring rounded-xl bg-[#e6a33a] px-4 py-2 text-[13px] font-bold text-white transition hover:brightness-105 disabled:opacity-40"
+                  >
+                    {savingDetails ? 'Saving…' : 'Save name and description'}
+                  </button>
+                  {detailsError && <span className="text-xs text-coral">{detailsError}</span>}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* SHARED MEDIA — visible to everyone, view-only, matching
               Telegram's own "20 photos / 1 video / ..." list. */}
 
           {mediaCounts && (
             <div>
-              <div className="mb-2 text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
+              <div className="mb-2 px-1 text-[14px] font-bold text-brass">
                 Shared media
               </div>
 
               <div className="flex flex-col divide-y divide-line overflow-hidden rounded-[16px] bg-panel-2">
                 {[
-                  { key: 'image', label: 'Photos', icon: <Icon name="image" className="h-4 w-4" /> },
-                  { key: 'video', label: 'Videos', icon: <Icon name="video" className="h-4 w-4" /> },
-                  { key: 'audio', label: 'Voice messages', icon: <Icon name="mic" className="h-4 w-4" /> },
-                  { key: 'video_note', label: 'Video messages', icon: <Icon name="camera" className="h-4 w-4" /> },
+                  { key: 'image', label: 'Photos', tile: '#2456b0', icon: <Icon name="image" className="h-4 w-4" /> },
+                  { key: 'video', label: 'Videos', tile: '#7c5cc4', icon: <Icon name="video" className="h-4 w-4" /> },
+                  { key: 'audio', label: 'Voice messages', tile: '#3a9d5d', icon: <Icon name="mic" className="h-4 w-4" /> },
+                  { key: 'video_note', label: 'Video messages', tile: '#d0567a', icon: <Icon name="camera" className="h-4 w-4" /> },
                 ]
                   .filter((row) => mediaCounts[row.key] > 0)
                   .map((row) => (
                     <div
                       key={row.key}
-                      className="flex items-center justify-between px-3 py-2 text-sm"
+                      className="flex items-center justify-between px-4 py-2.5 text-[14.5px]"
                     >
-                      <span className="flex items-center gap-2 text-paper">
-                        <span>{row.icon}</span> {row.label}
+                      <span className="flex items-center gap-3 text-paper">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-[9px] text-white" style={{ background: row.tile }}>{row.icon}</span> {row.label}
                       </span>
-                      <span className="font-mono text-mist">
+                      <span className="font-semibold text-mist">
                         {mediaCounts[row.key]}
                       </span>
                     </div>
@@ -822,8 +805,8 @@ export default function GroupSettingsModal({
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
-                Members{members.length ? ` · ${members.length}` : ''}
+              <div className="px-1 text-[14px] font-bold text-brass">
+                {members.length ? `Members (${members.length})` : 'Members'}
               </div>
 
               {isGroupAdmin && editMode && (
@@ -878,7 +861,7 @@ export default function GroupSettingsModal({
             ) : members.length === 0 ? (
               <p className="text-sm text-mist">No members yet.</p>
             ) : (
-              <div className="flex flex-col gap-1 max-h-64 overflow-y-auto">
+              <div className="flex max-h-72 flex-col overflow-y-auto rounded-[16px] bg-panel-2 py-1">
                 {members.map((member) => {
                   const label = member.profile?.full_name || member.profile?.username || 'Member'
                   const initial = label.charAt(0).toUpperCase()
@@ -887,7 +870,7 @@ export default function GroupSettingsModal({
                   return (
                     <div
                       key={member.key}
-                      className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-panel-2"
+                      className="flex items-center gap-3 px-3 py-2 transition hover:bg-line/50"
                     >
                       <button
                         type="button"
@@ -898,7 +881,7 @@ export default function GroupSettingsModal({
                           <img
                             src={member.profile.avatar_url}
                             alt={label}
-                            className="h-9 w-9 shrink-0 rounded-full object-cover"
+                            className="h-10 w-10 shrink-0 rounded-full object-cover"
                           />
                         ) : (
                           <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-brand text-sm font-bold ${look.tint} ${look.text}`}>
@@ -907,7 +890,7 @@ export default function GroupSettingsModal({
                         )}
 
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-paper">
+                          <span className="block truncate text-[14.5px] font-semibold text-paper">
                             {label}
                             {member.id === selfId && ' (you)'}
                           </span>
@@ -955,7 +938,7 @@ export default function GroupSettingsModal({
 
           {isGroupAdmin && editMode && (
             <div className="border-t border-line pt-4">
-              <div className="mb-2 text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
+              <div className="mb-2 px-1 text-[14px] font-bold text-brass">
                 Member permissions
               </div>
 
@@ -1027,7 +1010,7 @@ export default function GroupSettingsModal({
           {isGroupAdmin && editMode && (
             <div className="border-t border-line pt-4">
               <div className="flex items-center justify-between mb-2">
-                <div className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
+                <div className="px-1 text-[14px] font-bold text-brass">
                   Recent activity
                 </div>
 
