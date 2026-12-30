@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useFoundationEnrolled, loadPath as loadFoundationPath } from '../../lib/fcourse'
+import { useFoundationEnrolled, loadPath as loadFoundationPath, myPref, buddyGet } from '../../lib/fcourse'
+import BuddyFigure from '../foundation/BuddyFigure'
+import { buddyOf } from '../foundation/Buddies'
 import { loadPath as loadIntensivePath, niceDate } from '../../lib/pcourse'
 import { courseToday } from '../course/CourseTodayCard'
 
@@ -17,7 +19,7 @@ const ICONS = {
   practice: <path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" />,
 }
 
-function Door({ tone, icon, kicker, title, line, progress, chips, cta, onClick, urgent }) {
+function Door({ tone, icon, kicker, title, line, progress, chips, cta, onClick, urgent, art }) {
   return (
     <li className="min-w-0">
       <button
@@ -35,13 +37,15 @@ function Door({ tone, icon, kicker, title, line, progress, chips, cta, onClick, 
             <span className="block truncate text-[17px] font-extrabold text-paper">{title}</span>
           </span>
         </span>
-        <span className={`mt-4 block font-brand text-[19px] font-semibold leading-snug ${urgent ? 'text-coral' : 'text-paper'}`}>{line}</span>
+        {/* 30 Dec (Jasur): the Foundation buddy is on Home again, right after sign-in. */}
+        {art && <span aria-hidden="true" className="pointer-events-none absolute bottom-12 right-1 h-[120px] w-[120px]">{art}</span>}
+        <span className={`mt-4 block font-brand text-[19px] font-semibold leading-snug ${art ? 'pr-24' : ''} ${urgent ? 'text-coral' : 'text-paper'}`}>{line}</span>
         {progress != null && (
-          <span className="mt-3 block h-2.5 overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
+          <span className={`mt-3 block h-2.5 overflow-hidden rounded-full bg-panel-2 ${art ? 'mr-24' : ''}`} aria-hidden="true">
             <span className="block h-full rounded-full" style={{ width: `${Math.round(progress * 100)}%`, background: tone.bar }} />
           </span>
         )}
-        <span className="mt-2 flex min-h-[28px] flex-wrap gap-1.5">
+        <span className={`mt-2 flex min-h-[28px] flex-wrap gap-1.5 ${art ? 'pr-24' : ''}`}>
           {(chips || []).map((c) => (
             <span key={c} className="rounded-[10px] bg-panel-2 px-2 py-1 text-xs font-extrabold text-paper-dim">{c}</span>
           ))}
@@ -65,6 +69,7 @@ const TONE = {
 export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpenIntensive, onOpenHomework, onOpenPractice }) {
   const inFoundation = useFoundationEnrolled(studentId)
   const [fnd, setFnd] = useState(null)
+  const [pet, setPet] = useState(null) // { id, b, look }: the student's Foundation buddy
   const [inten, setInten] = useState(null) // { path, home }
   useEffect(() => {
     if (!studentId) return undefined
@@ -91,6 +96,9 @@ export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpe
         const open = (rows || []).filter((l) => l.state === 'open')
         const cur = open.length ? open[open.length - 1] : (rows || []).find((l) => l.state !== 'catchup')
         setFnd({ lessons: rows, current_lesson: cur ? (cur.finished ? Math.min(36, cur.lesson + 1) : cur.lesson) : null })
+        Promise.all([myPref().catch(() => ({})), buddyGet().catch(() => null)]).then(([pref, look]) => {
+          if (!off && pref?.buddy) setPet({ id: pref.buddy, b: buddyOf(pref.buddy, pref.pet_name), look })
+        })
       },
       () => !off && setFnd(false)
     )
@@ -115,9 +123,10 @@ export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpe
         title="IELTS Foundation"
         line={cur ? `Lesson ${cur} of ${total}` : finished >= total ? 'Course finished' : 'Your course'}
         progress={total ? finished / total : 0}
-        chips={[`${finished} finished`, 'Class page + Workbook']}
+        chips={pet?.b ? [`${finished} finished`, `${pet.b.name} is waiting`] : [`${finished} finished`, 'Class page + Workbook']}
         cta={finished >= total ? 'Review lessons' : 'Open lesson'}
         onClick={onOpenFoundation}
+        art={pet ? (pet.look ? <BuddyFigure id="home" pet={pet.id} fed={pet.look.fed} worn={pet.look.worn} shine={pet.look.shine} className="h-full w-full" /> : pet.b?.Draw ? <pet.b.Draw /> : null) : null}
       />
     )
   }

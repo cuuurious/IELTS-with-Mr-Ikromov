@@ -7,6 +7,7 @@ import ChooseBuddy from '../../components/foundation/ChooseBuddy'
 import LessonScores from '../../components/foundation/LessonScores'
 import LessonWindow from '../../components/foundation/LessonWindow'
 import BuddyCorner from '../../components/foundation/BuddyCorner'
+import BuddyFigure from '../../components/foundation/BuddyFigure'
 import FoundationRanking from '../../components/foundation/FoundationRanking'
 import { buddyOf } from '../../components/foundation/Buddies'
 import BackButton from '../../components/BackButton'
@@ -122,6 +123,10 @@ export default function FoundationCoursePage({ user, profile }) {
               <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-9 rounded-xl px-3.5 text-[13px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
             </div>
           </div>
+          {/* 30 Dec (Jasur): the buddy greets the student at the top, not only on the map. Tap it for the market. */}
+          <button type="button" onClick={() => setCorner(true)} aria-label={`${B.name}'s market`} className="focus-ring order-first -mb-2 h-[120px] w-[120px] shrink-0 self-center rounded-[20px] transition hover:-translate-y-0.5 sm:order-none sm:mb-0 sm:h-[150px] sm:w-[150px]">
+            {look ? <BuddyFigure id="hero" pet={pref.buddy} fed={look.fed} worn={look.worn} shine={look.shine} className="h-full w-full" /> : B.Draw ? <B.Draw /> : null}
+          </button>
           <div className="flex gap-2 sm:self-start">
             <div className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5"><b className="block font-brand text-[22px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons finished</span></div>
             <button type="button" onClick={() => setTab('progress')} className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5 text-left hover:bg-[#0b2a6b]/60"><b className="block font-brand text-[22px] font-semibold leading-tight">{stars.toLocaleString('en-US')}</b><span className="text-[12px] font-bold text-white/85">stars (points)</span></button>
