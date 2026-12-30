@@ -38,7 +38,7 @@ export async function nativeContent(url) {
         const data = await r.json()
         // Listening content has `parts`; Reading content has `passage` + `questions` (2026-12-29: Reading was
         // refused here, so its site screens never opened).
-        const ok = data && (Array.isArray(data.parts) || (data.kind === 'reading' && data.passage && data.questions) || ((data.kind === 'grammar' || data.kind === 'vocabulary') && data.body && data.exercises) || (data.kind === 'port' && data.engine && data.body !== undefined))
+        const ok = data && (Array.isArray(data.parts) || (data.kind === 'reading' && data.passage && data.questions) || ((data.kind === 'grammar' || data.kind === 'vocabulary') && data.body && data.items) || (data.kind === 'port' && data.engine && data.body !== undefined))
         return ok ? data : null
       }
       if (r.status === 404) return null

@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { downloadHref } from './FileActions'
+import { lazyWithReload } from '../lib/lazyWithReload'
+
+const PagePreview = lazyWithReload(() => import('./bank/PagePreview'))
 
 /*
  * HTML FILE VIEWER (2026-10-07)
@@ -32,6 +35,17 @@ export function isStorageHtmlUrl(href) {
     return HTML_PATH.test(decodeURIComponent(u.pathname)) && STORAGE_PATH.test(u.pathname)
   } catch {
     return false
+  }
+}
+
+// A practice page of our own site (a link in the Library, for example): it opens as a screen of the site (2026-12-29).
+const PRACTICE_PAGE = /^\/practice\/(listening|listening-pretest|reading|reading-single|reading-full|grammar|vocabulary|vocabulary-advanced)\/.+\.html$/
+function practicePath(href) {
+  try {
+    const u = new URL(href, window.location.href)
+    return u.origin === window.location.origin && PRACTICE_PAGE.test(u.pathname) ? u.pathname : null
+  } catch {
+    return null
   }
 }
 
@@ -151,6 +165,12 @@ export default function HtmlFileViewerHost() {
       const a = e.target.closest?.('a[href]')
       if (!a || a.hasAttribute('download')) return
       const href = a.getAttribute('href')
+      const page = practicePath(href)
+      if (page) {
+        e.preventDefault()
+        setOpen({ page, name: a.dataset.fileName || a.textContent?.trim() || nameFromUrl(new URL(page, window.location.href).href) })
+        return
+      }
       if (!isStorageHtmlUrl(href)) return
       e.preventDefault()
       setOpen({ url: new URL(href, window.location.href).href, name: a.dataset.fileName || nameFromUrl(href) })
@@ -164,5 +184,12 @@ export default function HtmlFileViewerHost() {
   }, [])
 
   if (!open) return null
+  if (open.page) {
+    return (
+      <Suspense fallback={null}>
+        <PagePreview page={{ url: open.page, title: open.name, collection: 'Practice page' }} onClose={() => setOpen(null)} />
+      </Suspense>
+    )
+  }
   return <Viewer url={open.url} name={open.name} onClose={() => setOpen(null)} />
 }

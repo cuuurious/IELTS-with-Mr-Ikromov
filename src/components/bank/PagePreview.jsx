@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom'
 import { withHelper } from '../homework/HtmlTask'
 import PageFrame from '../homework/PageFrame'
 import PortedPage from '../practice/PortedPage'
+import NativePage from '../practice/NativePage'
 import usePort from '../practice/usePort'
+import { nativeContent } from '../../lib/nativePages'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 
@@ -38,6 +40,8 @@ export default function PagePreview({ page, onClose }) {
   return <HtmlPagePreview page={page} onClose={onClose} />
 }
 
+const LESSON_RE = /^\/practice\/(grammar|vocabulary|vocabulary-advanced)\//
+
 function HtmlPagePreview({ page, onClose }) {
   const [html, setHtml] = useState(null)
   const [error, setError] = useState('')
@@ -46,20 +50,36 @@ function HtmlPagePreview({ page, onClose }) {
 
   const { state, port } = usePort(page.url)
   const back = useRef(null)
+  // Grammar lessons and Vocabulary units exist only as screens of the site (2026-12-29)
+  const isLessonPage = LESSON_RE.test(page.url)
+  const [lesson, setLesson] = useState(null)
+  const [lessonAns, setLessonAns] = useState({})
+  useEffect(() => {
+    if (!isLessonPage) return undefined
+    let on = true
+    nativeContent(page.url).then((c) => {
+      if (!on) return
+      if (c) setLesson(c)
+      else setError('This lesson could not load. Check your connection and open it again.')
+    })
+    return () => {
+      on = false
+    }
+  }, [page.url, isLessonPage])
   const hear = useRef((d) => {
     if (d?.type === 'ielts-workshop-score') setScore(d)
     if (d?.type === 'ielts-workshop-text') setTexts((d.texts || []).filter((t) => t.text).length)
   })
 
   useEffect(() => {
-    if (state !== 'off') return undefined
+    if (state !== 'off' || isLessonPage) return undefined
     fetchPage(page.url)
       .then((t) => setHtml(withHelper(t)))
       .catch((e) => setError(e.message))
     const onMessage = (e) => hear.current(e.data)
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [page.url, state])
+  }, [page.url, state, isLessonPage])
 
   return createPortal(
     <PageFrame
@@ -67,7 +87,7 @@ function HtmlPagePreview({ page, onClose }) {
       kicker={`Preview · ${page.collection}${page.question_type ? ` · ${qtypeLabel(page.question_type)}` : ''}`}
       html={html}
       bodyBack={back}
-      body={port ? <PortedPage content={port} studentId="preview" onMessage={hear.current} back={back} /> : null}
+      body={port ? <PortedPage content={port} studentId="preview" onMessage={hear.current} back={back} /> : lesson ? <NativePage content={lesson} answers={lessonAns} onChange={setLessonAns} /> : null}
       error={error}
       onClose={onClose}
       score={score ? { score: score.score, max: score.max } : null}

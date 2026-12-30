@@ -75,14 +75,28 @@ export default function BookPlayer({ item, studentId, onClose, onSaved }) {
     setChecking(true)
     setError('')
     try {
-      const r = await checkOnServer(item.url, toServerAnswers(native, nativeAns))
+      const answers = toServerAnswers(native, nativeAns)
+      // migration_182: the server marks AND saves the score (stamped verified, so it earns ranking points).
+      // Before it is run, the old way: mark on the server, save from the browser.
+      let r = null
+      if (item.id && gateRef.current.complete) {
+        const res = await supabase.rpc('practice_check_save', { p_material: item.id, p_answers: answers })
+        if (!res.error) r = res.data
+        else if (!/practice_check_save|schema cache|does not exist/i.test(res.error.message || '')) throw new Error(res.error.message)
+      }
+      if (!r) r = await checkOnServer(item.url, answers)
       setReview(r)
       clearNativeDraft(studentId, item.url)
       const right = new Set((r.right || []).map(String))
       const s = { score: r.score, max: r.max, qs: questionNumbers(native).map((q) => ({ n: q, ok: right.has(String(q)) })) }
       scoreRef.current = s
       setScore(s)
-      save(s)
+      if (r.saved) {
+        const key = `${s.score}/${s.max}`
+        savedRef.current = key
+        setSaved(key)
+        onSaved?.(r.saved)
+      } else if (!r.saved) save(s)
     } catch (err) {
       setError(err.message)
     }

@@ -3,8 +3,9 @@
  * The Vocabulary units' own script (2026-12-29), from the old pages: word cards, matching games, exercises, the
  * Reading test. It runs in the small world portEnv.js gives it. New: every checked answer is told to the site
  * (on.answer), finished exercises too (on.done), and the work in progress is kept (on.keep) and put back.
+ * The unit holds no answers: Check asks the server for the answers of the questions that are filled in (need()).
  */
-export function mountVocab(env, { unit, words, sent, scripts, audio, saved, on }) {
+export function mountVocab(env, { unit, words, sent, scripts, audio, saved, known, on }) {
 const { document, window, localStorage, matchMedia, setTimeout, clearTimeout, setInterval, clearInterval } = env;
 var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
 function el(h){var d=document.createElement('div');d.innerHTML=h;return d.firstElementChild}
@@ -14,6 +15,24 @@ var DONE={},TOTAL=unit.total,AUD=audio||{},quiet=true;
 var was=saved||{};(was.done||[]).forEach(function(i){DONE[i]=1});
 /* one answer, when it is checked (the site keeps the first) */
 function note(id,i,v,ok){if(!quiet)on.answer(id+'#'+i,v==null?'':String(v),!!ok)}
+/* the answers come from the server when they are needed, and stay for the rest of the visit */
+var HAVE={};
+function fill(ex,got){var h=HAVE[ex.id]=HAVE[ex.id]||{},t=ex.type;Object.keys(got||{}).forEach(function(i){var g=got[i];h[i]=1;
+  if(t==='choice'){ex.items[i].a=g.a;if(g.n)ex.items[i].note=g.n;if(g.ev){ex.ev=ex.ev||[];ex.ev[i]=g.ev}}
+  else if(t==='gaps'){if(i[0]==='n'){ex.items[+i.slice(1)].n=g.n;return}var k=+i,j=0;while(k>=ex.items[j].g){k-=ex.items[j].g;j++}ex.items[j].a[k]=g.a}
+  else if(t==='form')ex.answers[i]=g.a;
+  else if(t==='write')ex.text=g.a;
+  else ex.items[i][1]=g.a})}
+function ready(ex){if(ex.type==='gaps')ex.items.forEach(function(it){it.a=[]});if(ex.type==='form')ex.answers=Array.apply(null,Array(ex.g));if(known&&known[ex.id]){fill(ex,known[ex.id]);HAVE[ex.id].all=1}}
+unit.sections.forEach(function(s){s.ex.forEach(ready)});unit.test.ex.forEach(ready);
+/* which: [question numbers] or 'all'; then go() */
+function need(ex,which,go,sb){var h=HAVE[ex.id]||{};
+ if(h.all||(which!=='all'&&which.every(function(i){return h[i]}))){go();return}
+ var bt=sb&&$('.btn',sb);if(bt){if(bt.disabled)return;bt.disabled=true;$('.score',sb)&&($('.score',sb).textContent='Checking…')}
+ var w={};w[ex.id]=which;
+ on.ask(w).then(function(d){if(gone)return;if(bt)bt.disabled=false;fill(ex,d[ex.id]);if(which==='all')HAVE[ex.id].all=1;go()},
+  function(){if(gone)return;if(bt)bt.disabled=false;var m='Your answers could not be checked. Look at your internet connection and press the button again.',p=sb&&($('.score',sb)||$('.fb',sb));if(p)p.textContent=m})}
+var gone=false;
 function mark(id){if(!DONE[id]){DONE[id]=1;on.done(Object.keys(DONE))}bar()}
 function bar(){var n=Object.keys(DONE).length;$('#pb').style.width=Math.round(n/TOTAL*100)+'%';$('#pt').textContent=n+' / '+TOTAL+' exercises';
  $$('.step').forEach(function(s){var ids=(s.dataset.ids||'').split(',').filter(Boolean);if(ids.length&&ids.every(function(i){return DONE[i]}))s.classList.add('done')})}
@@ -60,8 +79,8 @@ function scriptBox(host,segs){
  var btn=el('<button class="btn ghost sm">Show recording script</button>');btn.onclick=function(){var o=d.style.display==='block';d.style.display=o?'none':'block';btn.textContent=o?'Show recording script':'Hide recording script'};
  host.appendChild(btn);host.appendChild(d);return btn}
 /* ---------- generic gap-fill ---------- */
-function gaps(host,items,id,opts){
- opts=opts||{};var ul=el('<ul class="qs"></ul>');var inputs=[];
+function gaps(host,ex){
+ var items=ex.items,id=ex.id;var ul=el('<ul class="qs"></ul>');var inputs=[];
  items.forEach(function(it,i){var li=el('<li><span class="qn">'+(i+1)+'</span><div class="qb"></div></li>');var h=it.h,k=0;
   h=h.replace(/\{\}/g,function(){var ix=inputs.length;inputs.push({it:i,k:k++});return '<input type="text" data-g="'+ix+'" autocomplete="off" autocapitalize="off" spellcheck="false">'});
   $('.qb',li).innerHTML=h;ul.appendChild(li)});
@@ -75,7 +94,7 @@ function gaps(host,items,id,opts){
    inp.classList.toggle('good',good);inp.classList.toggle('bad',!good);if(!good){var s=document.createElement('span');s.className='cx';s.textContent='\u2192 '+alts[0]+(alts.length>1&&alts[1]!==alts[0]?' ('+alts.slice(1,3).join(' / ')+')':'');inp.parentNode.insertBefore(s,inp.nextSibling)}if(good)ok++});
   $('.score',sb).textContent=ok+' / '+inputs.length+(blank?'  \u2013 '+blank+' not answered yet':'');if(!blank)mark(id);
   fb.innerHTML=blank?'':items.map(function(it,i){return it.n?'<div class="ok">'+(i+1)+': '+it.n+'</div>':''}).join('')}
- sb.children[0].onclick=function(){run()};
+ sb.children[0].onclick=function(){var ix=[];inputs.forEach(function(g,i){if($('[data-g="'+i+'"]',host).value.trim())ix.push(i)});need(ex,ix.length===inputs.length?'all':ix,run,sb)};
  sb.children[1].onclick=function(){$$('input',host).forEach(function(i){i.value='';i.classList.remove('good','bad')});$$('.cx',host).forEach(function(x){x.remove()});$('.score',sb).textContent='';fb.innerHTML=''};
  return {sb:sb,fb:fb}}
 /* ===== generic engine: builds the exercises ===== */
@@ -102,7 +121,8 @@ function choice(b,ex){
  b.appendChild(el('<div class="sb"><button class="btn">Check</button><span class="score"></span></div>'));
  $$('.tf button',b).forEach(function(bt){bt.onclick=function(){var tf=bt.parentNode;$$('button',tf).forEach(function(x){x.classList.remove('sel','good','bad')});bt.classList.add('sel');ans[tf.dataset.i]=bt.dataset.v}});
  var sb=$('.sb',b);
- sb.children[0].onclick=function(){var ok=0,blank=0;items.forEach(function(q,i){var tf=$('.tf[data-i="'+i+'"]',b),ev=tf.parentNode.nextSibling;$$('button',tf).forEach(function(x){x.classList.remove('good','bad')});
+ sb.children[0].onclick=function(){need(ex,Object.keys(ans).map(Number),check,sb)};
+ function check(){var ok=0,blank=0;items.forEach(function(q,i){var tf=$('.tf[data-i="'+i+'"]',b),ev=tf.parentNode.nextSibling;$$('button',tf).forEach(function(x){x.classList.remove('good','bad')});
    if(!ans[i]){blank++;ev.style.display='none';return}
    var g=ans[i]===q.a;note(ex.id,i,ans[i],g);$$('button',tf).forEach(function(x){if(x.classList.contains('sel'))x.classList.add(g?'good':'bad')});if(g)ok++;hl[i]=1;
    var lab=(q.o||opts).filter(function(o){return o[0]===q.a})[0][1];
@@ -113,10 +133,11 @@ function choice(b,ex){
 /* select classification (table sorting, matching to letters) */
 function classify(b,ex){
  var ul=el('<ul class="qs"></ul>');
- ex.items.forEach(function(it,i){var o=ex.opts.map(function(p){return '<option value="'+p[0]+'">'+p[1]+'</option>'}).join('');ul.appendChild(el('<li><span class="qn">'+((ex.start||1)+i)+'</span><div class="qb">'+(ex.prefix?'':'')+'<b>'+it[0]+'</b> &nbsp;<select data-k="'+it[1]+'"><option value="">&ndash;</option>'+o+'</select><span class="nw" style="color:var(--sage);font-weight:800;margin-left:6px"></span></div></li>'))});
+ ex.items.forEach(function(it,i){var o=ex.opts.map(function(p){return '<option value="'+p[0]+'">'+p[1]+'</option>'}).join('');ul.appendChild(el('<li><span class="qn">'+((ex.start||1)+i)+'</span><div class="qb">'+(ex.prefix?'':'')+'<b>'+it[0]+'</b> &nbsp;<select><option value="">&ndash;</option>'+o+'</select><span class="nw" style="color:var(--sage);font-weight:800;margin-left:6px"></span></div></li>'))});
  b.appendChild(ul);b.appendChild(el('<div class="sb"><button class="btn">Check</button><span class="score"></span></div>'));
  var sb=$('.sb',b);
- sb.children[0].onclick=function(){var ok=0,blank=0;$$('li',ul).forEach(function(li,i){var s=$('select',li),key=ex.items[i][1];var old=s.nextSibling;if(old&&old.className==='cx')old.remove();s.classList.remove('good','bad');var nw=$('.nw',li);nw.textContent='';
+ sb.children[0].onclick=function(){var ix=[];$$('li',ul).forEach(function(li,i){if($('select',li).value)ix.push(i)});need(ex,ix,check,sb)};
+ function check(){var ok=0,blank=0;$$('li',ul).forEach(function(li,i){var s=$('select',li),key=ex.items[i][1];var old=s.nextSibling;if(old&&old.className==='cx')old.remove();s.classList.remove('good','bad');var nw=$('.nw',li);nw.textContent='';
    if(!s.value){blank++;return}var g=s.value===key;note(ex.id,i,s.value,g);s.classList.toggle('good',g);s.classList.toggle('bad',!g);if(g)ok++;
    var lab=ex.opts.filter(function(p){return p[0]===key})[0][1];
    if(!g){var sp=document.createElement('span');sp.className='cx';sp.textContent='→ '+lab;s.parentNode.insertBefore(sp,s.nextSibling)}
@@ -127,7 +148,8 @@ function form(b,ex){
  var n=ex.start||1,k=0,inputs=[];
  var html=ex.html.replace(/\{\}/g,function(){var i=k++;return '<span class="fn">('+(n+i)+')</span><input type="text" data-q="'+i+'" style="min-width:'+((ex.widths&&ex.widths[i])||130)+'px" autocomplete="off" autocapitalize="off" spellcheck="false">'});
  b.appendChild(el('<div class="form">'+html+'</div>'));b.appendChild(el('<div class="sb"><button class="btn">Check</button><span class="score"></span></div>'));
- var sb=$('.sb',b);sb.children[0].onclick=function(){var ok=0,blank=0;ex.answers.forEach(function(a,i){var inp=$('[data-q="'+i+'"]',b);var old=inp.nextSibling;if(old&&old.className==='cx')old.remove();inp.classList.remove('good','bad');if(!inp.value.trim()){blank++;return}var g=a.some(function(x){return norm(x)===norm(inp.value)});note(ex.id,i,inp.value,g);inp.classList.toggle('good',g);inp.classList.toggle('bad',!g);if(g)ok++;else{var sp=document.createElement('span');sp.className='cx';sp.textContent='→ '+a.join(' / ');inp.parentNode.insertBefore(sp,inp.nextSibling)}});
+ var sb=$('.sb',b);sb.children[0].onclick=function(){var ix=[];for(var i=0;i<ex.g;i++)if($('[data-q="'+i+'"]',b).value.trim())ix.push(i);need(ex,ix,check,sb)};
+ function check(){var ok=0,blank=0;Array.from(ex.answers).forEach(function(a,i){var inp=$('[data-q="'+i+'"]',b);var old=inp.nextSibling;if(old&&old.className==='cx')old.remove();inp.classList.remove('good','bad');if(!inp.value.trim()){blank++;return}var g=a.some(function(x){return norm(x)===norm(inp.value)});note(ex.id,i,inp.value,g);inp.classList.toggle('good',g);inp.classList.toggle('bad',!g);if(g)ok++;else{var sp=document.createElement('span');sp.className='cx';sp.textContent='→ '+a.join(' / ');inp.parentNode.insertBefore(sp,inp.nextSibling)}});
   $('.score',sb).textContent=ok+' / '+ex.answers.length+(blank?'  – '+blank+' not answered yet':'');if(!blank)mark(ex.id)}}
 function buildEx(P,ex){
  var e=mkEx(ex.id,ex.label||ex.id,ex.head,ex.tag,ex.aud);P.appendChild(e);var b=$('.body',e);
@@ -135,21 +157,23 @@ function buildEx(P,ex){
  if(ex.box)b.appendChild(el('<div class="box">'+ex.box.map(function(w){return '<span>'+w+'</span>'}).join('')+'</div>'));
  if(ex.audio)player(b,ex.aud||'',SCR[ex.audio],ex.audioLabel||'Recording');
  var t=ex.type;
- if(t==='gaps')gaps(b,ex.items,ex.id);
+ if(t==='gaps')gaps(b,ex);
  else if(t==='choice')choice(b,ex);
  else if(t==='classify')classify(b,ex);
  else if(t==='form')form(b,ex);
  else if(t==='pick'){var pl=el('<div>'+ex.items.map(function(x,i){return '<label class="chk" data-i="'+i+'"><input type="checkbox"> '+x[0]+'<span class="cx" style="display:none"></span></label>'}).join('')+'</div>');b.appendChild(pl);
   b.appendChild(el('<div class="sb"><button class="btn">Check</button><button class="btn ghost">Reset</button><span class="score"></span></div>'));
-  var need=ex.items.filter(function(x){return x[1]}).length,sb2=$('.sb',b);
-  sb2.children[0].onclick=function(){var got=0,wrong=0,fin=$$('label',pl).every(function(l,i){return $('input',l).checked===!!ex.items[i][1]});$$('label',pl).forEach(function(l,i){var c=$('input',l).checked,x=ex.items[i],cx=$('.cx',l);cx.style.display='none';l.style.color='';if(c||fin)note(ex.id,i,c?'1':'0',c===!!x[1]);
+  var want=ex.need,sb2=$('.sb',b);
+  sb2.children[0].onclick=function(){var ix=[];$$('input',pl).forEach(function(c,i){if(c.checked)ix.push(i)});need(ex,ix,check2,sb2)};
+  function check2(){var got=0,wrong=0,on2=$$('input',pl).map(function(c,i){return c.checked?(ex.items[i][1]?1:-1):0}),fin=on2.indexOf(-1)<0&&on2.filter(Boolean).length===want;$$('label',pl).forEach(function(l,i){var c=$('input',l).checked,x=ex.items[i],cx=$('.cx',l);cx.style.display='none';l.style.color='';if(c||fin)note(ex.id,i,c?'1':'0',c===!!x[1]);
     if(c&&x[1]){got++;l.style.color='var(--sage)'}else if(c&&!x[1]){wrong++;cx.style.display='inline';cx.textContent='\u2192 not in the recording';l.style.color='var(--coral)'}});
-   $('.score',sb2).textContent=got+' / '+need+' '+(ex.found||'correct ticks')+' found'+(wrong?' \u2013 '+wrong+' not in the recording':'')+(got<need?' \u2013 listen again for more':'');if(got===need&&!wrong)mark(ex.id)};
+   $('.score',sb2).textContent=got+' / '+want+' '+(ex.found||'correct ticks')+' found'+(wrong?' \u2013 '+wrong+' not in the recording':'')+(got<want?' \u2013 listen again for more':'');if(got===want&&!wrong)mark(ex.id)};
   sb2.children[1].onclick=function(){$$('input',pl).forEach(function(i){i.checked=false});$$('.cx',pl).forEach(function(x){x.style.display='none'});$$('label',pl).forEach(function(l){l.style.color=''});$('.score',sb2).textContent=''}}
  else if(t==='multi'){var ul2=el('<ul class="qs"></ul>');
   ex.items.forEach(function(it,i){ul2.appendChild(el('<li><span class="qn">'+(i+1)+'</span><div class="qb"><b>'+it[0]+'</b> &nbsp;'+ex.opts.map(function(o){return '<label class="chk" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-o="'+o[0]+'"> '+o[1]+'</label>'}).join('')+'<span class="cx" style="display:none"></span></div></li>'))});
   b.appendChild(ul2);b.appendChild(el('<div class="sb"><button class="btn">Check</button><span class="score"></span></div>'));
-  var sbm=$('.sb',b);sbm.children[0].onclick=function(){var ok=0,blank=0;$$('li',ul2).forEach(function(li,i){var key=ex.items[i][1],t2=$$('input:checked',li).map(function(x){return x.dataset.o}),cx=$('.cx',li);cx.style.display='none';
+  var sbm=$('.sb',b);sbm.children[0].onclick=function(){var ix=[];$$('li',ul2).forEach(function(li,i){if($('input:checked',li))ix.push(i)});need(ex,ix,check3,sbm)};
+  function check3(){var ok=0,blank=0;$$('li',ul2).forEach(function(li,i){var key=ex.items[i][1],t2=$$('input:checked',li).map(function(x){return x.dataset.o}),cx=$('.cx',li);cx.style.display='none';
     if(!t2.length){blank++;return}var good=t2.every(function(v){return key.indexOf(v)>-1});note(ex.id,i,t2.join(','),good);
     $$('input',li).forEach(function(x){x.parentNode.style.color=x.checked?(key.indexOf(x.dataset.o)>-1?'var(--sage)':'var(--coral)'):''});
     if(good){ok++;if(t2.length<key.length){cx.style.display='inline';cx.textContent='\u2713 also: '+key.filter(function(k){return t2.indexOf(k)<0}).join(' / ')}}else{cx.style.display='inline';cx.textContent='\u2192 '+key.join(' / ')}});
@@ -161,8 +185,8 @@ function buildEx(P,ex){
  else if(t==='write'){var ta=el('<textarea class="notes" rows="'+(ex.rows||12)+'" placeholder="Write your answer here…"></textarea>');b.appendChild(ta);var wc=el('<div class="mist" style="margin:4px 0 8px">0 words'+(ex.min?' &middot; aim for at least '+ex.min:'')+'</div>');b.appendChild(wc);
   ta.oninput=function(){var n=(ta.value.trim().match(/\S+/g)||[]).length;wc.textContent=n+' words'+(ex.min?' · aim for at least '+ex.min:'')};
   b.appendChild(el('<div class="sb"><button class="btn">Finished writing</button><span class="fb"></span></div>'));
-  var mo=ex.model?el('<div class="model" style="display:none">'+ex.model+'</div>'):null;if(mo)b.appendChild(mo);
-  $('.btn',b).onclick=function(){var n=(ta.value.trim().match(/\S+/g)||[]).length;if(n<20){$('.fb',b).textContent='Write your answer first (at least a few sentences).';return}if(mo){mo.style.display='block';$('.fb',b).textContent='Now compare your answer with the model below.'}mark(ex.id)}}
+  var mo=ex.model?el('<div class="model" style="display:none"></div>'):null;if(mo)b.appendChild(mo);
+  $('.btn',b).onclick=function(){var n=(ta.value.trim().match(/\S+/g)||[]).length;if(n<20){$('.fb',b).textContent='Write your answer first (at least a few sentences).';return}if(mo)need(ex,[0],function(){mo.innerHTML=ex.text;mo.style.display='block';$('.fb',b).textContent='Now compare your answer with the model below.';mark(ex.id)},$('.sb',b));else mark(ex.id)}}
  else if(t==='cue'){b.appendChild(el('<div class="card cue">'+ex.cue+'</div>'));
   b.appendChild(el('<div class="timer"><button class="btn sm tm">&#9201; Start 1-minute preparation</button><b class="tv">1:00</b></div><textarea class="notes" rows="3" placeholder="Make some notes here…"></textarea>'));
   var tm=null,bt=$('.tm',b),v=$('.tv',b);bt.onclick=function(){clearInterval(tm);var t=60,ph='prep';bt.textContent='Preparing…';v.classList.remove('go');v.textContent='1:00';tm=setInterval(function(){t--;if(t<=0){if(ph==='prep'){ph='talk';t=120;bt.textContent='Now speak! Press Record';v.classList.add('go')}else{clearInterval(tm);v.textContent='0:00';bt.textContent='Time is up – start again';v.classList.remove('go');return}}v.textContent=Math.floor(t/60)+':'+('0'+t%60).slice(-2)},1000)};
@@ -185,7 +209,7 @@ function cdiReading(P,T){
  if(T.tt)host.appendChild(el(callout('tt',T.tt)));
  var stage=el('<div></div>');host.appendChild(stage);
  var timerH=null,wrap=null;
- var COUNT=T.ex.reduce(function(a,e){return a+(e.type==='pick'?e.items.filter(function(x){return x[1]}).length:e.type==='gaps'?e.items.reduce(function(b,i){return b+i.a.length},0):e.type==='form'?e.answers.length:e.items.length)},0);
+ var COUNT=T.ex.reduce(function(a,e){return a+(e.type==='pick'?e.need:e.type==='gaps'?e.items.reduce(function(b,i){return b+i.g},0):e.type==='form'?e.g:e.items.length)},0);
  function start(){
   stage.innerHTML='';
   stage.appendChild(el('<div class="cdi-start"><h3>Reading test &middot; computer-delivered layout</h3><p>'+COUNT+' questions &middot; 20 minutes &middot; passage on the left, questions on the right.<br>Highlight text in the passage, flag questions, use <b>Review</b>, then <b>Submit</b> to see your band score.</p><button type="button">Start the test</button></div>'));
@@ -216,7 +240,7 @@ function cdiReading(P,T){
    var t=ex.type;
    if(t==='choice'){
     ex.items.forEach(function(it,i){var q=addQ(g,{}),opts=it.o||ex.opts,row=el('<div class="qr"><span class="qn">'+q+'</span><div class="qt"></div></div>');$('.qt',row).innerHTML='<div>'+it.q.replace(/^\d+\s+/,'')+'</div>';
-     var cor=opts.filter(function(o){return o[0]===it.a})[0];var QQ=Q[Q.length-1];QQ.correct=cor[1]+(it.o?'':'');QQ.cdisp=(it.o?cor[0]+' &ndash; ':'')+cor[1];QQ.row=row;
+     var QQ=Q[Q.length-1];QQ.cdisp=function(){var cor=opts.filter(function(o){return o[0]===it.a})[0];return (it.o?cor[0]+' &ndash; ':'')+cor[1]};QQ.row=row;
      if(it.o&&it.o.length<=5){$('.qt',row).insertAdjacentHTML('beforeend',opts.map(function(o){return '<label class="mo"><input type="radio" name="q'+q+'" value="'+o[0]+'"><span><b>'+o[0]+'</b> '+o[1]+'</span></label>'}).join(''));QQ.get=function(){var c=$('input:checked',row);return c?c.value:''};QQ.ok=function(){return QQ.get()===it.a};QQ.udisp=function(){var v=QQ.get(),f=opts.filter(function(o){return o[0]===v})[0];return v?v+' &ndash; '+(f?f[1]:''):''}}
      else{var sel=el('<select><option value="">Choose&hellip;</option>'+opts.map(function(o){return '<option value="'+o[0]+'">'+(it.o?o[0]+' &ndash; ':'')+o[1]+'</option>'}).join('')+'</select>');row.appendChild(sel);QQ.get=function(){return sel.value};QQ.ok=function(){return sel.value===it.a};QQ.udisp=function(){var f=opts.filter(function(o){return o[0]===sel.value})[0];return sel.value?(f?(it.o?f[0]+' &ndash; ':'')+f[1]:sel.value):''}}
      gb.appendChild(row)})}
@@ -226,8 +250,8 @@ function cdiReading(P,T){
     if(dnd){var pool=el('<div class="ch"></div>');ex.opts.forEach(function(o){var c=el('<div class="chip" draggable="true" data-k="'+o[0]+'"><b>'+o[0]+'</b><span>'+o[1].replace(/^[ivx]+\s*/i,'')+'</span></div>');chips[o[0]]=c;pool.appendChild(c);
       c.addEventListener('dragstart',function(e){e.dataTransfer.setData('text/plain',o[0])});
       c.addEventListener('click',function(){if(c.classList.contains('used'))return;$$('.chip.armed',pool).forEach(function(x){x.classList.remove('armed')});if(armed===o[0]){armed=null;return}armed=o[0];c.classList.add('armed')})});gb.appendChild(pool)}
-    ex.items.forEach(function(it,i){var q=addQ(g,{}),QQ=Q[Q.length-1],lab=ex.opts.filter(function(p){return p[0]===it[1]})[0][1];
-     var row=el('<div class="qr"><span class="qn">'+q+'</span><div class="qt"><b></b></div></div>');$('b',row).innerHTML=it[0].replace(/^\d+\s+/,'');QQ.row=row;QQ.cdisp=lab;
+    ex.items.forEach(function(it,i){var q=addQ(g,{}),QQ=Q[Q.length-1];
+     var row=el('<div class="qr"><span class="qn">'+q+'</span><div class="qt"><b></b></div></div>');$('b',row).innerHTML=it[0].replace(/^\d+\s+/,'');QQ.row=row;QQ.cdisp=function(){return ex.opts.filter(function(p){return p[0]===it[1]})[0][1]};
      if(dnd){var dz=el('<div class="dz">Drag or click a heading here</div>');var val='';
       function place(k){if(val)chips[val].classList.remove('used');ex.items.forEach(function(x,j){});val=k;chips[k].classList.add('used');chips[k].classList.remove('armed');dz.innerHTML='<span class="pl"><b>'+k+'</b> '+ex.opts.filter(function(p){return p[0]===k})[0][1].replace(/^[ivx]+\s*/i,'').slice(0,46)+'<button type="button">&times;</button></span>';$('button',dz).onclick=function(e){e.stopPropagation();chips[val].classList.remove('used');val='';dz.innerHTML='Drag or click a heading here';upd()};upd()}
       dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',function(){dz.classList.remove('over')});
@@ -237,27 +261,26 @@ function cdiReading(P,T){
      else{var s2=el('<select><option value="">&ndash;</option>'+ex.opts.map(function(p){return '<option value="'+p[0]+'">'+p[1]+'</option>'}).join('')+'</select>');row.appendChild(s2);QQ.get=function(){return s2.value};QQ.ok=function(){return s2.value===it[1]};QQ.udisp=function(){var f=ex.opts.filter(function(p){return p[0]===s2.value})[0];return f?f[1]:''}}
      gb.appendChild(row)})}
    else if(t==='gaps'||t==='form'){
-    function inputsIn(html,alts){var k=0;return html.replace(/\{\}/g,function(){return '@@'+(k++)+'@@'})}
-    var items=t==='gaps'?ex.items:[{h:ex.html,a:ex.answers}];
+        var items=ex.items;function shown(a){return a[0]+(a.length>1?' ('+a.slice(1,3).join(' / ')+')':'')}function fits(a,v){return !!v&&a.some(function(x){return norm(x)===norm(v)})}
     if(t==='gaps'){items.forEach(function(it){var row=el('<div class="qr"><div class="qt"></div></div>'),k=0,h=it.h.replace(/^\d+\s+/,'');var qd=$('.qt',row);
-      h=h.replace(/\{\}/g,function(){var q=addQ(g,{}),QQ=Q[Q.length-1],alts=it.a[k++];QQ.row=row;QQ.cdisp=alts[0]+(alts.length>1?' ('+alts.slice(1,3).join(' / ')+')':'');
-        QQ.get=function(){var i=$('input[data-q="'+q+'"]',row);return i?i.value.trim():''};QQ.ok=(function(a){return function(){var v=QQ.get();return !!v&&a.some(function(x){return norm(x)===norm(v)})}})(alts);QQ.udisp=function(){return esc(QQ.get())};
+      h=h.replace(/\{\}/g,function(){var q=addQ(g,{}),QQ=Q[Q.length-1],at=k++;QQ.row=row;QQ.cdisp=function(){return shown(it.a[at])};
+        QQ.get=function(){var i=$('input[data-q="'+q+'"]',row);return i?i.value.trim():''};QQ.ok=function(){return fits(it.a[at],QQ.get())};QQ.udisp=function(){return esc(QQ.get())};
         return '<span class="qn">'+q+'</span> <input type="text" data-q="'+q+'" autocomplete="off" autocapitalize="off" spellcheck="false">'});
       qd.innerHTML=h;gb.appendChild(row)})}
-    else{var k2=0,fh=ex.html.replace(/\{\}/g,function(){var q=addQ(g,{}),QQ=Q[Q.length-1],alts=ex.answers[k2++];QQ.cdisp=alts[0]+(alts.length>1?' ('+alts.slice(1,3).join(' / ')+')':'');
-        QQ.get=function(){var i=$('input[data-q="'+q+'"]',gb);return i?i.value.trim():''};QQ.ok=(function(a){return function(){var v=QQ.get();return !!v&&a.some(function(x){return norm(x)===norm(v)})}})(alts);QQ.udisp=function(){return esc(QQ.get())};
+    else{var k2=0,fh=ex.html.replace(/\{\}/g,function(){var q=addQ(g,{}),QQ=Q[Q.length-1],at=k2++;QQ.cdisp=function(){return shown(ex.answers[at])};
+        QQ.get=function(){var i=$('input[data-q="'+q+'"]',gb);return i?i.value.trim():''};QQ.ok=function(){return fits(ex.answers[at],QQ.get())};QQ.udisp=function(){return esc(QQ.get())};
         return '<span class="qn">'+q+'</span> <input type="text" data-q="'+q+'" style="min-width:'+((ex.widths&&ex.widths[q-g.first])||130)+'px" autocomplete="off" autocapitalize="off" spellcheck="false">'});
       var fd=el('<div class="qgf" style="line-height:2.3"></div>');fd.innerHTML=fh;gb.appendChild(fd);Q.filter(function(x){return x.g===g}).forEach(function(x){x.row=fd})}}
    else if(t==='pick'){
-    var need=ex.items.filter(function(x){return x[1]}).length,L='ABCDEFGHIJ',pd=el('<div></div>');
+    var want=ex.need,L='ABCDEFGHIJ',pd=el('<div></div>');
     ex.items.forEach(function(x,i){pd.appendChild(el('<label class="mo"><input type="checkbox" value="'+i+'"><span><b>'+L[i]+'</b> '+x[0]+'</span></label>'))});gb.appendChild(pd);
-    var slots=[];for(var s=0;s<need;s++){(function(s){var q=addQ(g,{}),QQ=Q[Q.length-1];QQ.row=pd;slots.push(QQ);
+    var slots=[];for(var s=0;s<want;s++){(function(s){var q=addQ(g,{}),QQ=Q[Q.length-1];QQ.row=pd;slots.push(QQ);
       function ticked(){return $$('input:checked',pd).map(function(c){return +c.value})}
       function good(){return ticked().filter(function(i){return ex.items[i][1]})}
       QQ.get=function(){return ticked().length>s?'x':''};QQ.ok=function(){return good().length>s};
       QQ.udisp=function(){return ticked().map(function(i){return L[i]}).join(', ')};
-      QQ.cdisp=ex.items.map(function(x,i){return x[1]?L[i]:''}).filter(Boolean).join(', ')+' (any order)'})(s)}
-    $$('input',pd).forEach(function(c){c.addEventListener('change',function(){var k=$$('input:checked',pd).length;$$('input',pd).forEach(function(b){if(!b.checked)b.disabled=k>=need});upd()})})}
+      QQ.cdisp=function(){return ex.items.map(function(x,i){return x[1]?L[i]:''}).filter(Boolean).join(', ')+' (any order)'}})(s)}
+    $$('input',pd).forEach(function(c){c.addEventListener('change',function(){var k=$$('input:checked',pd).length;$$('input',pd).forEach(function(b){if(!b.checked)b.disabled=k>=want});upd()})})}
    g.last=n;
    var qt=$('.qgt',gd);qt.textContent=(g.last===g.first?'Question '+g.first:'Questions '+g.first+'\u2013'+g.last);
    $('.fg',gd).onclick=function(){g.flag=!g.flag;this.classList.toggle('on',g.flag);upd()}})
@@ -289,10 +312,16 @@ function cdiReading(P,T){
   
   /* submit */
   function band(p){return p>=.93?9:p>=.86?8.5:p>=.79?8:p>=.71?7.5:p>=.64?7:p>=.57?6.5:p>=.5?6:p>=.43?5.5:p>=.36?5:p>=.29?4.5:p>=.21?4:0}
-  function submit(){if(done){$('[data-m=rs]',d).style.display='flex';return}done=true;t1=Date.now();clearInterval(timerH);
+  var asking=false;
+  function submit(){if(done){$('[data-m=rs]',d).style.display='flex';return}
+   if(T.ex.every(function(e){return (HAVE[e.id]||{}).all})){finish();return}
+   if(asking)return;asking=true;var sub=$('.cdib',$('.ft',d)),was2=sub.textContent,w={};T.ex.forEach(function(e){w[e.id]='all'});sub.textContent='Checking…';
+   on.ask(w).then(function(a){if(gone)return;asking=false;sub.textContent=was2;T.ex.forEach(function(e){fill(e,a[e.id]);HAVE[e.id].all=1});finish()},
+    function(){if(gone)return;asking=false;sub.textContent=was2;alert('Your test could not be checked. Look at your internet connection and press Submit again. Your answers are saved.')})}
+  function finish(){if(done)return;done=true;t1=Date.now();clearInterval(timerH);
    groups.forEach(function(g){var e=g.ex;if(e.type==='pick'){var bx=$$('input',g.el);e.items.forEach(function(x,i){note(e.id,i,bx[i].checked?'1':'0',bx[i].checked===!!x[1])})}else Q.forEach(function(q){if(q.g===g)note(e.id,q.i,q.get(),q.ok())})});
    var sc=0,al=$('.al',d);al.innerHTML='';
-   Q.forEach(function(q){var ok=q.ok();if(ok)sc++;var u=q.udisp();al.appendChild(el('<div class="ai'+(ok?'':' no')+'"><span class="ck">'+(ok?'\u2713':'\u2717')+'</span><b>Question '+q.n+':</b> '+(u||'(not answered)')+'<small>Correct answer: '+q.cdisp+'</small></div>'))});
+   Q.forEach(function(q){var ok=q.ok();if(ok)sc++;var u=q.udisp();al.appendChild(el('<div class="ai'+(ok?'':' no')+'"><span class="ck">'+(ok?'\u2713':'\u2717')+'</span><b>Question '+q.n+':</b> '+(u||'(not answered)')+'<small>Correct answer: '+q.cdisp()+'</small></div>'))});
    $('.big',d).textContent=sc;var p=sc/TOT;$('.bandx',d).textContent='Band: '+band(p).toFixed(1);$('.vd',d).textContent=p>=.92?'Excellent!':p>=.7?'Very good!':p>=.5?'Good effort!':'Keep practising!';
    var el2=secs();$('.ts',d).textContent=Math.floor(el2/60)+'m '+(el2%60)+'s';
    $$('input,select',d).forEach(function(x){x.disabled=true});$$('.chip,.dz',d).forEach(function(x){x.style.pointerEvents='none'});
@@ -310,7 +339,7 @@ function cdiReading(P,T){
   if(old){$$('input,select',QX).forEach(function(x,i){var v=old.f[i];if(v===undefined)return;if(x.type==='checkbox'||x.type==='radio')x.checked=!!v;else x.value=v});
    Q.forEach(function(q,i){if(q.put&&old.h[i])q.put(old.h[i])});
    groups.forEach(function(g,i){g.flag=!!(old.fl||[])[i];$('.fg',g.el).classList.toggle('on',g.flag);
-    if(g.ex.type==='pick'){var k=$$('input:checked',g.el).length,need=g.ex.items.filter(function(x){return x[1]}).length;$$('input',g.el).forEach(function(b){if(!b.checked)b.disabled=k>=need})}});
+    if(g.ex.type==='pick'){var k=$$('input:checked',g.el).length,want=g.ex.need;$$('input',g.el).forEach(function(b){if(!b.checked)b.disabled=k>=want})}});
    if(old.sub){submit();t1=t0+old.secs*1000;$('.ts',d).textContent=Math.floor(old.secs/60)+'m '+(old.secs%60)+'s';$('[data-m=rs]',d).style.display='none'}
    cdiFull(false,true)}
   if(!done){tick();timerH=setInterval(tick,1000)}
@@ -410,5 +439,5 @@ $$('.ex').forEach(function(e){
  e.addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b||b.closest('.player'))return;
   if(b===go)e._c=1;else if(b.closest('.tf')||b.closest('.sb'))e._c=0;else return;shoot(e)})});
 bar();show($('#'+(was.page||'p0'))?was.page||'p0':'p0');quiet=false;
-return function stop(){if(curPlay)curPlay();if(window.speechSynthesis)window.speechSynthesis.cancel()}
+return function stop(){gone=true;if(curPlay)curPlay();if(window.speechSynthesis)window.speechSynthesis.cancel()}
 }

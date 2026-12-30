@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, levelOf, loadBank, markOpened } from '../../lib/practiceBank'
 import BankPlayer from '../../components/practice/BankPlayer'
+import RankingPage, { RankCard, useGymMy } from '../../components/practice/Ranking'
 
 /*
  * PRACTICE BANK (29 Dec 2026, Mavluda's Practice Bank pack, Commands P2 to P6).
@@ -92,7 +93,7 @@ function GroupCard({ tone, icon, count, unit, title, blurb, done, total, soon, o
 }
 
 /* ---------------- Home (design 03 / 04) ---------------- */
-function Home({ bank, openBox, openItem }) {
+function Home({ bank, openBox, openItem, my, openRanking }) {
   const [q, setQ] = useState('')
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -120,6 +121,7 @@ function Home({ bank, openBox, openItem }) {
             )}
           </div>
         } />
+      <RankCard my={my} onOpen={openRanking} />
       {last && (
         <section className="flex flex-wrap items-center gap-4 rounded-[20px] border border-line bg-panel px-5 py-4">
           <span className="grid h-11 w-11 place-items-center rounded-[12px] bg-panel-2 text-brass"><Icon name="arrow" /></span>
@@ -145,7 +147,7 @@ function Home({ bank, openBox, openItem }) {
                 {b.key === 'speaking' ? [['By part', mine.filter((i) => /^part/.test(i.kind)).length], ['Full tests', mine.filter((i) => i.kind === 'full').length], ['Speaking spinner', 'Soon'], ['Shadowing lab', mine.filter((i) => i.kind === 'shadowing').length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
                   : b.key === 'writing' ? [['Full mock', 'Soon'], ['Task 1 practice', mine.filter((i) => i.kind.startsWith('t1:')).length], ['Task 2 practice', mine.filter((i) => i.kind.startsWith('t2:')).length], ['Lessons and lab', mine.filter((i) => /lesson|lab/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
                   : b.key === 'listening' ? [['Full tests', mine.filter((i) => i.kind === 'full').length], ['Part by part', mine.filter((i) => /^part/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
-                  : rows.map((g) => <Row key={g.key} l={g.label} n={g.soon ? 'Soon' : mine.filter((i) => g.match(i.kind)).length} t={t} />)}
+                  : rows.filter((g) => g.key !== 'passage' || mine.some((i) => g.match(i.kind))).map((g) => <Row key={g.key} l={g.label} n={g.soon ? 'Soon' : mine.filter((i) => g.match(i.kind)).length} t={t} />)}
               </ul>
               <Progress done={done} total={mine.length} tone={b.tone} />
             </button>
@@ -186,6 +188,7 @@ function Box({ bank, box, onBack, openList }) {
             <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${s.byKind ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
               {groups.map((g) => {
                 const list = g.match ? mine.filter((i) => g.match(i.kind)) : []
+                if (g.key === 'passage' && !list.length) return null // single passages kept for homework only (migration_186)
                 return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon ? (g.key === 'mock' ? 'Full' : '') : list.length} unit={g.unit} title={g.label} blurb={g.blurb}
                   done={doneOf(list)} total={list.length} soon={g.soon}
                   onOpen={() => (g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
@@ -324,6 +327,9 @@ export default function PracticeBankPage({ studentId }) {
   const [box, setBox] = useState(null)
   const [list, setList] = useState(null)
   const [item, setItem] = useState(null)
+  const [ranking, setRanking] = useState(false)
+  const [tick, setTick] = useState(0)
+  const my = useGymMy(studentId, tick)
   const load = useCallback(() => loadBank().then(setBank, (e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
   useEffect(() => { window.scrollTo?.({ top: 0 }) }, [box, list])
@@ -331,8 +337,9 @@ export default function PracticeBankPage({ studentId }) {
   const openItem = (i) => { markOpened(i.id); setItem(i) }
   if (err) return <p className="rounded-[16px] bg-urgent-tint p-4 text-sm font-semibold">The Practice Bank could not load: {err}</p>
   if (!bank) return <p className="text-sm font-semibold text-mist">Loading the Practice Bank…</p>
-  if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load() }} />
+  if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load(); setTick((n) => n + 1) }} />
+  if (ranking) return <RankingPage my={my} onBack={() => setRanking(false)} />
   if (list) return <List bank={bank} list={list} onBack={() => setList(null)} openItem={openItem} />
   if (box) return <Box bank={bank} box={box} onBack={() => setBox(null)} openList={setList} />
-  return <Home bank={bank} openBox={setBox} openItem={(i) => { setBox(i.box); openItem(i) }} />
+  return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { setBox(i.box); openItem(i) }} />
 }

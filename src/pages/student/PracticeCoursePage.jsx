@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import PageFrame from '../../components/homework/PageFrame'
 import LessonScreen from '../../components/course/LessonScreen'
@@ -23,6 +24,7 @@ import {
   submitPart,
 } from '../../lib/pcourse'
 import { courseToday } from '../../components/course/CourseTodayCard'
+import { IntensiveFinish, IntensiveHero, IntensiveLesson, IntensivePath, markFinishSeen, pendingFinish, useIntensiveHome } from '../../components/course/IntensiveHome'
 
 /*
  * PRACTICE COURSE — student side (2026-12-18).
@@ -85,6 +87,10 @@ export default function PracticeCoursePage({ studentId }) {
   const [playing, setPlaying] = useState(null)
   const [speak, setSpeak] = useState(null) // { step, n, course }
   const [showing, setShowing] = useState(null) // step_id whose results are open
+  const navigate = useNavigate()
+  const { home, reload: reloadHome } = useIntensiveHome(studentId)
+  const [view, setView] = useState(null) // step_id of the lesson page (the six parts) that is open
+  const [finish, setFinish] = useState(null) // lesson shown on the finish screen
   const rowsOf = useMemo(() => {
     const m = {}
     results.forEach((r) => (m[r.step_id] ||= []).push(r))
@@ -108,8 +114,101 @@ export default function PracticeCoursePage({ studentId }) {
     setTimeout(() => openSpeaking(playing), 500)
   }, [playing, openSpeaking])
   const today = courseToday(path)
+  const afterWork = useCallback(() => {
+    reload()
+    reloadHome()
+  }, [reload, reloadHome])
+  const finishCheck = useRef(false)
+  useEffect(() => {
+    if (!home || !finishCheck.current) return
+    finishCheck.current = false
+    setFinish(pendingFinish(home, studentId))
+  }, [home, studentId])
 
   if (path === null) return <p className="p-6 text-sm font-semibold text-mist">Loading your course…</p>
+
+  const homeLesson = home && view ? (home.lessons || []).find((l) => l.step_id === view) : null
+  const homeStep = view ? path.find((s) => s.step_id === view) : null
+  const overlays = (
+    <>
+      {playing &&
+        createPortal(
+          <LessonPlayer
+            step={playing}
+            studentId={studentId}
+            onSpeaking={playingSpeak}
+            onClose={() => {
+              setPlaying(null)
+              finishCheck.current = true
+              setTimeout(afterWork, 600) // let the last save arrive first
+            }}
+          />,
+          document.body
+        )}
+      {speak &&
+        createPortal(
+          <SpeakingTask
+            key={speak.course.key}
+            task={{ html_url: '' }}
+            course={speak.course}
+            studentId={studentId}
+            onChanged={afterWork}
+            onClose={() => {
+              setSpeak(null)
+              finishCheck.current = true
+              afterWork()
+            }}
+          />,
+          document.body
+        )}
+      {finish &&
+        createPortal(
+          <IntensiveFinish
+            lesson={finish}
+            home={home}
+            onClose={() => {
+              markFinishSeen(studentId, finish.step_id)
+              setFinish(null)
+            }}
+          />,
+          document.body
+        )}
+    </>
+  )
+
+  // The new design (migration_184). Before that migration is run, home is false and the old list below shows.
+  if (home) {
+    return (
+      <div className="flex flex-col gap-5">
+        {error && <p className="rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>}
+        {homeLesson && homeStep ? (
+          <>
+            <IntensiveLesson
+              lesson={homeLesson}
+              step={homeStep}
+              hasResults={(rowsOf[homeStep.step_id] || []).length > 0}
+              onBack={() => {
+                setView(null)
+                setShowing(null)
+              }}
+              onOpen={() => setPlaying(homeStep)}
+              onSpeaking={() => openSpeaking(homeStep)}
+              onResults={() => setShowing(homeStep.step_id)}
+            />
+            {showing === homeStep.step_id && <LessonResults step={homeStep} rows={rowsOf[homeStep.step_id]} onSpeak={(n) => openSpeaking(homeStep, n)} onClose={() => setShowing(null)} />}
+          </>
+        ) : (
+          <>
+            <IntensiveHero home={home} today={today} path={path} onOpen={() => navigate('/app/practice')} onOpenLesson={(st) => setView(st.step_id)} />
+            <CourseRewards studentId={studentId} rewards={rewards} />
+            <CourseExtras studentId={studentId} />
+            <IntensivePath home={home} path={path} onPick={(st) => setView(st.step_id)} />
+          </>
+        )}
+        {overlays}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -248,7 +347,8 @@ export default function PracticeCoursePage({ studentId }) {
             onSpeaking={playingSpeak}
             onClose={() => {
               setPlaying(null)
-              setTimeout(reload, 600) // let the last save arrive first
+              finishCheck.current = true
+              setTimeout(afterWork, 600) // let the last save arrive first
             }}
           />,
           document.body
@@ -261,10 +361,11 @@ export default function PracticeCoursePage({ studentId }) {
             task={{ html_url: '' }}
             course={speak.course}
             studentId={studentId}
-            onChanged={reload}
+            onChanged={afterWork}
             onClose={() => {
               setSpeak(null)
-              reload()
+              finishCheck.current = true
+              afterWork()
             }}
           />,
           document.body

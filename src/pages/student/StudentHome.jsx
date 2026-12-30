@@ -11,7 +11,7 @@ import {
 import { SkillIcon } from '../../components/SkillArt'
 import TargetBandModal from '../../components/TargetBandModal'
 import { firstNameOf } from '../../lib/names'
-import { CourseTodayCard } from '../../components/course/CourseTodayCard'
+import HomeBoxes from '../../components/home/HomeBoxes'
 import { buddyGet, loadPath, myPref } from '../../lib/fcourse'
 import BuddyFigure from '../../components/foundation/BuddyFigure'
 import { todayOf } from '../../components/foundation/LessonMap'
@@ -446,51 +446,23 @@ export default function StudentHome({
         </div>
       )}
 
-      {/* MY COURSES */}
+      {/* MY STUDY: four boxes of the same size (design of 29 Dec 2026). Foundation and Intensive show only when enrolled. */}
       <section aria-labelledby="sh-courses" className="flex flex-col gap-3">
-        <h2 id="sh-courses" className="font-brand text-[20px] font-semibold text-brass">My courses</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {inFoundation && <FoundationHomeCard onOpen={onOpenFoundation} />}
-
-          {/* HOMEWORK */}
-          <div className="relative flex min-h-[190px] flex-col overflow-hidden rounded-[20px] border border-line bg-panel p-5">
-            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5 bg-writing" />
-            <span className="text-[13px] font-extrabold text-writing">Homework</span>
-            {next ? (
-              <>
-                <span className="mt-1 line-clamp-2 font-brand text-[20px] font-semibold leading-tight">{next.hw.title}</span>
-                <span className={`mt-1 text-[14px] font-semibold ${next.state.key === 'today' ? 'text-coral' : 'text-mist'}`}>
-                  Due {formatDue(next.hw.due_date, now)}{upcoming.length > 1 ? ` · ${upcoming.length - 1} more after this` : ''}
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="mt-1 font-brand text-[20px] font-semibold leading-tight">You’re up to date</span>
-                <span className="mt-1 text-[14px] font-semibold text-mist">New homework from Mr Ikromov will appear here.</span>
-              </>
-            )}
-            <div className="mt-auto flex flex-wrap gap-2 pt-4">
-              {next && (
-                <button type="button" onClick={() => onOpenHomework(next.hw.id)}
-                  className="focus-ring inline-flex h-11 items-center gap-1.5 rounded-[14px] bg-brass px-5 text-[15px] font-extrabold text-onbrass hover:brightness-110">
-                  <SkillIcon skill={next.skill.key} className="h-4 w-4" />
-                  {next.skill.key === 'writing' ? 'Start writing' : next.skill.key === 'speaking' ? 'Start recording' : 'Open homework'}
-                </button>
-              )}
-              <button type="button" onClick={() => onNavigate('homework')}
-                className="focus-ring inline-flex h-11 items-center rounded-[14px] border-2 border-brass px-4 text-[15px] font-extrabold text-brass hover:bg-brass hover:text-onbrass">
-                All homework
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* INTENSIVE IELTS — only students the teacher enrolled see this (2026-12-18) */}
-        {onOpenCourse && (
-          <div className="empty:hidden">
-            <CourseTodayCard studentId={profile?.id} onOpen={onOpenCourse} />
-          </div>
-        )}
+        <h2 id="sh-courses" className="font-brand text-[20px] font-semibold text-brass">My study</h2>
+        <HomeBoxes
+          studentId={profile?.id}
+          homework={{
+            todo: upcoming.length,
+            overdue: overdue.length,
+            week: upcoming.filter((i) => i.hw.due_date && new Date(i.hw.due_date) - now < 7 * 864e5).length,
+            done: items.filter((i) => ['sent', 'late', 'marked'].includes(i.state.key)).length,
+            total: items.length,
+          }}
+          onOpenFoundation={() => onOpenFoundation?.()}
+          onOpenIntensive={() => (onOpenCourse ? onOpenCourse() : onNavigate('pcourse'))}
+          onOpenHomework={() => onNavigate('homework')}
+          onOpenPractice={() => onNavigate('books')}
+        />
       </section>
 
       {/* BANDS + LATEST MARKING — small, only when there is something to show */}

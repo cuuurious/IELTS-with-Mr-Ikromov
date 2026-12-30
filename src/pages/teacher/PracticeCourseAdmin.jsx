@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { groupColour, groupDisplayName } from '../../lib/groupLook'
 import CourseResultsBoard from '../../components/course/CourseResultsBoard'
 import CourseProgressBoard from '../../components/course/CourseProgressBoard'
+import IntensiveTeacherMap from '../../components/course/IntensiveTeacherMap'
 import CourseHomework from '../../components/course/CourseHomework'
 import ExtrasAdmin from '../../components/course/ExtrasAdmin'
 import { FlagsTab, PointsTab, StarsTab } from '../../components/course/GameAdmin'
@@ -23,6 +24,7 @@ import { niceDate, ymd } from '../../lib/pcourse'
 
 const TABS = [
   ['students', 'Students'],
+  ['map', 'Course map'],
   ['progress', 'Progress'],
   ['results', 'Results'],
   ['extras', 'Extras'],
@@ -81,6 +83,7 @@ export default function PracticeCourseAdmin() {
         ))}
       </div>
       {tab === 'students' && <StudentsTab course={course} />}
+      {tab === 'map' && <IntensiveTeacherMap />}
       {tab === 'progress' && <CourseProgressBoard course={course} steps={steps} />}
       {tab === 'results' && <CourseResultsBoard course={course} steps={steps} />}
       {tab === 'extras' && <ExtrasAdmin course={course} />}

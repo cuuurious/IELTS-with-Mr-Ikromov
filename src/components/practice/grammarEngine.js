@@ -9,34 +9,19 @@
  *   - every checked answer goes into a log. The log is saved while the student works and played back when they
  *     return, and the FIRST answer to each question is what the server marks (the lesson has always scored
  *     "right first time");
- *   - reaching the end of an exercise is counted from the same log.
+ *   - reaching the end of an exercise is counted from the same log;
+ *   - the page holds no answers: ask() sends each answer to the server, which says whether it is right.
  */
-export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page: savedPage, text: savedText, onLog, onPage, onText }) {
+export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page: savedPage, text: savedText, onLog, onPage, onText, onAsk, onReview, known }) {
   var LOG = [], REPLAY = false, KEYOF = new Map(), ALIVE = true;
   function saveLog(){ if(!REPLAY && onLog) onLog(LOG.slice()); }
 
-  /* ---------- answer normaliser: accepts contractions and full forms ---------- */
-  var HAS_WORDS = {been:1,just:1,already:1,never:1,ever:1,gone:1,lost:1,finished:1,done:1,left:1,broken:1,taken:1,made:1,seen:1,eaten:1,written:1};
-  function norm(s){
-    s = String(s||"").toLowerCase().replace(/[’‘`´]/g,"'").replace(/[.!?,;]+$/,"").replace(/\s+/g," ").trim();
-    s = s.replace(/\bcan't\b/g,"cannot").replace(/\bwon't\b/g,"will not").replace(/\bshan't\b/g,"shall not");
-    s = s.replace(/n't\b/g," not").replace(/'m\b/g," am").replace(/'re\b/g," are").replace(/'ve\b/g," have").replace(/'ll\b/g," will").replace(/'d\b/g," would");
-    s = s.replace(/'s ([a-z]+)/g,function(_,w){
-      if(/ing$/.test(w)) return " is "+w;
-      if(HAS_WORDS[w] || /(ed|en)$/.test(w)) return " has "+w;
-      return " is "+w;
-    });
-    return s.replace(/\s+/g," ").trim();
-  }
-  function variants(a){ return (Array.isArray(a)?a:[a]).map(norm); }
   function plain(s){ return String(s).toLowerCase().replace(/[’‘`´]/g,"'").replace(/[.,!?;:]/g,"").replace(/\s+/g," ").trim(); }
 
   /* ---------- helpers ---------- */
   function el(tag, cls, html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!==undefined) e.innerHTML=html; return e; }
   function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
   function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
-  function shuffleNot(a){ var b=shuffle(a), n=0; while(n++<8 && b.every(function(x,i){return x===a[i];}) && a.length>1) b=shuffle(a); return b; }
-  function arr(a){ return Array.isArray(a)?a:[a]; }
 
   /* ---------- game state ---------- */
   var HUD = {xp:0, streak:0, sound:false, won:false};
@@ -79,6 +64,24 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     if(REPLAY) return;
     var h=root.getElementById("xpNum"); if(!h) return;
     var p=el("span","xp-pop","+"+n); h.parentNode.appendChild(p); setTimeout(function(){ if(p.parentNode) p.parentNode.removeChild(p); },900);
+  }
+
+  /* ---------- the right answers of the mistakes: the server gives them when they may be seen ---------- */
+  var RIGHT={}, NOTE="";
+  function getRight(){
+    var keys=[]; Object.keys(S).forEach(function(id){ S[id].units.forEach(function(u){ if(u.meta && !RIGHT[u.key] && (!u.ok || u.tries>0)) keys.push(u.key); }); });
+    if(!keys.length) return;
+    onReview(keys).then(function(r){ if(!ALIVE) return; NOTE=""; Object.assign(RIGHT,r); updateAll(); },
+      function(e){ if(!ALIVE) return; NOTE=/hand in/.test(e.message)? e.message : "The correct answers could not be loaded. Look at your internet connection and open the review again."; updateAll(); });
+  }
+
+  /* ---------- the server marks: done({ ok, a: the accepted form, e: explanation }) ---------- */
+  function ask(u,val,done){
+    if(REPLAY){ done(REPLAY); return; }
+    if(u.busy) return;
+    var turn=u.turn=(u.turn||0)+1; u.busy=true;
+    onAsk(u.key,val).then(function(v){ if(!ALIVE || u.turn!==turn) return; u.busy=false; done(v); },
+      function(){ if(!ALIVE || u.turn!==turn) return; u.busy=false; if(u.unasked) u.unasked(); toast("Your answer could not be checked. Look at your internet connection and try again."); });
   }
 
   /* ---------- scoring ---------- */
@@ -160,10 +163,10 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
         var miss=S[id].units.filter(function(u){ return u.meta && (!u.ok || u.tries>0); });
         if(!miss.length) return;
         html+="<h4>"+label(EX[id])+" · "+esc(EX[id].title)+"</h4><ul>";
-        miss.forEach(function(u){ html+="<li><span>"+esc(u.meta.q)+"</span> → <b>"+esc(u.meta.a)+"</b></li>"; });
+        miss.forEach(function(u){ var a=RIGHT[u.key]; html+="<li><span>"+esc(u.meta.q)+"</span>"+(a? " → <b>"+esc(u.meta.o? u.meta.o[+a.a]+(a.e?"  ("+a.e+")":"") : a.a)+"</b>" : "")+"</li>"; });
         html+="</ul>";
       });
-      rv.innerHTML=html||"<p>Nothing to review yet — or you got everything right first time. 🎉</p>";
+      rv.innerHTML=(NOTE&&html?"<p>"+esc(NOTE)+"</p>":"")+html||"<p>Nothing to review yet — or you got everything right first time. 🎉</p>";
     }
     if(L.t && L.ok===L.t && !HUD.won){ HUD.won=true; confetti(true); beep("win"); }
     if(pagesHook) pagesHook();
@@ -206,7 +209,7 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     bHint.onclick=function(){ hint.classList.toggle("on"); };
     bReset.onclick=function(){
       HUD.xp=Math.max(0,HUD.xp-S[id].xp); S[id].xp=0; S[id].celebrated=false;
-      units.forEach(function(u){ u.ok=false; u.shown=false; u.tries=0; u.xp=0; u.reset(); });
+      units.forEach(function(u){ u.ok=false; u.shown=false; u.tries=0; u.xp=0; u.busy=false; u.turn=(u.turn||0)+1; u.reset(); });
       if(ctx.afterReset) ctx.afterReset();
       LOG=LOG.filter(function(e){ return e[0].split("#")[0]!==id; });
       refresh(id); saveLog();
@@ -218,7 +221,7 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
   /* ---------- gap: type the answer; Enter or leaving the box checks it ---------- */
   function buildGap(ctx){
     var ex=ctx.ex, id=ctx.id, units=ctx.units;
-    var single = ex.items.length===1 && Array.isArray(ex.items[0].a) && Array.isArray(ex.items[0].a[0]);
+    var single = ex.items.length===1 && ex.items[0].w.length>1;
     if(ex.box){
       var chips=el("div","bank");
       ex.box.split("·").forEach(function(w){
@@ -235,36 +238,44 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     }
     var list=el("div", single?"ex-par":"ex-list"); ctx.body.appendChild(list);
     ex.items.forEach(function(it,idx){
-      var row=el("div","ex-item"), multi=Array.isArray(it.a)&&Array.isArray(it.a[0]), answers=multi?it.a:[it.a];
+      var row=el("div","ex-item");
       if(!single) row.appendChild(el("span","ex-no",(idx+1)+"."));
       var line=el("span","ex-line"), parts=it.t.split("___"), k=0;
       parts.forEach(function(p,i){
         p.split("\n").forEach(function(seg,si){ if(si>0) line.appendChild(document.createElement("br")); line.appendChild(document.createTextNode(seg)); });
         if(i<parts.length-1){
-          var vs0=arr(answers[i]), inp=document.createElement("input");
+          var inp=document.createElement("input");
           inp.type="text"; inp.autocomplete="off"; inp.autocapitalize="off"; inp.spellcheck=false; inp.className="gap";
-          inp.size=Math.max(6,Math.min(22,Math.max.apply(null,vs0.map(function(x){return x.length;}))+3)); if(ex.wide){ inp.className="gap wide"; inp.size=60; }
+          inp.size=Math.max(6,Math.min(22,it.w[i]+3)); if(ex.wide){ inp.className="gap wide"; inp.size=60; }
           line.appendChild(inp); ctx.inputs.push(inp);
-          var vs=variants(answers[i]), u=newUnit(); inp._u=u;
+          var u=newUnit(); inp._u=u;
           u.check=function(bulk){
             if(u.ok||u.shown) return;
             if(!inp.value.trim()){ if(bulk){ inp.classList.add("nudge"); setTimeout(function(){inp.classList.remove("nudge");},600);} return; }
-            var hit=vs.indexOf(norm(inp.value)), good=hit>-1;
-            inp.classList.remove("bad");
-            if(good){ inp.classList.add("ok"); inp.disabled=true; }
-            else { inp.classList.add("bad"); }
-            report(id,u,good,good?vs0[hit]:inp.value.trim().slice(0,200));
+            var typed=inp.value.trim().slice(0,200);
+            if(u.busy || u.last===typed) return; // the same wrong answer again
+            inp.classList.remove("bad"); inp.classList.add("asking");
+            u.unasked=function(){ inp.classList.remove("asking"); };
+            ask(u,typed,function(v){
+              inp.classList.remove("asking"); u.last=typed;
+              if(v.ok){ inp.classList.add("ok"); inp.disabled=true; }
+              else if(inp.value.trim().slice(0,200)===typed) inp.classList.add("bad");
+              report(id,u,v.ok,v.ok?v.a:typed);
+              if(v.ok && u.next){ u.next(); }
+              u.next=null;
+              if(!v.ok && inp.value.trim() && inp.value.trim().slice(0,200)!==typed && root.activeElement!==inp) u.check();
+            });
           };
           u.act=function(v){ inp.value=v; u.check(); };
-          u.show=function(){ inp.value=vs0[0]; inp.classList.remove("ok","bad"); inp.classList.add("shown"); inp.disabled=true; u.shown=true; };
-          u.reset=function(){ inp.value=""; inp.disabled=false; inp.classList.remove("ok","bad","shown"); };
-          u.meta={q:it.t.replace(/___/g,"…"),a:vs0[0]}; if(single) u.meta.q="Gap "+(ctx.inputs.length);
+          u.reset=function(){ inp.value=""; inp.disabled=false; u.last=null; u.next=null; inp.classList.remove("ok","bad","asking"); };
+          u.meta={q:it.t.replace(/___/g,"…")}; if(single) u.meta.q="Gap "+(ctx.inputs.length);
           units.push(u);
           (function(inp,u){
             inp.addEventListener("keydown",function(e){
-              if(e.key==="Enter"){ e.preventDefault(); u.check();
-                var all=ctx.inputs, at=all.indexOf(inp), nx=all.slice(at+1).concat(all.slice(0,at)).filter(function(x){return !x.disabled;})[0];
-                if(nx && u.ok) nx.focus(); }
+              if(e.key==="Enter"){ e.preventDefault();
+                u.next=function(){ if(root.activeElement!==inp && root.activeElement) return;
+                  var all=ctx.inputs, at=all.indexOf(inp), nx=all.slice(at+1).concat(all.slice(0,at)).filter(function(x){return !x.disabled;})[0]; if(nx) nx.focus(); };
+                u.check(); }
             });
             inp.addEventListener("input",function(){ inp.classList.remove("bad"); });
             inp.addEventListener("change",function(){ u.check(); });
@@ -278,6 +289,17 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     units_();
   }
 
+  /* The order the answer buttons are shown in (2026-12-29): most right answers were written first, so tapping the first
+     button was enough. The order is mixed, but always the same for one question. Yes / No stays as it is, and the saved
+     answer is still the original one. */
+  function mixed(opts,seed){
+    var order=opts.map(function(_,i){return i;});
+    if(/^(yes|no|true|false|right|wrong|correct|incorrect)$/i.test(String(opts[0]).trim())) return order;
+    var h=2166136261; (seed+"|"+opts.join("|")).split("").forEach(function(c){ h=Math.imul(h^c.charCodeAt(0),16777619)>>>0; });
+    for(var i=order.length-1;i>0;i--){ h=Math.imul(h^(h>>>15),2246822519)>>>0; h=(h^(h>>>13))>>>0; var j=h%(i+1), t=order[i]; order[i]=order[j]; order[j]=t; }
+    return order;
+  }
+
   /* ---------- pick: tap the right word inside the sentence ---------- */
   function buildPick(ctx){
     var ex=ctx.ex, id=ctx.id, list=el("div","ex-list"); ctx.body.appendChild(list);
@@ -289,18 +311,22 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
         var b=el("button","pick",esc(o)); b.type="button";
         b.onclick=function(){
           if(u.ok||u.shown||b.disabled) return;
-          var good=(o===it.a);
-          if(good){ b.classList.add("ok"); btns.forEach(function(x){ x.disabled=true; }); }
-          else { b.classList.add("bad"); b.disabled=true; }
-          report(id,u,good,o);
+          if(u.busy) return;
+          b.classList.add("asking"); u.unasked=function(){ b.classList.remove("asking"); };
+          ask(u,o,function(v){
+            b.classList.remove("asking");
+            if(v.ok){ b.classList.add("ok"); btns.forEach(function(x){ x.disabled=true; }); }
+            else { b.classList.add("bad"); b.disabled=true; }
+            report(id,u,v.ok,o);
+          });
         };
-        grp.appendChild(b); btns.push(b);
+        btns.push(b);
       });
+      mixed(it.o,it.t).forEach(function(i){ grp.appendChild(btns[i]); });
       u.act=function(v){ var i=it.o.indexOf(v); if(i>-1) btns[i].click(); };
       u.check=function(bulk){ /* nothing to evaluate: picks are checked instantly */ if(bulk && !u.ok && !u.shown){ grp.classList.add("nudge"); setTimeout(function(){grp.classList.remove("nudge");},600);} };
-      u.show=function(){ btns.forEach(function(b){ b.disabled=true; if(b.textContent===it.a){ b.classList.remove("bad"); b.classList.add("shown"); } }); u.shown=true; };
       u.reset=function(){ btns.forEach(function(b){ b.disabled=false; b.className="pick"; }); };
-      u.meta={q:it.t.replace(/___/g,"…"),a:it.a};
+      u.meta={q:it.t.replace(/___/g,"…")};
       ctx.units.push(u); row.appendChild(line); list.appendChild(row);
     });
   }
@@ -315,23 +341,28 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
       row.appendChild(q);
       var opts=el("div","ch-opts"), btns=[];
       var expl=el("div","ch-expl","");
+      var order=mixed(it.o,it.q);
       it.o.forEach(function(o,i){
-        var b=el("button","ch-opt","<span class='ch-letter'>"+"ABC"[i]+"</span><span class='ch-text'>"+esc(o)+"</span>"); b.type="button";
+        var b=el("button","ch-opt","<span class='ch-letter'>"+"ABC"[order.indexOf(i)]+"</span><span class='ch-text'>"+esc(o)+"</span>"); b.type="button";
         b.onclick=function(){
           if(u.ok||u.shown||b.disabled) return;
-          var good=(i===it.a);
-          if(good){ b.classList.add("ok"); btns.forEach(function(x){ x.disabled=true; }); if(it.e){ expl.textContent="✓ "+it.e; expl.className="ch-expl on"; } }
-          else { b.classList.add("bad"); b.disabled=true; }
-          report(id,u,good,String(i));
+          if(u.busy) return;
+          b.classList.add("asking"); u.unasked=function(){ b.classList.remove("asking"); };
+          ask(u,String(i),function(v){
+            b.classList.remove("asking");
+            if(v.ok){ b.classList.add("ok"); btns.forEach(function(x){ x.disabled=true; }); if(v.e){ expl.textContent="✓ "+v.e; expl.className="ch-expl on"; } }
+            else { b.classList.add("bad"); b.disabled=true; }
+            report(id,u,v.ok,String(i));
+          });
         };
-        opts.appendChild(b); btns.push(b);
+        btns.push(b);
       });
+      order.forEach(function(i){ opts.appendChild(btns[i]); });
       u.act=function(v){ if(btns[+v]) btns[+v].click(); };
       row.appendChild(opts); row.appendChild(expl);
       u.check=function(bulk){ if(bulk && !u.ok && !u.shown){ opts.classList.add("nudge"); setTimeout(function(){opts.classList.remove("nudge");},600);} };
-      u.show=function(){ btns.forEach(function(b,i){ b.disabled=true; if(i===it.a){ b.classList.remove("bad"); b.classList.add("shown"); } }); if(it.e){ expl.textContent=it.e; expl.className="ch-expl on"; } u.shown=true; };
       u.reset=function(){ btns.forEach(function(b){ b.disabled=false; b.className="ch-opt"; }); expl.className="ch-expl"; expl.textContent=""; };
-      u.meta={q:(/^\d+$/.test(it.q)?"Question "+it.q:it.q),a:it.o[it.a]+(it.e?"  ("+it.e+")":"")};
+      u.meta={q:(/^\d+$/.test(it.q)?"Question "+it.q:it.q),o:it.o};
       ctx.units.push(u); list.appendChild(row);
     });
   }
@@ -341,16 +372,15 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     var ex=ctx.ex, id=ctx.id, list=el("div","ex-list"); ctx.body.appendChild(list);
     ex.items.forEach(function(it,idx){
       var row=el("div","ex-item tile-item"), u=newUnit();
-      var words=it.a[0].split(" "), accepted=it.a.map(plain);
+      var words=it.w;
       var label=el("div","tile-q"); label.appendChild(el("span","ex-no",(idx+1)+"."));
       label.appendChild(el("span","tile-clue","Use: <b>"+esc(it.q)+"</b>")); row.appendChild(label);
       var ans=el("div","tile-ans"), bank=el("div","tile-bank"), msg=el("div","ch-expl","");
       row.appendChild(ans); row.appendChild(bank); row.appendChild(msg);
       var tiles=words.map(function(w,i){
-        var txt = (i===0 && w!=="I" && !/^I['’]/.test(w))? w.charAt(0).toLowerCase()+w.slice(1) : w;
-        var t=el("button","tile",esc(txt)); t.type="button"; t.setAttribute("data-pos",i); t._w=w; t._in=false; return t;
+        var t=el("button","tile",esc(w)); t.type="button"; t._w=w; t._in=false; return t;
       });
-      var order=shuffleNot(tiles), placed=[];
+      var order=shuffle(tiles), placed=[];
       function render(){
         ans.innerHTML=""; bank.innerHTML="";
         placed.forEach(function(t){ ans.appendChild(t); });
@@ -359,10 +389,16 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
       }
       function tryCheck(){
         if(placed.length!==words.length) return;
-        var s=plain(placed.map(function(t){return t._w;}).join(" ")), good=accepted.indexOf(s)>-1;
-        if(good){ ans.classList.remove("bad"); ans.classList.add("ok"); placed.forEach(function(t){ t.disabled=true; }); if(it.e){ msg.textContent="✓ "+it.e; msg.className="ch-expl on"; } }
-        else { ans.classList.add("bad"); }
-        report(id,u,good,good? it.a[accepted.indexOf(s)] : placed.map(function(t){return t._w;}).join(" "));
+        if(u.busy) return;
+        var built=placed.map(function(t){return t._w;}).join(" ");
+        if(u.last===built){ ans.classList.add("bad"); return; } // the same wrong sentence again
+        ans.classList.add("asking"); u.unasked=function(){ ans.classList.remove("asking"); };
+        ask(u,built,function(v){
+          ans.classList.remove("asking"); u.last=built;
+          if(v.ok){ ans.classList.remove("bad"); ans.classList.add("ok"); placed.forEach(function(t){ t.disabled=true; }); if(v.e){ msg.textContent="✓ "+v.e; msg.className="ch-expl on"; } }
+          else { ans.classList.add("bad"); }
+          report(id,u,v.ok,v.ok?v.a:built);
+        });
       }
       u.act=function(v){
         var left=tiles.slice(); placed=[];
@@ -371,16 +407,15 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
       };
       tiles.forEach(function(t){
         t.onclick=function(){
-          if(u.ok||u.shown) return;
+          if(u.ok||u.shown||u.busy) return;
           var at=placed.indexOf(t);
           if(at>-1){ placed.splice(at,1); ans.classList.remove("bad"); } else { placed.push(t); }
           render(); tryCheck();
         };
       });
       u.check=function(bulk){ if(u.ok||u.shown) return; if(placed.length===words.length) tryCheck(); else if(bulk){ ans.classList.add("nudge"); setTimeout(function(){ans.classList.remove("nudge");},600);} };
-      u.show=function(){ placed=tiles.slice(); render(); tiles.forEach(function(t){t.disabled=true;}); ans.classList.remove("bad"); ans.classList.add("shown"); if(it.e){ msg.textContent=it.e; msg.className="ch-expl on"; } u.shown=true; };
-      u.reset=function(){ placed=[]; order=shuffleNot(tiles); tiles.forEach(function(t){t.disabled=false;}); ans.className="tile-ans"; msg.className="ch-expl"; msg.textContent=""; render(); };
-      u.meta={q:"Use: "+it.q,a:it.a[0]};
+      u.reset=function(){ placed=[]; u.last=null; order=shuffle(tiles); tiles.forEach(function(t){t.disabled=false;}); ans.className="tile-ans"; msg.className="ch-expl"; msg.textContent=""; render(); };
+      u.meta={q:"Use: "+it.q};
       render(); ctx.units.push(u); list.appendChild(row);
     });
   }
@@ -392,11 +427,16 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     var pend=null, rows=[], chips=[];
     function clearPend(){ if(pend){ pend.node.classList.remove("pending"); pend=null; } }
     function attempt(ri,ci){
-      var u=ctx.units[ri], it=ex.items[ri], chip=chips[ci], row=rows[ri];
-      if(u.ok||u.shown||chip.used) { clearPend(); return; }
-      var good=(chip.label===it.a); clearPend();
+      var u=ctx.units[ri], chip=chips[ci], row=rows[ri];
+      if(u.ok||u.shown||chip.used||chip.busy||u.busy) { clearPend(); return; }
+      clearPend(); chip.busy=true; row.classList.add("asking"); chip.node.classList.add("asking");
+      function calm(){ chip.busy=false; row.classList.remove("asking"); chip.node.classList.remove("asking"); }
+      u.unasked=calm;
+      ask(u,chip.label,function(v){ calm(); told(v.ok); });
+      function told(good){
       if(good){ lock(ri,ci,"ok"); report(id,u,true,chip.label); }
       else { row.classList.add("bad"); chip.node.classList.add("bad"); setTimeout(function(){ row.classList.remove("bad"); chip.node.classList.remove("bad"); },550); report(id,u,false,chip.label); }
+      }
     }
     function lock(ri,ci,cls){
       var row=rows[ri], chip=chips[ci]; chip.used=true; chip.node.disabled=true; chip.node.classList.add("used");
@@ -412,12 +452,11 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
       };
       u.check=function(){};
       u.act=function(v){ var ci=chips.findIndex(function(c){return c.label===v && !c.used;}); if(ci>-1) attempt(ri,ci); };
-      u.show=function(){ var ci=chips.findIndex(function(c){return c.label===it.a;}); chips[ci].node.classList.remove("bad"); lock(ri,ci,"shown"); u.shown=true; };
       u.reset=function(){ row.className="m-row"; row.removeAttribute("data-done"); row.querySelector(".m-slot").textContent=""; };
-      u.meta={q:it.t,a:it.a};
+      u.meta={q:it.t};
       ctx.units.push(u);
     });
-    shuffleNot(ex.o.slice()).forEach(function(lab,ci){
+    shuffle(ex.o).forEach(function(lab,ci){
       var b=el("button","m-chip",esc(lab)); b.type="button"; b.setAttribute("data-label",lab);
       var c={label:lab,node:b,used:false}; chips.push(c); colR.appendChild(b);
       b.onclick=function(){
@@ -426,21 +465,25 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
         clearPend(); pend={side:"R",idx:ci,node:b}; b.classList.add("pending");
       };
     });
-    ctx.afterReset=function(){ clearPend(); chips.forEach(function(c){ c.used=false; c.node.disabled=false; c.node.className="m-chip"; }); };
+    ctx.afterReset=function(){ clearPend(); chips.forEach(function(c){ c.used=false; c.busy=false; c.node.disabled=false; c.node.className="m-chip"; }); };
   }
 
   /* ---------- memory: flip cards ---------- */
   function buildMemory(ctx){
     var ex=ctx.ex, id=ctx.id, grid=el("div","mem"); ctx.body.appendChild(grid);
-    var cards=[], open=[], busy=false, pairs=ex.pairs;
-    pairs.forEach(function(pp,pi){ var u=newUnit(); u.act=function(v){ if(v===null) return; var two=cards.filter(function(c){return c._d.pair===pi;}); two.forEach(function(c){ c._done=true; c.classList.add("open","match"); }); report(id,u,true,"pair"); }; u.meta={q:pp[0],a:pp[1]}; u.check=function(){}; u.show=function(){}; u.reset=function(){}; ctx.units.push(u); });
+    var cards=[], open=[], busy=false, pairs=ex.terms;
+    // a pair is a term and the text of its meaning; which ones belong together only the server knows
+    pairs.forEach(function(term,pi){ var u=newUnit(); u.act=function(v){
+        var t=cards.filter(function(c){return c._d.pair===pi;})[0], d=cards.filter(function(c){return c._d.kind==="def" && c._d.txt===v && !c._done;})[0];
+        if(!d) return; [t,d].forEach(function(c){ c._done=true; c.classList.add("open","match"); }); report(id,u,true,v); };
+      u.meta={q:term}; u.check=function(){}; u.reset=function(){}; ctx.units.push(u); });
     var info=el("div","mem-info",""); ctx.body.appendChild(info);
     function deal(){
       grid.innerHTML=""; cards=[]; open=[];
-      var all=[]; pairs.forEach(function(p,i){ all.push({pair:i,txt:p[0],kind:"term"}); all.push({pair:i,txt:p[1],kind:"def"}); });
+      var all=[]; pairs.forEach(function(p,i){ all.push({pair:i,txt:p,kind:"term"}); }); ex.defs.forEach(function(p){ all.push({pair:-1,txt:p,kind:"def"}); });
       shuffle(all).forEach(function(d){
         var c=el("button","mc "+d.kind,"<span class='mc-in'><span class='mc-back'>?</span><span class='mc-front'>"+esc(d.txt)+"</span></span>"); c.type="button";
-        c.setAttribute("data-pair",d.pair); c._d=d; c._done=false;
+        c._d=d; c._done=false;
         c.onclick=function(){ flip(c); };
         grid.appendChild(c); cards.push(c);
       });
@@ -449,21 +492,30 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
       if(busy||c._done||c.classList.contains("open")) return;
       c.classList.add("open"); open.push(c); beep("flip");
       if(open.length===2){
-        var a=open[0], b=open[1], pi=a._d.pair;
-        if(a._d.pair===b._d.pair){
-          a._done=b._done=true; a.classList.add("match"); b.classList.add("match"); open=[];
-          report(id,ctx.units[pi],true,"pair");
-          var left=ctx.units.filter(function(u){return !u.ok&&!u.shown;}).length;
-          info.textContent=left? (left+" pairs to find") : "All pairs found!";
-        } else {
-          busy=true; ctx.units[a._d.pair].tries++; ctx.units[b._d.pair].tries++; HUD.streak=0; beep("bad");
+        var a=open[0], b=open[1], term=a._d.kind==="term"?a:b, def=term===a?b:a, round=ctx.round;
+        busy=true;
+        if(a._d.kind===b._d.kind) wrong([a,b].filter(function(c){return c._d.kind==="term";}));
+        else {
+          var u=ctx.units[term._d.pair];
+          a.classList.add("asking"); b.classList.add("asking");
+          u.unasked=function(){ if(round!==ctx.round) return; [a,b].forEach(function(x){ x.classList.remove("open","asking"); }); open=[]; busy=false; };
+          ask(u,def._d.txt,function(v){
+            a.classList.remove("asking"); b.classList.remove("asking");
+            if(!v.ok){ wrong([term]); return; }
+            busy=false; a._done=b._done=true; a.classList.add("match"); b.classList.add("match"); open=[];
+            report(id,u,true,def._d.txt);
+            var left=ctx.units.filter(function(u){return !u.ok&&!u.shown;}).length;
+            info.textContent=left? (left+" pairs to find") : "All pairs found!";
+          });
+        }
+        function wrong(terms){
+          terms.forEach(function(c){ ctx.units[c._d.pair].tries++; }); HUD.streak=0; beep("bad");
           a.classList.add("miss"); b.classList.add("miss"); updateAll();
-          setTimeout(function(){ [a,b].forEach(function(x){ x.classList.remove("open","miss"); }); open=[]; busy=false; },900);
+          setTimeout(function(){ if(round!==ctx.round) return; [a,b].forEach(function(x){ x.classList.remove("open","miss"); }); open=[]; busy=false; },900);
         }
       }
     }
-    ctx.afterShow=function(){ cards.forEach(function(c){ if(!c._done){ c.classList.add("open","shown"); c._done=true; } }); info.textContent="Answers shown"; };
-    ctx.afterReset=function(){ deal(); info.textContent=pairs.length+" pairs to find"; };
+    ctx.afterReset=function(){ ctx.round=(ctx.round||0)+1; busy=false; deal(); info.textContent=pairs.length+" pairs to find"; };
     deal(); info.textContent=pairs.length+" pairs to find";
   }
 
@@ -592,7 +644,7 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     });
 
     var rb=root.getElementById("reviewBtn"), rbox=root.getElementById("reviewBox");
-    if(rb&&rbox) rb.addEventListener("click",function(){ var on=rbox.classList.toggle("on"); rb.textContent=on?"Hide the review":"Show my mistakes and the correct answers"; });
+    if(rb&&rbox) rb.addEventListener("click",function(){ var on=rbox.classList.toggle("on"); if(on) getRight(); rb.textContent=on?"Hide the review":"Show my mistakes and the correct answers"; });
 
     /* sound toggle */
     var sb=root.getElementById("sndBtn");
@@ -660,6 +712,7 @@ export function mountGrammar(root, scroller, { ex: EX, dice, log: savedLog, page
     try{
       (savedLog||[]).forEach(function(e){
         var u = UNIT[e[0]]; if(!u || !u.act || u.ok || u.shown) return;
+        REPLAY = { ok: !!e[2], a: e[1], e: known && known[e[0]] };
         u.act(e[1]);
       });
     } finally { REPLAY = false; }

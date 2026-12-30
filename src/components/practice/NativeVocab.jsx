@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { unscramble } from '../../lib/nativeAnswers'
+import { useEffect, useRef, useState } from 'react'
+import { vocabAnswers } from '../../lib/lessonMarks'
 import { BASE_CSS, portEnv, siteIsDark } from './portEnv'
 import { mountVocab } from './vocabEngine'
 
@@ -21,10 +21,23 @@ export default function NativeVocab({ content, answers, onChange, review = null,
   change.current = onChange
   const still = useRef(false) // handed in: the unit can be read and played with, but nothing is saved
   still.current = locked || !!review
-  const unit = useMemo(() => unscramble(content.exercises, content.url), [content])
   const handedIn = !!review
+  const [ready, setReady] = useState(null) // { of: content, known } once the answers of the checked exercises are here
 
   useEffect(() => {
+    let on = true
+    const want = {}
+    for (const [id, e] of Object.entries(ans.current.ex || {})) if (e?.c) want[id] = 'all'
+    if (ans.current.test?.sub) for (const e of content.items.test.ex) want[e.id] = 'all'
+    const asked = Object.keys(want).length ? vocabAnswers(content.url, want).catch(() => ({})) : Promise.resolve({})
+    asked.then((known) => on && setReady({ of: content, known }))
+    return () => {
+      on = false
+    }
+  }, [content])
+
+  useEffect(() => {
+    if (ready?.of !== content) return undefined
     const el = host.current
     const root = el.shadowRoot || el.attachShadow({ mode: 'open' })
     root.innerHTML = `<style>${BASE_CSS}${content.css}\n${PHONE}</style><div class="pg-html"><div class="pg-body">${content.body}</div></div>`
@@ -60,13 +73,15 @@ export default function NativeVocab({ content, answers, onChange, review = null,
       change.current?.(ans.current)
     }
     const stop = mountVocab(page.env, {
-      unit: structuredClone(unit),
+      unit: structuredClone(content.items),
+      known: ready.known,
       words: content.words,
       sent: content.sent,
       scripts: content.scripts,
       audio: content.audio,
       saved: structuredClone(ans.current),
       on: {
+        ask: (want) => vocabAnswers(content.url, want),
         answer: (key, value, right) => {
           const log = ans.current.log || []
           if (!log.some((x) => x[0] === key)) save({ log: [...log, [key, value.slice(0, 200), right]] })
@@ -81,7 +96,7 @@ export default function NativeVocab({ content, answers, onChange, review = null,
       sizes.disconnect()
       root.innerHTML = ''
     }
-  }, [content, unit, handedIn])
+  }, [content, ready, handedIn])
 
   return <div ref={host} className="h-full" />
 }

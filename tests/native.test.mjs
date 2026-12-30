@@ -88,14 +88,25 @@ test('Grammar: the first answers are sent, and an exercise counts when every ite
   assert.equal(isAnswered(c, ans, 'e1#0'), true)
 })
 
-test('Grammar lessons: 30 lessons, and the answers cannot be read in the file', () => {
-  const files = readdirSync('public/native/grammar')
-  assert.equal(files.length, 30)
-  for (const f of files) {
-    const j = JSON.parse(readFileSync(`public/native/grammar/${f}`, 'utf8'))
-    assert.match(j.exercises, /^[A-Za-z0-9+/=]+$/, f)
-    assert.ok(!Buffer.from(j.exercises, 'base64').toString('utf8').includes('"items"'), f)
+test('Grammar and Vocabulary: 70 pages, and no answers in any public file', () => {
+  let pages = 0
+  for (const kind of ['grammar', 'vocabulary', 'vocabulary-advanced']) {
+    for (const f of readdirSync(`public/native/${kind}`)) {
+      pages += 1
+      const j = JSON.parse(readFileSync(`public/native/${kind}/${f}`, 'utf8'))
+      assert.equal(j.v, 2, f)
+      assert.ok(!('exercises' in j), f)
+      const look = (o) => {
+        if (!o || typeof o !== 'object') return
+        if (!Array.isArray(o)) for (const k of ['a', 'ans', 'answer', 'answers', 'correct', 'accept', 'explain']) assert.ok(!(k in o), `${kind}/${f}: "${k}"`)
+        Object.values(o).forEach(look)
+      }
+      look(j.items)
+      const old = readFileSync(`public/practice/${kind}/${f.replace('.json', '.html')}`, 'utf8')
+      assert.ok(old.includes('data-moved-lesson') && old.length < 2000, `${kind}/${f}: the old page still has its text`)
+    }
   }
+  assert.equal(pages, 70)
 })
 
 test('pages with their own script: content, module and saved pictures are all there', () => {

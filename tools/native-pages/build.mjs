@@ -341,11 +341,25 @@ if (FULL.length && existsSync(PRIVATE)) {
 }
 
 // ---------- Grammar lessons (2026-12-29) ----------
-for (const name of readdirSync(join(SRC, 'grammar')).sort()) {
+// The original Grammar and Vocabulary pages hold every answer, so they are not in this repository any more: the files
+// in public/practice/grammar and public/practice/vocabulary* only say that the lesson has moved. To rebuild the
+// lessons, set LESSON_PAGES to the private folder with the originals (grammar/, vocabulary/, vocabulary-advanced/).
+const LESSON_SRC = process.env.LESSON_PAGES || SRC
+const LESSON_ANSWERS = {}
+/** true for a page without its lesson: the site content that is already built stays as it is. */
+const movedAway = (html, url, kind) => {
+  if (!html.includes('data-moved-lesson')) return false
+  if (existsSync(join(OUT, url.replace('/practice/', '').replace(/\.html$/, '.json')))) index[url] = kind
+  return true
+}
+for (const name of readdirSync(join(LESSON_SRC, 'grammar')).sort()) {
   if (!name.endsWith('.html')) continue
   const url = `/practice/grammar/${name}`
   try {
-    const out = grammarLesson(readFileSync(join(SRC, 'grammar', name), 'utf8'), url)
+    const page = readFileSync(join(LESSON_SRC, 'grammar', name), 'utf8')
+    if (movedAway(page, url, 'grammar')) continue
+    const { content: out, answers } = grammarLesson(page, url)
+    LESSON_ANSWERS[url] = answers
     const outFile = join(OUT, 'grammar', name.replace(/\.html$/, '.json'))
     mkdirSync(dirname(outFile), { recursive: true })
     writeFileSync(outFile, JSON.stringify(out))
@@ -395,11 +409,14 @@ const saveSound = (bytes) => {
   return `/native/sound/${name}`
 }
 for (const book of ['vocabulary', 'vocabulary-advanced']) {
-  for (const name of readdirSync(join(SRC, book)).sort()) {
+  for (const name of readdirSync(join(LESSON_SRC, book)).sort()) {
     if (!name.endsWith('.html')) continue
     const url = `/practice/${book}/${name}`
     try {
-      const made = vocabularyUnit(readFileSync(join(SRC, book, name), 'utf8'), url, saveSound, savePicture)
+      const page = readFileSync(join(LESSON_SRC, book, name), 'utf8')
+      if (movedAway(page, url, 'vocabulary')) continue
+      const made = vocabularyUnit(page, url, saveSound, savePicture)
+      LESSON_ANSWERS[url] = made.answers
       const outFile = join(OUT, book, name.replace(/\.html$/, '.json'))
       mkdirSync(dirname(outFile), { recursive: true })
       writeFileSync(outFile, JSON.stringify(made.content))
@@ -411,6 +428,7 @@ for (const book of ['vocabulary', 'vocabulary-advanced']) {
     }
   }
 }
+if (Object.keys(LESSON_ANSWERS).length && existsSync(PRIVATE)) writeFileSync(join(PRIVATE, 'lesson_answers.json'), JSON.stringify(LESSON_ANSWERS))
 if (VOCAB.length && existsSync(PRIVATE)) {
   // { page: [exercises, { exercise: [type, scored, [answers of item 0, of item 1...]] }] }: small enough for one paste.
   const all = Object.fromEntries(

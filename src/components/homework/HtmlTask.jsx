@@ -283,7 +283,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
   // The site's own screen for this page (2026-12-19): 'checking' | 'on' | 'off'. 'on' only when the page has
   // site content AND the server can mark it; otherwise the old HTML page is shown as before.
   const draftId = task.extra ? null : task.id
-  const nativeCandidate = !task.extra && NATIVE_RE.test(task.html_url || '')
+  const nativeCandidate = NATIVE_RE.test(task.html_url || '')
   const portCandidate = PORT_RE.test(task.html_url || '')
   const [port, setPort] = useState(null) // a page with its own script (Writing, lessons, Shadowing)
   const portBack = useRef(null)
@@ -306,7 +306,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
         live = false
       }
     }
-    if (!serverChecked) {
+    if (!serverChecked && !isExtra) {
       setNativeState('off')
       return undefined
     }
@@ -326,7 +326,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     return () => {
       cancelled = true
     }
-  }, [nativeState, portCandidate, serverChecked, opened, task.html_url, studentId, draftId])
+  }, [nativeState, portCandidate, serverChecked, isExtra, opened, task.html_url, studentId, draftId])
   const onNativeAns = (next) => {
     setNativeAns(next)
     saveNativeDraft(studentId, task.html_url, next)
@@ -488,13 +488,21 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     setSaving(true)
     setError('')
     const args = { p_task_id: task.id, p_score: null, p_max: null, p_details: { answers: toServerAnswers(native, nativeAns), screen: 'site', ...(lesson ? { progress: lesson } : {}) } }
-    const { data, error: rpcError } = await supabase.rpc('submit_homework_score2', args).then(
+    // An extra task of the course is marked by the server too, but handed in to pcourse_extras (migration 191).
+    const { data, error: rpcError } = await (isExtra
+      ? supabase.rpc('pcourse_submit_extra_answers', { p_extra: task.id, p_answers: args.p_details.answers })
+      : supabase.rpc('submit_homework_score2', args)
+    ).then(
       (r) => r,
       (err) => ({ data: null, error: err })
     )
     setSaving(false)
     if (rpcError) {
-      if (isNetworkError(rpcError) || isAuthError(rpcError)) {
+      if (isExtra && isNetworkError(rpcError)) {
+        setError('No connection. Your work is still here: press Hand in again when the internet is back.')
+        return
+      }
+      if (!isExtra && (isNetworkError(rpcError) || isAuthError(rpcError))) {
         queueHandIn(args, 'submit_homework_score2')
         setDone({ attempt_no: 1, pending: true })
         setReceipt({ at: new Date(), score: null, max: null, pending: true })
@@ -512,7 +520,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
     setDone(row || { attempt_no: 1 })
     setReceipt({ at: new Date(), score: row?.score ?? null, max: row?.max_score ?? null, attempt_no: row?.attempt_no || 1 })
     checkOnServer(task.html_url, args.p_details.answers).then(setNativeReview, () => {})
-    supabase.rpc('homework_open_page', { p_task_id: task.id }).then(() => {}, () => {}) // a retake starts its own clock
+    if (!isExtra) supabase.rpc('homework_open_page', { p_task_id: task.id }).then(() => {}, () => {}) // a retake starts its own clock
     flushHandIns()
     onChanged?.()
   }

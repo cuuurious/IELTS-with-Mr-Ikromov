@@ -54,10 +54,3 @@ export function toServerAnswers(content, ans) {
   }
   return out
 }
-
-/** The exercises of a lesson as the page needs them (see scramble() in tools/native-pages/grammar.mjs). */
-export function unscramble(text, word) {
-  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
-  for (let i = 0; i < bytes.length; i += 1) bytes[i] ^= (word.charCodeAt(i % word.length) + i * 7) & 255
-  return JSON.parse(new TextDecoder().decode(bytes))
-}

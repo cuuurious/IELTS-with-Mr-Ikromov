@@ -41,6 +41,7 @@ const CoursePlans = lazyWithReload(() => import('./CoursePlans'))
 const PracticeCourseAdmin = lazyWithReload(() => import('./PracticeCourseAdmin'))
 const FoundationResults = lazyWithReload(() => import('./FoundationResults'))
 const PracticeBank = lazyWithReload(() => import('./PracticeBank'))
+const PracticeRankingBoard = lazyWithReload(() => import('./PracticeRankingBoard'))
 const ReviewQueue = lazyWithReload(() => import('./ReviewQueue'))
 const ClassScreen = lazyWithReload(() => import('./ClassScreen'))
 
@@ -466,7 +467,15 @@ export default function TeacherDashboard() {
       {tab === 'plans' && <CoursePlans />}
       {tab === 'pcourse' && <PracticeCourseAdmin />}
       {tab === 'fcourse' && <FoundationResults />}
-      {tab === 'bank' && <PracticeBank />}
+      {tab === 'bank' && (
+        <>
+          <details className="mb-5 rounded-[20px] border border-line bg-panel p-4">
+            <summary className="cursor-pointer text-sm font-extrabold text-paper">Practice ranking: who practises the most</summary>
+            <div className="mt-4"><PracticeRankingBoard /></div>
+          </details>
+          <PracticeBank />
+        </>
+      )}
       {tab === 'review' && <ReviewQueue />}
       {tab === 'class' && <ClassScreen />}
       {tab === 'entry-tests' && <EntryTests />}
