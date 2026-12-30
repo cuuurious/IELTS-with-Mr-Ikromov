@@ -8,6 +8,7 @@ import { groupColour } from '../../lib/groupLook'
 import AcceptAnswers from '../../components/foundation/AcceptAnswers'
 import { deckViewerUrl, DeckViewer } from '../../components/teacher/LessonDecks'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
+import GroupWorkspace from './GroupWorkspace'
 
 /*
  * FOUNDATION: teacher page (2026-12-20, made clearer 2026-12-22).
@@ -1172,7 +1173,11 @@ function Decks({ sched, groupName }) {
 }
 
 /* ---------- Main (29 Dec 2026, Commands 1 and 2): group boxes, then one group's page with tabs ---------- */
-const GROUP_TABS = [['lesson', 'This lesson'], ['map', 'Course map'], ['points', 'Points'], ['decks', 'Decks'], ['students', 'Students'], ['setup', 'Setup']]
+// 30 Dec 2026: "Groups & Homework" and "Foundation" are one Groups page now;
+// a group's homework is its Homework tab. A group with no Foundation course
+// gets only Homework and Setup (to start the course).
+const GROUP_TABS = [['lesson', 'This lesson'], ['map', 'Course map'], ['homework', 'Homework'], ['points', 'Points'], ['decks', 'Decks'], ['students', 'Students'], ['setup', 'Setup']]
+const PLAIN_TABS = [['homework', 'Homework'], ['setup', 'Start the Foundation course']]
 const readUrl = () => { const p = new URLSearchParams(window.location.search); return { group: p.get('fgroup') || '', tab: p.get('ftab') || '' } }
 const writeUrl = (group, tab) => {
   const p = new URLSearchParams(window.location.search)
@@ -1182,15 +1187,15 @@ const writeUrl = (group, tab) => {
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`)
 }
 
-function GroupHeader({ g, colour, onBack, onTeach }) {
+function GroupHeader({ g, colour, onBack, onTeach, isCourse = true }) {
   return (
     <div className="registan-band relative overflow-hidden rounded-[28px] px-5 pb-4 pt-4 text-white sm:px-7">
       <button type="button" onClick={onBack} className="text-[13px] font-extrabold text-white/90 hover:text-white">‹ All groups</button>
       <div className="mt-2 flex flex-wrap items-center gap-4">
         <span className="font-brand text-[52px] font-semibold leading-none">{g.name}</span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-brand text-[20px] font-semibold text-white">{/^\d+$/.test(g.name) ? `Group ${g.name}` : g.name} · Foundation course</h2>
-          <p className="text-[13px] font-semibold text-white/85">{slotText(g.slots)}{g.started ? ` · Lesson ${g.lesson_now} of 36` : ' · not started'}{g.course_end ? ` · course ends ${fmtEnd(g.course_end)}` : ''}</p>
+          <h2 className="font-brand text-[20px] font-semibold text-white">{/^\d+$/.test(g.name) ? `Group ${g.name}` : g.name}{isCourse ? ' · Foundation course' : ''}</h2>
+          <p className="text-[13px] font-semibold text-white/85">{isCourse ? slotText(g.slots) : 'Homework group, no Foundation course yet'}{g.started ? ` · Lesson ${g.lesson_now} of 36` : ' · not started'}{g.course_end ? ` · course ends ${fmtEnd(g.course_end)}` : ''}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {g.started && <span className={`rounded-xl px-3 py-1.5 text-[13px] font-extrabold ${g.behind > 0 ? 'bg-white text-coral' : 'bg-white text-reading'}`}>{g.behind > 0 ? `${g.behind} behind` : 'All on time'}</span>}
@@ -1202,7 +1207,7 @@ function GroupHeader({ g, colour, onBack, onTeach }) {
   )
 }
 
-export default function FoundationResults() {
+export default function FoundationResults({ teacherId = null }) {
   const [groups, setGroups] = useState([])
   const [sched, setSched] = useState(null)
   const [over, setOver] = useState(null)
@@ -1214,6 +1219,8 @@ export default function FoundationResults() {
   const [setupPick, setSetupPick] = useState(false)
   const [showTest, setShowTest] = useState(() => localStorage.getItem('fcourse:showTestGroups') === '1')
   const [acceptView, setAcceptView] = useState(false)
+  // "Manage groups": the old group list (new group, rename, delete).
+  const [manageView, setManageView] = useState(false)
   const loadSched = useCallback(() => supabase.from('foundation_group_schedule').select('group_id,started_at,course_start,course_end').then(({ data }) => data || []), [])
   const loadOver = useCallback(() => groupsOverview().then((r) => { setOver(r); setErr('') }, (e) => { setOver([]); setErr(e.message) }), [])
   useEffect(() => {
@@ -1264,6 +1271,15 @@ export default function FoundationResults() {
   // migration_189: the teacher's list of extra accepted answers for the Writing challenge
   if (acceptView) return <AcceptAnswers onBack={() => setAcceptView(false)} />
 
+  if (manageView) {
+    return (
+      <div className="flex flex-col gap-4 pb-16">
+        <button type="button" onClick={() => { setManageView(false); back() }} className="self-start text-[13px] font-extrabold text-brass">‹ All groups</button>
+        <GroupWorkspace teacherId={teacherId} />
+      </div>
+    )
+  }
+
   // Landing: the group boxes
   if (!group) {
     return (
@@ -1274,6 +1290,34 @@ export default function FoundationResults() {
           <button type="button" onClick={() => setAcceptView(true)} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Accept answers</button>
         </div>
         <FoundationGroups rows={over} colourIndex={colourIndex} showTest={showTest} onShowTest={toggleTest} onOpen={(id) => openGroup(id)} onTeach={teachDeck} onNewCourse={() => setSetupPick(true)} onAllStudents={() => setAllView(true)} />
+        {(() => {
+          const onCourse = new Set([...over.map((x) => x.group_id), ...sched.map((s) => s.group_id)])
+          const others = groups.filter((x) => !onCourse.has(x.id))
+          return (
+            <section className="mt-5 rounded-[20px] border border-line bg-panel p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-[16px] font-bold">Other groups</h3>
+                  <p className="text-[13px] text-mist">Groups without a Foundation course. Open one to post homework.</p>
+                </div>
+                <button type="button" onClick={() => setManageView(true)} className="focus-ring h-10 rounded-[14px] border border-line px-4 text-sm font-bold hover:bg-panel-2">New group, rename or delete</button>
+              </div>
+              {others.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {others.map((x) => {
+                    const c = groupColour(colourIndex(x.id))
+                    return (
+                      <button key={x.id} type="button" onClick={() => openGroup(x.id, 'homework')} className="focus-ring flex h-11 items-center gap-2.5 rounded-[14px] bg-panel-2 pl-1.5 pr-4 text-sm font-bold hover:brightness-110">
+                        <span className={`flex h-8 min-w-8 items-center justify-center rounded-[10px] px-1.5 text-[13px] font-extrabold ${c.tint} ${c.text}`}>{/^\d+$/.test(x.name) ? x.name : x.name.slice(0, 1)}</span>
+                        {/^\d+$/.test(x.name) ? `Group ${x.name}` : x.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )
+        })()}
       </div>
     )
   }
@@ -1282,18 +1326,22 @@ export default function FoundationResults() {
   const g = over.find((x) => x.group_id === group) || { group_id: group, name: groupName(group), started: false, slots: [], behind: 0, lesson_now: null, course_end: null }
   const started = !!g.started
   const ownSched = sched.filter((s) => s.group_id === group)
+  const isCourse = started || ownSched.length > 0 || over.some((x) => x.group_id === group)
+  const tabs = isCourse ? GROUP_TABS : PLAIN_TABS
+  const shownTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   return (
     <div className="flex flex-col gap-4 pb-16">
-      <GroupHeader g={g} colour={groupColour(colourIndex(group))} onBack={back} onTeach={() => teachDeck(g)} />
+      <GroupHeader g={g} isCourse={isCourse} colour={groupColour(colourIndex(group))} onBack={back} onTeach={() => teachDeck(g)} />
       <div className="flex flex-wrap gap-2" role="tablist">
-        {GROUP_TABS.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => goTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${tab === k ? 'bg-brass text-onbrass' : 'border border-line bg-panel'}`}>{t}</button>)}
+        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={shownTab === k} onClick={() => goTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${shownTab === k ? 'bg-brass text-onbrass' : 'border border-line bg-panel'}`}>{t}</button>)}
       </div>
+      {shownTab === 'homework' && <GroupWorkspace key={group} teacherId={teacherId} pinnedGroupId={group} onlyTabs={isCourse ? ['grades', 'homework'] : null} />}
       {tab === 'lesson' && <Day key={group} group={group} started={started} lessonNow={g.lesson_now} goSetup={() => goTab('setup')} />}
       {tab === 'map' && <Course key={group} group={group} started={started} groupLabel={g.name} goSetup={() => goTab('setup')} />}
       {tab === 'points' && <Points key={group} group={group} started={started} goSetup={() => goTab('setup')} />}
       {tab === 'decks' && <Decks sched={ownSched} groupName={groupName} />}
       {tab === 'students' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => goTab('setup')} />}
-      {tab === 'setup' && <Setup key={group} group={group} />}
+      {shownTab === 'setup' && <Setup key={group} group={group} />}
     </div>
   )
 }

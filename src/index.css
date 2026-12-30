@@ -2252,3 +2252,11 @@ html[data-theme='light'] .uk-backdrop::before { background-color: #2456b0; opaci
   font-size: 12.5px;
   font-weight: 700;
 }
+
+/* 30 Dec 2026: Telegram-like motion in chats. The reaction bar pops open and
+   the reply bar slides up over the message box. */
+@keyframes reaction-pop-in { from { opacity: 0; transform: scale(.6) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes reply-bar-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.reaction-pop { animation: reaction-pop-in .18s cubic-bezier(.2, .9, .3, 1.3); transform-origin: 50% 100%; }
+.reply-bar { animation: reply-bar-in .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .reaction-pop, .reply-bar { animation: none; } }

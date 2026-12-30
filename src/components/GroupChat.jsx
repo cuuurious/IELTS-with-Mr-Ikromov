@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
+import AnimatedEmoji, { bigEmojiList } from './AnimatedEmoji'
 import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
@@ -2673,7 +2674,9 @@ export default function GroupChat({
                               : ''
                           }`}
                         >
-                          {message.content}
+                          {bigEmojiList(message.content) && !mediaType
+                            ? <span className="flex gap-1 py-1">{bigEmojiList(message.content).map((e, i) => <AnimatedEmoji key={i} emoji={e} size={64} />)}</span>
+                            : message.content}
                           <span className="invisible ml-2.5 inline-flex items-center gap-1 align-baseline text-[11px] leading-none" aria-hidden="true">
                             {metaContent}
                           </span>
@@ -2723,7 +2726,7 @@ export default function GroupChat({
                               reaction
                             )
                           }}
-                          className={`focus-ring inline-flex items-center gap-1 rounded-xl border px-2 py-0.5 text-xs transition-colors ${
+                          className={`focus-ring inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
                             hasReaction(
                               message.id,
                               reaction
@@ -2732,7 +2735,7 @@ export default function GroupChat({
                               : 'border-line bg-panel text-paper-dim hover:text-paper'
                           }`}
                         >
-                          <span>{reaction}</span>
+                          <AnimatedEmoji emoji={reaction} size={20} />
                           <span className="font-medium">
                             {reactionCount(
                               message.id,
@@ -2771,22 +2774,20 @@ export default function GroupChat({
       {/* REPLY PREVIEW — slim bar above the composer */}
 
       {replyingTo && (
-        <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 py-2">
+        <div className="reply-bar flex shrink-0 items-center gap-3 border-t border-line bg-panel px-3 py-2 sm:px-4">
 
-          <span className="text-mist"><ChatGlyph name="reply" className="h-4 w-4" /></span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center text-brass"><ChatGlyph name="reply" className="h-5 w-5" /></span>
 
-          <span className="h-8 w-[3px] shrink-0 rounded-xl bg-brass" aria-hidden="true" />
+          <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border-l-[3px] border-brass bg-brass/10 px-3 py-1.5">
 
-          <div className="min-w-0 flex-1">
-
-            <div className="text-xs font-semibold text-paper">
-              Replying to{' '}
+            <div className="truncate text-[13px] font-bold text-brass">
+              Reply to{' '}
               {profiles[replyingTo.sender_id]?.full_name ||
                 profiles[replyingTo.sender_id]?.username ||
                 'Member'}
             </div>
 
-            <div className="truncate text-xs text-mist">
+            <div className="truncate text-[13.5px] text-paper">
               {replyingTo.content ||
                 'Media message'}
             </div>

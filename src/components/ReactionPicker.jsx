@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import AnimatedEmoji from './AnimatedEmoji'
 
 /*
  * The floating "pick a reaction" bar that opens from a message's "+"
@@ -70,7 +71,7 @@ export default function ReactionPicker({
         top: position.top,
         left: position.left,
       }}
-      className="z-[200] flex gap-1 rounded-2xl border border-line bg-panel p-1.5 shadow-2xl"
+      className="reaction-pop z-[200] flex gap-0.5 rounded-full border border-line bg-panel px-2 py-1.5 shadow-2xl"
     >
       {reactions.map((reaction) => (
         <button
@@ -80,9 +81,9 @@ export default function ReactionPicker({
             onClose()
             onPick(reaction)
           }}
-          className="focus-ring flex h-9 w-9 items-center justify-center rounded-xl text-lg transition hover:bg-panel-2"
+          className="focus-ring flex h-10 w-10 items-center justify-center rounded-full transition duration-150 hover:scale-125 hover:bg-panel-2"
         >
-          {reaction}
+          <AnimatedEmoji emoji={reaction} size={30} />
         </button>
       ))}
     </div>

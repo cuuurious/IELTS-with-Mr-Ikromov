@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
+import AnimatedEmoji, { bigEmojiList } from './AnimatedEmoji'
 import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
@@ -2214,7 +2215,9 @@ export default function Chat({
 
     return (
       <div className="whitespace-pre-wrap break-words">
-        {parsed.text}
+        {bigEmojiList(parsed.text)
+          ? <span className="flex gap-1 py-1">{bigEmojiList(parsed.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} size={64} />)}</span>
+          : parsed.text}
         {metaSpacer}
       </div>
     )
@@ -2327,6 +2330,15 @@ export default function Chat({
     )
   }
 
+  // Header status line, Telegram style: when they last opened this chat.
+  const seenMins = peerReadAt ? Math.round((Date.now() - new Date(peerReadAt).getTime()) / 60000) : null
+  const seenFresh = seenMins != null && seenMins < 3
+  const seenText = seenMins == null ? 'tap for profile'
+    : seenFresh ? 'here just now'
+    : seenMins < 60 ? `seen ${seenMins} min ago`
+    : seenMins < 1440 ? `seen ${Math.round(seenMins / 60)} h ago`
+    : `seen ${new Date(peerReadAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+
   return (
     // Study room look (2026-10-07): one calm messenger pane — header,
     // a soft message area, bubbles grouped by sender, one composer bar.
@@ -2345,7 +2357,7 @@ export default function Chat({
       {/* HEADER — tap the name/photo to view their profile; Select
           picks several messages at once; the bin deletes the chat */}
 
-      <div className="relative z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-panel px-2 sm:px-4">
+      <div className="relative z-20 flex h-[68px] shrink-0 items-center gap-1.5 border-b border-line bg-panel/90 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--color-brass)_14%,transparent),transparent_55%)] px-2 backdrop-blur-md sm:px-4">
 
         {onBack && (
           <button
@@ -2365,15 +2377,16 @@ export default function Chat({
           className={`focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left ${onBack ? 'pl-0 md:pl-1' : 'pl-1'}`}
           title="View profile"
         >
-          <ChatAvatar name={peerName} url={peerAvatarUrl} seed={peerId} />
+          <span className="relative shrink-0">
+            <ChatAvatar name={peerName} url={peerAvatarUrl} seed={peerId} size="h-11 w-11" text="text-[15px]" className="ring-2 ring-brass/25 ring-offset-2 ring-offset-panel" />
+            {seenFresh && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-panel bg-[#3a9d5d]" aria-label="Online" />}
+          </span>
 
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold text-paper">
+            <div className="truncate text-[16px] font-bold leading-tight text-paper">
               {peerName}
             </div>
-            <div className="truncate text-xs text-mist">
-              Tap to view profile
-            </div>
+            <div className={`truncate text-[13px] ${seenFresh ? 'font-semibold text-brass' : 'text-mist'}`}>{seenText}</div>
           </div>
         </button>
 
@@ -2953,13 +2966,13 @@ export default function Chat({
                             e.stopPropagation()
                             toggleReaction(m, reaction)
                           }}
-                          className={`focus-ring inline-flex items-center gap-1 rounded-xl border px-2 py-0.5 text-xs transition-colors ${
+                          className={`focus-ring inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
                             mineReaction
                               ? 'border-brass/40 bg-brass/10 text-paper'
                               : 'border-line bg-panel text-paper-dim hover:text-paper'
                           }`}
                         >
-                          <span>{reaction}</span>
+                          <AnimatedEmoji emoji={reaction} size={20} />
                           <span className="font-medium">{reactionCount(m.id, reaction)}</span>
                         </button>
                       )
@@ -2998,21 +3011,19 @@ export default function Chat({
       {/* REPLY PREVIEW — slim bar above the composer */}
 
       {replyingTo && (
-        <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 py-2">
+        <div className="reply-bar flex shrink-0 items-center gap-3 border-t border-line bg-panel px-3 py-2 sm:px-4">
 
-          <span className="text-mist"><ChatGlyph name="reply" className="h-4 w-4" /></span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center text-brass"><ChatGlyph name="reply" className="h-5 w-5" /></span>
 
-          <span className="h-8 w-[3px] shrink-0 rounded-xl bg-brass" aria-hidden="true" />
-
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-paper">
-              Replying to{' '}
+          <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border-l-[3px] border-brass bg-brass/10 px-3 py-1.5">
+            <div className="truncate text-[13px] font-bold text-brass">
+              Reply to{' '}
               {replyingTo.sender_id === selfId
                 ? 'yourself'
                 : peerName || 'them'}
             </div>
 
-            <div className="truncate text-xs text-mist">
+            <div className="truncate text-[13.5px] text-paper">
               {previewFor(replyingTo)}
             </div>
           </div>

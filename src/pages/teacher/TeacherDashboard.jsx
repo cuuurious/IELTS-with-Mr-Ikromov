@@ -19,7 +19,6 @@ import Layout, {
   IconHelp,
   IconHomework,
 } from '../../components/Layout'
-import GroupWorkspace from './GroupWorkspace'
 import TeacherHome from './TeacherHome'
 import { useSessionState, writeSession } from '../../lib/sessionState'
 
@@ -264,9 +263,9 @@ export default function TeacherDashboard() {
       items: [
         // Overview of every group (2026-10-06) — the teacher's Home.
         { key: 'home', label: 'Home', icon: IconHome, hideTitle: true },
-        { key: 'groups', label: 'Groups & Homework', icon: IconGroups, subtitle: 'Open a group to post homework and see who has done it.' },
+        // 30 Dec 2026: Groups & Homework and Foundation are one page now.
+        { key: 'groups', label: 'Groups', icon: IconGroups, subtitle: 'Your groups on the 36-lesson road. Open one for this lesson, homework, points, decks and students.' },
         { key: 'pcourse', label: 'Intensive IELTS', icon: IconHomework, subtitle: 'The 1-month course: enrol students, see their progress, upload the 20 lessons and set days off.' },
-        { key: 'fcourse', label: 'Foundation', icon: IconHomework, subtitle: 'Results of every student, the group schedule and the PowerPoint decks.' },
         { key: 'bank', label: 'Practice Bank', icon: IconHomework, subtitle: 'Your interactive Reading, Listening and Writing pages by book: preview them and give them as homework.' },
         // 30 Dec (Jasur): Review, Course Plans, Word Lists and Materials Library are off the menu.
         // Their screens stay in the code, so nothing that links to them breaks.
@@ -330,6 +329,8 @@ export default function TeacherDashboard() {
   const openGroup = (groupId) => {
     writeSession(`ielts:${profile.id}:groups:activeGroup`, groupId)
     writeSession(`ielts:${profile.id}:groups:screen`, 'detail')
+    // The merged Groups page opens this group on its Homework tab.
+    { const q = new URLSearchParams(window.location.search); q.set('fgroup', groupId); q.set('ftab', 'homework'); window.history.replaceState(window.history.state, '', `${window.location.pathname}?${q}`) }
     handleTabChange('groups')
   }
 
@@ -393,11 +394,7 @@ export default function TeacherDashboard() {
         />
       )}
 
-      {tab === 'groups' && (
-        <GroupWorkspace
-          teacherId={profile.id}
-        />
-      )}
+      {(tab === 'groups' || tab === 'fcourse') && <FoundationResults teacherId={profile.id} />}
 
       {tab === 'students' && (
         <TeacherStudents onStartChat={handleStartChat} />
@@ -471,7 +468,7 @@ export default function TeacherDashboard() {
 
       {tab === 'plans' && <CoursePlans />}
       {tab === 'pcourse' && <PracticeCourseAdmin />}
-      {tab === 'fcourse' && <FoundationResults />}
+
       {tab === 'bank' && (
         <>
           <details className="mb-5 rounded-[20px] border border-line bg-panel p-4">

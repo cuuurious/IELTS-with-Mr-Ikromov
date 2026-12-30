@@ -69,7 +69,7 @@ export default function CoursesPracticeToday({ onNavigate }) {
   return (
     <section aria-labelledby="th-courses" className="lg:col-span-12 flex min-w-0 flex-col gap-4">
       <h2 id="th-courses" className="font-brand text-[22px] font-semibold text-brass">Your school today</h2>
-      {found && <FoundationTrack found={found} onOpen={() => onNavigate('fcourse')} />}
+      {found && <FoundationTrack found={found} onOpen={() => onNavigate('groups')} />}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.15fr_1.35fr_0.9fr]">
         {intensive && <IntensiveGauge data={intensive} onOpen={() => onNavigate('pcourse')} />}
         {gym && <PracticeBoard data={gym} onOpen={() => onNavigate('bank')} />}

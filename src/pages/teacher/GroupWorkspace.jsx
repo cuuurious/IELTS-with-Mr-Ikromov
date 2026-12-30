@@ -20,12 +20,17 @@ import GroupStudentsTab from '../../components/groups/GroupStudentsTab'
 import WeakSpotSuggest from '../../components/groups/WeakSpotSuggest'
 import TelegramGroupLink from '../../components/groups/TelegramGroupLink'
 
-export default function GroupWorkspace({ teacherId }) {
+// pinnedGroupId (30 Dec 2026): the merged Groups page shows one group's
+// homework inside its own tabs, so this page then skips its group list,
+// its "All groups" button and the big group number. onlyTabs limits the
+// inner tabs (for a Foundation group: Grades and Homework).
+export default function GroupWorkspace({ teacherId, pinnedGroupId = null, onlyTabs = null }) {
   const [groups, setGroups] = useState([])
   // Remembered across a refresh (Jasur, 2026-09-30: "i dont want refresh
   // me to take to this window constantly") — the group you had open and
   // whether you were inside it, see lib/sessionState.js.
-  const [activeGroup, setActiveGroup] = useSessionState(`ielts:${teacherId}:groups:activeGroup`, null)
+  const [storedActiveGroup, setActiveGroup] = useSessionState(`ielts:${teacherId}:groups:activeGroup`, null)
+  const activeGroup = pinnedGroupId || storedActiveGroup
   // Group page tabs (2026-11-05): homework | students | grades | course
   // Grades opens first whenever a group is opened (Jasur, 2026-11-05).
   const [groupTab, setGroupTab] = useState('grades')
@@ -43,7 +48,8 @@ export default function GroupWorkspace({ teacherId }) {
   // click into it, and there's an explicit way back — instead of
   // every group's homework table living permanently on the same
   // screen as the group picker.
-  const [screen, setScreen] = useSessionState(`ielts:${teacherId}:groups:screen`, 'groups')
+  const [storedScreen, setScreen] = useSessionState(`ielts:${teacherId}:groups:screen`, 'groups')
+  const screen = pinnedGroupId ? 'detail' : storedScreen
   useEffect(() => {
     if (screen === 'detail') setGroupTab('grades')
   }, [activeGroup, screen])
@@ -1412,7 +1418,7 @@ export default function GroupWorkspace({ teacherId }) {
       {screen === 'detail' && activeGroupObj && (
         <>
 
-          <button
+          {!pinnedGroupId && <button
             type="button"
             onClick={backToGroups}
             className="focus-ring group inline-flex items-center gap-2 rounded-[12px] border border-line bg-panel py-1.5 pl-1.5 pr-4 text-sm font-semibold text-paper-dim transition hover:border-accent/40 hover:text-accent"
@@ -1424,7 +1430,7 @@ export default function GroupWorkspace({ teacherId }) {
               </svg>
             </span>
             All groups
-          </button>
+          </button>}
 
           {/* =================================================
               HERO
@@ -1441,7 +1447,7 @@ export default function GroupWorkspace({ teacherId }) {
 
                   <div className="flex min-w-0 items-center gap-3.5">
 
-                    {/^\d+$/.test((activeGroupObj?.name || '').trim()) && (
+                    {!pinnedGroupId && /^\d+$/.test((activeGroupObj?.name || '').trim()) && (
                       <div className={`shrink-0 font-brand text-[44px] font-semibold leading-none ${accent.text}`}>
                         {activeGroupObj.name.trim()}
                       </div>
@@ -1582,11 +1588,11 @@ export default function GroupWorkspace({ teacherId }) {
           {(() => {
             const accent = getGroupAccent(activeGroup)
             const TABS = [
-              { key: 'grades', label: 'Grades' },
-              { key: 'homework', label: 'Homework', count: homeworks.length },
+              { key: 'grades', label: pinnedGroupId ? 'Hand-ins' : 'Grades' },
+              { key: 'homework', label: pinnedGroupId ? 'This week' : 'Homework', count: homeworks.length },
               { key: 'students', label: 'Students', count: roster.length },
               { key: 'course', label: 'Course & tools' },
-            ]
+            ].filter((x) => !onlyTabs || onlyTabs.includes(x.key))
             return (
               <nav aria-label="Group sections" className="sticky top-[72px] z-20 -mx-1 overflow-x-auto px-1 py-1">
                 <div role="tablist" className="flex w-max min-w-full gap-1 rounded-[16px] border border-line bg-panel p-1 shadow-sm">
