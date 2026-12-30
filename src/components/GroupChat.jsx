@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
 import AnimatedEmoji, { bigEmojiList } from './AnimatedEmoji'
+import EmojiPanel from './EmojiPanel'
 import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
@@ -2964,6 +2965,8 @@ export default function GroupChat({
               placeholder="Write a message…"
               className="min-w-0 flex-1 !border-0 !bg-transparent px-1.5 py-2 text-[14.5px] !text-paper outline-none placeholder:text-mist"
             />
+
+            <EmojiPanel inputRef={inputRef} text={text} setText={setText} buttonClassName={`${CHAT_ICON_BUTTON} hover:bg-panel`} />
 
             {canSendVoiceVideo && (
               <button

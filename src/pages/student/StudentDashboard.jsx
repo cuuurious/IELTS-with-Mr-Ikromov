@@ -713,8 +713,8 @@ const messageId = linkParts[2] || null
       {
         title: 'Chats',
         items: [
-          { key: 'group-chat', label: 'Group chat', icon: IconGroupChat },
-          { key: 'chats', label: 'Chats', icon: IconChat },
+          { key: 'group-chat', label: 'Group chat', icon: IconGroupChat, subtitle: 'Talk with your class and your teacher.' },
+          { key: 'chats', label: 'Private chats', icon: IconChat, subtitle: 'One-to-one messages with your teacher and classmates.' },
           // Opens the Mock Test Center on its Speaking Exam screen: book a free
           // speaking slot, or message the speaking / writing examiner.
           { key: 'examiners', label: 'Examiners', icon: IconChat, subtitle: 'Book a speaking slot or message an examiner.' },
