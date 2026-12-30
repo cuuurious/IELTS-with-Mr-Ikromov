@@ -14,7 +14,6 @@ import Layout, {
   IconHome,
   IconHomework,
   IconMockExam,
-  IconWordlist,
   IconLeaderboard,
   IconGroupChat,
   IconChat,
@@ -144,6 +143,8 @@ export default function StudentDashboard() {
   // Remembered across a refresh (see lib/sessionState.js).
   const [tab, setTab] =
     useSessionState(`ielts:${profile?.id}:student:tab`, 'home')
+  // A tab remembered from before 30 Dec that has left the menu opens Home instead.
+  useEffect(() => { if (tab === 'wordlists') setTab('home') }, [tab, setTab])
 
   // The Mock Test Center is its OWN full-screen portal now, not a tab
   // in this dashboard's sidebar — see MockTestCenter.jsx's header
@@ -722,7 +723,7 @@ const messageId = linkParts[2] || null
       {
         title: 'More',
         items: [
-          { key: 'wordlists', label: 'Word lists', icon: IconWordlist },
+          // Word lists left the menu on 30 Dec 2026 (Jasur), for teachers and students alike.
           { key: 'leaderboard', label: 'Leaderboard', icon: IconLeaderboard },
           { key: 'courses', label: 'Coins & rewards', icon: IconCoins },
         ],

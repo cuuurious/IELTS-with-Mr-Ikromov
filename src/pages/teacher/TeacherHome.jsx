@@ -230,6 +230,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
   const { data, error } = useTeacherOverview(reloadKey)
   const now = useMemo(() => new Date(), [])
   const work = useLatestWork()
+  const [feedKey, setFeedKey] = useState('')
   const firstName = firstNameOf(profile?.full_name)
   const [confirmDialog, setConfirmDialog] = useState(null)
   const [reminding, setReminding] = useState('')
@@ -384,6 +385,23 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       totalStudents: new Set(data.members.map((m) => m.student_id)).size,
     }
   }, [data, now])
+
+  // Latest hand-ins, one tab per source (30 Dec, Jasur): Homework, each Foundation group, Intensive IELTS, Practice Bank.
+  const feedTabs = useMemo(() => {
+    const hw = (model?.feed || []).map((s) => ({ ...s, at: s.submitted_at }))
+    const found = {}
+    work.filter((r) => r.src === 'foundation').forEach((r) => {
+      const k = `f:${r.group?.id || 'none'}`
+      ;(found[k] ||= { key: k, label: `Foundation ${r.group ? groupDisplayName(r.group.name).replace(/^Group /, '') : ''}`.trim(), rows: [] }).rows.push(r)
+    })
+    return [
+      { key: 'hw', label: 'Homework', rows: hw },
+      ...Object.values(found).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+      { key: 'intensive', label: 'Intensive IELTS', rows: work.filter((r) => r.src === 'intensive') },
+      { key: 'bank', label: 'Practice Bank', rows: work.filter((r) => r.src === 'bank') },
+    ].filter((t) => t.rows.length)
+  }, [model, work])
+  const feedTab = feedTabs.find((t) => t.key === feedKey) || feedTabs[0]
 
   const remind = (hw, missing) => {
     if (!missing.length) return
@@ -703,9 +721,19 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       <div className="lg:col-span-7 lg:h-0 lg:min-h-full">
       <Card id="teacher-home-feed" className="flex scroll-mt-24 flex-col gap-4 p-6 lg:h-full">
         <h2 className="font-brand text-[18px] font-semibold text-brass">Latest hand-ins</h2>
-        {model.feed.length || work.length ? (
+        {feedTabs.length > 0 && (
+          <div role="tablist" aria-label="Where the work comes from" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line">
+            {feedTabs.map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={t.key === feedTab.key} onClick={() => setFeedKey(t.key)}
+                className={`focus-ring shrink-0 border-b-[3px] px-3 pb-2 pt-1 text-[14px] font-extrabold ${t.key === feedTab.key ? 'border-brass text-brass' : 'border-transparent text-mist hover:text-paper'}`}>
+                {t.label} <span className="font-semibold text-mist">{t.rows.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {feedTab?.rows.length ? (
           <ul className="-mr-2 flex flex-col pr-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            {[...model.feed.map((s) => ({ ...s, at: s.submitted_at })), ...work].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 30).map((s) => {
+            {feedTab.rows.slice(0, 30).map((s) => {
               if (s.where) {
                 return (
                   <li key={s.id} className="border-t border-line first:border-0">
