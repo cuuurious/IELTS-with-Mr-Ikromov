@@ -345,7 +345,7 @@ export default function Layout({
   return (
     <div className="uk-backdrop min-h-screen flex flex-col text-paper bg-ink">
       <header ref={navRef} className="sticky top-0 z-40 bg-panel">
-        <div className="mx-auto flex h-[72px] max-w-[1440px] items-center gap-3 px-4 sm:px-6 xl:gap-4 min-[1400px]:gap-6 xl:px-8">
+        <div className="mx-auto flex h-[72px] max-w-[1600px] items-center gap-3 px-4 sm:px-6 xl:gap-4 min-[1400px]:gap-6 xl:px-8">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -365,7 +365,7 @@ export default function Layout({
               alt=""
               className="h-[38px] w-[38px] rounded-xl object-cover"
             />
-            <span className="hidden sm:flex xl:max-[1439px]:hidden flex-col leading-tight">
+            <span className="hidden sm:flex xl:max-[1535px]:hidden flex-col leading-tight">
               <span className="font-brand text-[15px] font-semibold tracking-tight whitespace-nowrap">IELTS with Mr Ikromov</span>
               <span className="text-xs font-bold text-mist">{subtitle}</span>
             </span>

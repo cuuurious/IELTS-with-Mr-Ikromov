@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { compressImageIfNeeded } from '../lib/compressImage'
 import { supabase } from '../lib/supabaseClient'
 import { formatTargetBand } from '../lib/targetBands'
 
@@ -39,9 +41,57 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
   const [error, setError] = useState('')
   // Tapping the photo opens it full-screen, like Telegram.
   const [viewingPhoto, setViewingPhoto] = useState(false)
+  const [copied, setCopied] = useState(false)
+  // Esc closes the full photo first, then the profile.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') { if (viewingPhoto) setViewingPhoto(false); else onClose?.() } }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [viewingPhoto, onClose])
 
   const isSelf = !!viewerId && viewerId === userId
   const canSeePrivate = isSelf || viewerRole === 'teacher'
+  // Telegram-style: on your own profile, the camera badge on the photo uploads a new one right here.
+  const { refreshProfile } = useAuth()
+  const photoInput = useRef(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const changePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setPhotoError('Please choose an image file.'); return }
+    if (file.size > 5 * 1024 * 1024) { setPhotoError('Images must be 5MB or smaller.'); return }
+    setPhotoBusy(true); setPhotoError('')
+    try {
+      const small = await compressImageIfNeeded(file)
+      const ext = (small.name.includes('.') ? small.name.split('.').pop() : 'jpg').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg'
+      const path = `${userId}/avatar-${Date.now()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, small, { upsert: false, contentType: small.type })
+      if (upErr) throw upErr
+      const url = supabase.storage.from('avatars').getPublicUrl(path).data?.publicUrl
+      if (!url) throw new Error('Could not create the photo link.')
+      const { error: pErr } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', userId)
+      if (pErr) throw pErr
+      setProfile((p) => (p ? { ...p, avatar_url: url } : p))
+      await refreshProfile?.()
+    } catch (err) {
+      setPhotoError(err?.message || 'Could not update your photo.')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+  const camera = isSelf && (
+    <>
+      <input ref={photoInput} type="file" accept="image/*" onChange={changePhoto} className="hidden" />
+      <button type="button" onClick={() => photoInput.current?.click()} disabled={photoBusy} aria-label={profile?.avatar_url ? 'Change your photo' : 'Add a photo'} title={profile?.avatar_url ? 'Change your photo' : 'Add a photo'}
+        className="focus-ring absolute -bottom-0.5 -right-0.5 flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-[#2456b0] bg-white text-[#2456b0] shadow-md transition hover:scale-110 disabled:opacity-70">
+        {photoBusy
+          ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#2456b0] border-t-transparent" />
+          : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>}
+      </button>
+    </>
+  )
 
   useEffect(() => {
     if (!userId) return
@@ -89,9 +139,9 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
   const daysLeft = profile?.exam_date ? Math.ceil((new Date(`${profile.exam_date}T12:00:00`) - new Date()) / 864e5) : null
 
   const rows = []
-  if (profile?.bio) rows.push([<span className="whitespace-pre-wrap">{profile.bio}</span>, 'Bio'])
-  else if (isSelf) rows.push([<span className="text-mist">Tell your classmates a little about yourself</span>, 'Bio'])
-  if (profile?.username) rows.push([<span className="text-brass">@{profile.username}</span>, 'Username'])
+  if (profile?.bio) rows.push([<span key="b" className="whitespace-pre-wrap">{profile.bio}</span>, 'Bio'])
+  else if (isSelf) rows.push([<span key="b" className="text-mist">Tell your classmates a little about yourself</span>, 'Bio'])
+  if (profile?.username) rows.push([<span key="u" className="text-brass">@{profile.username}</span>, 'Username'])
   if (canSeePrivate && groups.length) rows.push([groups.map((g) => (/^\d+$/.test(g) ? `Group ${g}` : g)).join(', '), groups.length > 1 ? 'Groups' : 'Group'])
   if (canSeePrivate && isStudent && (profile?.target_band != null || profile?.exam_date)) {
     const parts = []
@@ -102,48 +152,61 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
   if (profile?.created_at) rows.push([new Date(profile.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), 'Joined'])
 
   const actions = isSelf && onOpenSettings
-    ? [['edit', 'Edit', 'account'], ['cam', 'Set photo', 'account'], ['gear', 'Settings', 'home']]
+    ? [['edit', 'Edit', 'account'], ['cam', photoBusy ? 'Uploading…' : profile?.avatar_url ? 'New photo' : 'Set photo', 'photo'], ['gear', 'Settings', 'home']]
     : []
 
+  const hasPhoto = !loading && Boolean(profile?.avatar_url)
+  const groupLine = canSeePrivate && groups.length === 1 && /^\d+$/.test(groups[0]) ? ` in group ${groups[0]}` : ''
+  const copyUsername = async () => {
+    try { await navigator.clipboard.writeText(`@${profile.username}`); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* clipboard blocked: nothing to do */ }
+  }
+  const closeBtn = <button type="button" onClick={onClose} aria-label="Close" className="focus-ring absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-xl leading-none text-white backdrop-blur-sm transition hover:bg-black/40">×</button>
+  const nameBlock = profile && (
+    <>
+      <p className="text-[23px] font-extrabold leading-tight tracking-tight">{name}</p>
+      <p className="text-[14px] font-medium text-white/80">{roleLine}{groupLine}</p>
+      {photoError && <p role="alert" className="mt-2 inline-block max-w-[18rem] rounded-[10px] bg-black/30 px-3 py-1.5 text-[13px] font-bold">{photoError}</p>}
+    </>
+  )
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4" onClick={onClose}>
-      <div className="max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-[22px] bg-panel-2 p-2.5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:px-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`${name}'s profile`} className="max-h-[94dvh] w-full overflow-y-auto rounded-t-[24px] bg-panel-2 p-2.5 shadow-2xl sm:max-w-[420px] sm:rounded-[24px]" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
 
-        {/* HEADER */}
-        <div
-          className="relative rounded-[18px] px-5 pb-5 pt-7 text-center text-white"
-          style={{ backgroundColor: '#2456b0', backgroundImage: `${HEAD_PATTERN}, radial-gradient(circle at 50% 30%, #3f7ad6 0%, #2456b0 45%, #1d6f93 100%)`, backgroundSize: '96px 96px, auto' }}
-        >
-          <button type="button" onClick={onClose} aria-label="Close" className="focus-ring absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xl leading-none text-white transition hover:bg-white/25">×</button>
-
-          {loading && <div className="mx-auto h-[104px] w-[104px] animate-pulse rounded-full bg-white/25" />}
-
-          {!loading && profile?.avatar_url && (
-            <button type="button" onClick={() => setViewingPhoto(true)} className="focus-ring mx-auto block rounded-full" aria-label="View photo full-screen">
-              <img src={profile.avatar_url} alt={name} className="h-[104px] w-[104px] rounded-full object-cover shadow-lg" />
+        {/* HEADER: with a photo, the photo fills it and the name sits on it, like Telegram. */}
+        {hasPhoto ? (
+          <div className="relative overflow-hidden rounded-[18px] bg-black text-white">
+            <button type="button" onClick={() => setViewingPhoto(true)} className="focus-ring block w-full" aria-label="View photo full-screen">
+              <img src={profile.avatar_url} alt={name} className="aspect-[5/4] w-full object-cover" />
             </button>
-          )}
-          {!loading && profile && !profile.avatar_url && (
-            <span className="mx-auto flex h-[104px] w-[104px] items-center justify-center rounded-full font-brand text-[34px] font-semibold text-white shadow-lg" style={{ background: 'radial-gradient(circle at 30% 25%, #f3c46b, #e6a33a 45%, #b9771a)' }}>{initials}</span>
-          )}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/75 via-black/30 to-transparent" aria-hidden="true" />
+            {closeBtn}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 px-5 pb-4 pr-16">{nameBlock}</div>
+            {camera && <div className="absolute bottom-4 right-4 h-9 w-9 [&>button]:bottom-0 [&>button]:right-0">{camera}</div>}
+          </div>
+        ) : (
+          <div className="relative rounded-[18px] px-5 pb-6 pt-8 text-center text-white"
+            style={{ backgroundColor: '#2456b0', backgroundImage: `${HEAD_PATTERN}, radial-gradient(circle at 50% 30%, #3f7ad6 0%, #2456b0 45%, #1d6f93 100%)`, backgroundSize: '96px 96px, auto' }}>
+            {closeBtn}
+            {loading
+              ? <div className="mx-auto h-[104px] w-[104px] animate-pulse rounded-full bg-white/25" />
+              : profile && <div className="relative mx-auto w-[104px]"><span className="flex h-[104px] w-[104px] items-center justify-center rounded-full font-brand text-[34px] font-semibold text-white shadow-lg" style={{ background: 'radial-gradient(circle at 30% 25%, #f3c46b, #e6a33a 45%, #b9771a)' }}>{initials}</span>{camera}</div>}
+            <div className="mt-3">{nameBlock}</div>
+          </div>
+        )}
 
-          {!loading && profile && (
-            <>
-              <p className="mt-3 text-[21px] font-extrabold leading-tight">{name}</p>
-              <p className="text-[14px] text-white/75">{roleLine}</p>
-            </>
-          )}
-
-          {actions.length > 0 && (
-            <div className="mt-5 grid grid-cols-3 gap-2">
-              {actions.map(([icon, label, pane]) => (
-                <button key={label} type="button" onClick={() => onOpenSettings(pane)} className="focus-ring flex flex-col items-center gap-1 rounded-[12px] bg-white/15 py-2.5 text-[13px] font-bold text-white backdrop-blur-sm transition hover:bg-white/25">
-                  <Glyph name={icon} />{label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* ACTIONS under the header, like Telegram's row of buttons. */}
+        {actions.length > 0 && (
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
+            {actions.map(([icon, label, pane]) => (
+              <button key={icon} type="button" disabled={pane === 'photo' && photoBusy} onClick={() => (pane === 'photo' ? photoInput.current?.click() : onOpenSettings(pane))}
+                className="focus-ring flex flex-col items-center gap-1 rounded-[14px] bg-panel py-3 text-[13px] font-bold text-brass transition hover:bg-panel/70 disabled:opacity-60">
+                <Glyph name={icon} />{label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* INFO */}
         {loading && <p className="px-3 py-4 text-sm text-mist">Loading profile…</p>}
@@ -152,12 +215,18 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
 
         {!loading && profile && rows.length > 0 && (
           <div className="mt-2.5 overflow-hidden rounded-[16px] bg-panel">
-            {rows.map(([value, label], n) => (
-              <div key={label} className={`px-5 py-3 ${n ? 'border-t border-line' : ''}`}>
-                <div className="text-[15.5px] leading-snug text-paper">{value}</div>
-                <p className="mt-0.5 text-[13px] text-mist">{label}</p>
-              </div>
-            ))}
+            {rows.map(([value, label], n) => {
+              const isUser = label === 'Username'
+              const inner = (
+                <>
+                  <div className="text-[15.5px] leading-snug text-paper">{value}</div>
+                  <p className={`mt-0.5 text-[13px] ${isUser && copied ? 'font-bold text-sage' : 'text-mist'}`}>{isUser ? (copied ? 'Copied' : 'Username, press to copy') : label}</p>
+                </>
+              )
+              return isUser
+                ? <button key={label} type="button" onClick={copyUsername} className={`focus-ring block w-full px-5 py-3 text-left transition hover:bg-panel-2 ${n ? 'border-t border-line' : ''}`}>{inner}</button>
+                : <div key={label} className={`px-5 py-3 ${n ? 'border-t border-line' : ''}`}>{inner}</div>
+            })}
           </div>
         )}
       </div>
