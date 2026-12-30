@@ -9,6 +9,7 @@ import LessonWindow from '../../components/foundation/LessonWindow'
 import BuddyCorner from '../../components/foundation/BuddyCorner'
 import FoundationRanking from '../../components/foundation/FoundationRanking'
 import { buddyOf } from '../../components/foundation/Buddies'
+import BackButton from '../../components/BackButton'
 
 /*
  * FOUNDATION COURSE: student lesson list (2026-12-20). Design: board "Lesson list" in the Foundation design artifact.
@@ -116,7 +117,7 @@ export default function FoundationCoursePage({ user, profile }) {
               Hi, {first}! Your {B.animal}, {B.name}, is waiting on Lesson {mapToday}. Tap a lesson to open it.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {tab !== 'map' && <button type="button" onClick={() => setTab('map')} className="focus-ring h-9 rounded-xl bg-white px-3.5 text-[13px] font-extrabold text-[#1d3f8f]">← Back to the map</button>}
+              {tab !== 'map' && <BackButton onDark onClick={() => setTab('map')}>Back to the map</BackButton>}
               <button type="button" onClick={() => setCorner(true)} className="focus-ring h-9 rounded-xl bg-saffron px-3.5 text-[13px] font-extrabold text-onsaffron">{B.name}'s market: feed and dress</button>
               <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-9 rounded-xl px-3.5 text-[13px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
             </div>

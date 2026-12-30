@@ -53,13 +53,26 @@ const KEY_WORDS = /answer key|data-(?:a|ans|answer|correct)=/i
 const report = { built: [], failed: [] }
 const index = {}
 
+// The original Reading, Listening, Grammar and Vocabulary pages hold every answer, so they are not in this repository any
+// more: the files in public/practice only say that the page has moved. To rebuild these pages, set LESSON_PAGES to the
+// private folder with the originals (reading/, reading-single/, reading-full/, listening/, listening-pretest/, grammar/...).
+const LESSON_SRC = process.env.LESSON_PAGES || SRC
+const LESSON_ANSWERS = {}
+/** true for a page without its content: the site content that is already built stays as it is. */
+const movedAway = (html, url, kind) => {
+  if (!html.includes('data-moved-lesson')) return false
+  if (existsSync(join(OUT, url.replace('/practice/', '').replace(/\.html$/, '.json')))) index[url] = kind
+  return true
+}
+
 function listening(folder, kind) {
-  const dir = join(SRC, folder)
+  const dir = join(LESSON_SRC, folder)
   if (!existsSync(dir)) return
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith('.html')) continue
     const url = `/practice/${folder}/${name}`
     const html = readFileSync(join(dir, name), 'utf8')
+    if (movedAway(html, url, kind)) continue
     const test = readTest(html)
     if (!test || !Array.isArray(test.parts) || !test.parts.length) {
       report.failed.push([url, 'no TEST object'])
@@ -160,6 +173,7 @@ function cleanReadingHtml(h) {
 }
 function readingPage(url, file) {
   const html = readFileSync(file, 'utf8')
+  if (movedAway(html, url, 'reading')) return undefined
   const body = html.slice(html.indexOf('<body'))
   let passage = between(body, /<div class="passage-container" id="passage-container-1">/, '<div class="divider"')
   let questions = between(body, /<div class="questions-container" id="questions-container-1">/, '<div class="footer">')
@@ -220,7 +234,7 @@ function readingPage(url, file) {
   report.built.push(url)
 }
 function readingAll() {
-  const dir = join(SRC, 'reading')
+  const dir = join(LESSON_SRC, 'reading')
   if (!existsSync(dir)) return
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.isDirectory()) {
@@ -235,6 +249,7 @@ readingAll()
 const EXPL = {}
 function singlePage(url, file) {
   const html = readFileSync(file, 'utf8')
+  if (movedAway(html, url, 'reading')) return undefined
   const sections = grabConst(html, 'SECTIONS')
   const passages = grabConst(html, 'PASSAGES')
   const notes = grabConst(html, 'READING_EXPLANATIONS') || {}
@@ -283,8 +298,8 @@ function singlePage(url, file) {
   index[url] = 'reading'
   report.built.push(url)
 }
-for (const name of readdirSync(join(SRC, 'reading-single')).sort()) {
-  if (name.endsWith('.html')) singlePage(`/practice/reading-single/${name}`, join(SRC, 'reading-single', name))
+for (const name of readdirSync(join(LESSON_SRC, 'reading-single')).sort()) {
+  if (name.endsWith('.html')) singlePage(`/practice/reading-single/${name}`, join(LESSON_SRC, 'reading-single', name))
 }
 if (Object.keys(EXPL).length && existsSync(PRIVATE)) {
   const rows = Object.entries(EXPL).map(([u, d]) => `('${u.replace(/'/g, "''")}', $ex$${JSON.stringify(d)}$ex$::jsonb)`)
@@ -297,10 +312,11 @@ if (Object.keys(EXPL).length && existsSync(PRIVATE)) {
 // ---------- Reading: full tests (2026-12-29) ----------
 // The keys of these pages were never in the database: they go to a private SQL file together with the extras.
 const FULL = []
-for (const name of readdirSync(join(SRC, 'reading-full')).sort()) {
+for (const name of readdirSync(join(LESSON_SRC, 'reading-full')).sort()) {
   if (!name.endsWith('.html')) continue
   const url = `/practice/reading-full/${name}`
-  const html = readFileSync(join(SRC, 'reading-full', name), 'utf8')
+  const html = readFileSync(join(LESSON_SRC, 'reading-full', name), 'utf8')
+  if (movedAway(html, url, 'reading')) continue
   let made
   try {
     made = fullTest({
@@ -341,17 +357,6 @@ if (FULL.length && existsSync(PRIVATE)) {
 }
 
 // ---------- Grammar lessons (2026-12-29) ----------
-// The original Grammar and Vocabulary pages hold every answer, so they are not in this repository any more: the files
-// in public/practice/grammar and public/practice/vocabulary* only say that the lesson has moved. To rebuild the
-// lessons, set LESSON_PAGES to the private folder with the originals (grammar/, vocabulary/, vocabulary-advanced/).
-const LESSON_SRC = process.env.LESSON_PAGES || SRC
-const LESSON_ANSWERS = {}
-/** true for a page without its lesson: the site content that is already built stays as it is. */
-const movedAway = (html, url, kind) => {
-  if (!html.includes('data-moved-lesson')) return false
-  if (existsSync(join(OUT, url.replace('/practice/', '').replace(/\.html$/, '.json')))) index[url] = kind
-  return true
-}
 for (const name of readdirSync(join(LESSON_SRC, 'grammar')).sort()) {
   if (!name.endsWith('.html')) continue
   const url = `/practice/grammar/${name}`

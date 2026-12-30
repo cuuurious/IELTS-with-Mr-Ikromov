@@ -684,7 +684,7 @@ export default function HtmlTask({ task, studentId, onClose, onChanged }) {
       status={showFb ? 'AI feedback on your hand-in' : status}
       cover={showFb && fb ? <FeedbackCover fb={fb} onBack={() => setShowFb(false)} onRetry={() => runMarking(fb.id, fb.results)} /> : null}
       onCloseCover={() => setShowFb(false)}
-      body={native ? <NativePage key={tryNo} content={native} answers={nativeAns} onChange={onNativeAns} review={nativeReview} locked={saving || (!!done && !nativeReview)} workshopDone={workshopDoneList(task.html_url, studentId)} loadExtras={() => fetchExtras(task.html_url)} /> : port ? <PortedPage content={port} studentId={studentId} draftId={isExtra ? null : task.id} onMessage={onPageMessage.current} locked={!!done} back={portBack} /> : null}
+      body={native ? <NativePage key={tryNo} content={native} answers={nativeAns} onChange={onNativeAns} review={nativeReview} locked={saving || (!!done && !nativeReview)} workshopDone={workshopDoneList(task.html_url, studentId)} loadExtras={() => fetchExtras(task.html_url, toServerAnswers(native, nativeAns))} /> : port ? <PortedPage content={port} studentId={studentId} draftId={isExtra ? null : task.id} onMessage={onPageMessage.current} locked={!!done} back={portBack} /> : null}
       action={
         <>
           {fb && !showFb && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchPage } from '../../lib/fetchPage'
 import { supabase } from '../../lib/supabaseClient'
 import { qtypeLabel } from '../../lib/questionTypes'
+import { shownTitle } from '../../lib/practiceBank'
 import { cleanQs, withHelper } from '../homework/HtmlTask'
 import PageFrame from '../homework/PageFrame'
 import PortedPage from './PortedPage'
@@ -157,8 +158,8 @@ export default function BookPlayer({ item, studentId, onClose, onSaved }) {
     const answered = questionNumbers(native).filter((q) => isAnswered(native, nativeAns, q)).length
     return (
       <PageFrame
-        title={item.title}
-        kicker={`Practice · ${qtypeLabel(item.question_type)}`}
+        title={shownTitle(item)}
+        kicker={item.question_type ? `Practice · ${qtypeLabel(item.question_type)}` : /vocabulary/i.test(item.url || "") ? "Practice · Vocabulary" : /grammar/i.test(item.url || "") ? "Practice · Grammar" : "Practice"}
         error={error}
         onClose={onClose}
         score={score}
@@ -174,7 +175,7 @@ export default function BookPlayer({ item, studentId, onClose, onSaved }) {
             review={review}
             locked={checking}
             workshopDone={workshopDoneList(item.url, studentId)}
-            loadExtras={() => fetchExtras(item.url)}
+            loadExtras={() => fetchExtras(item.url, toServerAnswers(native, nativeAns))}
           />
         }
         action={
@@ -192,8 +193,8 @@ export default function BookPlayer({ item, studentId, onClose, onSaved }) {
   }
   return (
     <PageFrame
-      title={item.title}
-      kicker={`Practice · ${qtypeLabel(item.question_type)}`}
+      title={shownTitle(item)}
+      kicker={item.question_type ? `Practice · ${qtypeLabel(item.question_type)}` : /vocabulary/i.test(item.url || "") ? "Practice · Vocabulary" : /grammar/i.test(item.url || "") ? "Practice · Grammar" : "Practice"}
       html={html}
       bodyBack={portBack}
       body={port ? <PortedPage content={port} studentId={studentId} onMessage={(d) => hear.current?.(d)} back={portBack} /> : null}

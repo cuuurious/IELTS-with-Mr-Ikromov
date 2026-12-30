@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, levelOf, loadBank, markOpened } from '../../lib/practiceBank'
+import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, levelOf, loadBank, markOpened, shownTitle } from '../../lib/practiceBank'
 import BankPlayer from '../../components/practice/BankPlayer'
 import RankingPage, { RankCard, useGymMy } from '../../components/practice/Ranking'
+import BackButton from '../../components/BackButton'
 
 /*
  * PRACTICE BANK (29 Dec 2026, Mavluda's Practice Bank pack, Commands P2 to P6).
@@ -44,7 +45,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
 function Band({ tone, back, onBack, title, sub, progress, right }) {
   return (
     <section className={`${tone ? TONE[tone].band : 'registan-band'} rounded-[28px] px-5 pb-6 pt-5 text-white sm:px-8 sm:pb-8`}>
-      {onBack && <button type="button" onClick={onBack} className="focus-ring inline-flex min-h-11 items-center gap-2 text-[15px] font-bold text-white">← {back}</button>}
+      {onBack && <BackButton onDark onClick={onBack}>{back}</BackButton>}
       <div className="mt-1 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           {!onBack && <p className="text-[12.5px] font-extrabold uppercase tracking-wide text-white/80">Mr.Ikromov's IELTS</p>}
@@ -114,7 +115,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
               <ul className="absolute inset-x-0 top-14 z-20 max-h-[360px] overflow-auto rounded-[14px] border border-line bg-panel p-1.5 text-paper shadow-lg">
                 {hits.map((i) => (
                   <li key={i.id}><button type="button" onClick={() => { setQ(''); openItem(i) }} className="focus-ring w-full rounded-xl px-3 py-2 text-left hover:bg-panel-2">
-                    <b className="block truncate text-[14px]">{cleanTitle(i.title)}</b><span className="text-[12px] font-semibold capitalize text-mist">{i.box} · {kindName(i.kind)}</span>
+                    <b className="block truncate text-[14px]">{shownTitle(i)}</b><span className="text-[12px] font-semibold capitalize text-mist">{i.box} · {kindName(i.kind)}</span>
                   </button></li>
                 ))}
               </ul>
@@ -125,7 +126,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
       {last && (
         <section className="flex flex-wrap items-center gap-4 rounded-[20px] border border-line bg-panel px-5 py-4">
           <span className="grid h-11 w-11 place-items-center rounded-[12px] bg-panel-2 text-brass"><Icon name="arrow" /></span>
-          <div className="min-w-0 flex-1"><p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Pick up where you stopped</p><b className="line-clamp-2 block text-[16px] leading-snug">{cleanTitle(last.title).toLowerCase().startsWith(last.box) ? cleanTitle(last.title) : `${BOXES.find((b) => b.key === last.box)?.label} · ${cleanTitle(last.title)}`}</b></div>
+          <div className="min-w-0 flex-1"><p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Pick up where you stopped</p><b className="line-clamp-2 block text-[16px] leading-snug">{shownTitle(last).toLowerCase().startsWith(last.box) ? shownTitle(last) : `${BOXES.find((b) => b.key === last.box)?.label} · ${shownTitle(last)}`}</b></div>
           <button type="button" onClick={() => openItem(last)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron max-sm:w-full">Continue</button>
         </section>
       )}
@@ -301,7 +302,7 @@ function List({ bank, list, onBack, openItem }) {
               {!isWriting && <b className={`w-10 shrink-0 text-center font-brand text-[22px] font-semibold ${t.text}`}>{String(n + 1).padStart(2, '0')}</b>}
               <div className="min-w-0 flex-1">
                 {isWriting && <p className={`text-[12px] font-extrabold ${t.text}`}>{kindName(i.kind)}</p>}
-                <b className="block text-[15px] leading-snug">{cleanTitle(i.title).replace(/^Passage \d\s*[:·-]\s*/, '').replace(isT1 ? /\s*\([^)]*\)\s*$/ : /$^/, '')}</b>
+                <b className="block text-[15px] leading-snug">{shownTitle(i).replace(/^Passage \d\s*[:·-]\s*/, '').replace(isT1 ? /\s*\([^)]*\)\s*$/ : /$^/, '')}</b>
                 <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px] font-extrabold">
                   {psgOf(i) && <span className={`rounded-lg px-2 py-0.5 ${t.text} bg-[color-mix(in_srgb,currentColor_12%,transparent)]`}>Passage {psgOf(i)}</span>}
                   {lv && <span className={`rounded-lg px-2 py-0.5 ${lv === 'Easy' ? 'bg-reading-tint text-reading' : lv === 'Medium' ? 'bg-writing-tint text-writing' : 'bg-urgent-tint text-coral'}`}>{lv}</span>}

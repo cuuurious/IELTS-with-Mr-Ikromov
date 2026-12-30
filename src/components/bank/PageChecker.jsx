@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { withHelper } from '../homework/HtmlTask'
+import { NATIVE_RE, checkOnServer, nativeContent, questionNumbers } from '../../lib/nativePages'
 
 /*
  * PAGE CHECKER (2026-11-05). Opens each Reading / Listening practice page
@@ -42,7 +43,21 @@ export default function PageChecker({ pages, onClose, onPreview }) {
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
-  const checkOne = (slotId, page) =>
+  // A page with a screen of the site: its questions must open, and the server must have an answer for each of them.
+  const checkNative = async (page) => {
+    try {
+      const content = await nativeContent(page.url)
+      if (!content) return { ok: false, error: 'the page does not open' }
+      const r = await checkOnServer(page.url, {})
+      const keys = new Set([...(r.right || []), ...(r.wrong || [])].map(String))
+      const missing = questionNumbers(content).filter((q) => content.qs[q].type !== 'none' && !keys.has(String(q)))
+      return missing.length ? { ok: false, error: `no answer on the server for question ${missing.slice(0, 8).join(', ')}` } : { ok: r.max > 0, score: r.score, max: r.max, error: 'no score' }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  }
+
+  const checkOne = (slotId, page) => NATIVE_RE.test(page.url) ? checkNative(page) :
     new Promise((resolve) => {
       let finished = false
       const end = (r) => {
@@ -95,7 +110,7 @@ export default function PageChecker({ pages, onClose, onPreview }) {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="font-brand text-[20px] font-semibold text-paper">Check pages</p>
-            <p className="text-[13px] font-semibold text-mist">Each page is opened out of sight and its own Submit is pressed. A page that sends no score would give students no mark.</p>
+            <p className="text-[13px] font-semibold text-mist">Each page is opened out of sight and marked once. A page without answers on the server would give students no mark.</p>
           </div>
           <button type="button" onClick={onClose} disabled={running} className="focus-ring h-10 rounded-[12px] bg-panel-2 px-3 text-sm font-extrabold text-paper disabled:opacity-50">Close</button>
         </div>
@@ -146,7 +161,7 @@ export default function PageChecker({ pages, onClose, onPreview }) {
             Check these too — the score is out of fewer than 3: {zeroMax.map((p) => p.title).join(', ')}
           </p>
         )}
-        {!running && done > 0 && !bad.length && <p className="rounded-[14px] bg-reading-tint px-4 py-3 text-sm font-extrabold text-reading">Every page sends its score ✓</p>}
+        {!running && done > 0 && !bad.length && <p className="rounded-[14px] bg-reading-tint px-4 py-3 text-sm font-extrabold text-reading">Every page can be marked ✓</p>}
         {/* The pages being checked, out of sight */}
         <div aria-hidden="true" className="pointer-events-none fixed left-[-4000px] top-0 h-[700px] w-[1100px] overflow-hidden opacity-0">
           {slots.map((s) =>

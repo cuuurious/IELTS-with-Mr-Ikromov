@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { RuLine } from '../../lib/russian'
 import { supabase } from '../../lib/supabaseClient'
 import { QuizRunner, ResultsPanel, SpeakButton, buildMixedQuestions } from './wordPractice'
+import BackButton from '../../components/BackButton'
 
 /*
  * MY WORDS (2026-11-02) — words the student double-clicked in a passage
@@ -48,9 +49,7 @@ export default function MyWords({ studentId, onExit }) {
 
   const header = (
     <div className="flex items-center justify-between gap-3">
-      <button type="button" onClick={onExit} className="focus-ring text-sm font-bold text-mist hover:text-paper">
-        ← Back to word lists
-      </button>
+      <BackButton onClick={onExit}>Back to word lists</BackButton>
       <span className="rounded-xl bg-vocab-tint px-2.5 py-1 text-xs font-extrabold text-vocab">My words</span>
     </div>
   )

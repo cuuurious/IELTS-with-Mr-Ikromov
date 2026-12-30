@@ -11,7 +11,7 @@
 export const BEFORE_STEPS = ['cards', 'mean', 'uz', 'use']
 const STEP_TITLES = { cards: '1 Word cards', mean: '2 Meaning match', uz: '3 Translation match', use: '4 Use the words', para: '5 Paraphrase table', evid: '6 Evidence hunt' }
 
-export function mountWorkshop(root, D, { onMark, done: doneIn = [], after = null } = {}) {
+export function mountWorkshop(root, D, { onMark, done: doneIn = [], after = null, heldBack = false } = {}) {
   const $ = (s, r) => (r || root).querySelector(s)
   root.innerHTML = '<div class="ws-tabs"></div><div class="ws-main"></div>'
   const main = $('.ws-main')
@@ -120,7 +120,9 @@ export function mountWorkshop(root, D, { onMark, done: doneIn = [], after = null
     if (!extra) {
       const n = document.createElement('span')
       n.className = 'ws-later'
-      n.textContent = 'Paraphrase table and evidence hunt open after you hand in.'
+      n.textContent = heldBack
+        ? 'The paraphrase table and the evidence hunt open when every question has an answer. Press Try again and fill in the empty ones.'
+        : 'Paraphrase table and evidence hunt open after you hand in.'
       tabsEl.appendChild(n)
     }
   }

@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { cleanQs, withHelper } from '../homework/HtmlTask'
 import PageFrame from '../homework/PageFrame'
+import NativePage from '../practice/NativePage'
+import { NATIVE_RE, checkOnServer, nativeContent, toServerAnswers } from '../../lib/nativePages'
 import { qtypeLabel } from '../../lib/questionTypes'
 
 /*
@@ -137,7 +139,91 @@ function NotebookList({ pages, studentId, onClose }) {
   )
 }
 
-function NotebookPlayer({ page, onClose }) {
+function NotebookPlayer(props) {
+  // The pages with a screen of the site are marked by the server; the old frame is only for a page without one.
+  const native = NATIVE_RE.test(props.page.url)
+  return native ? <NativeNotebook {...props} /> : <HtmlNotebook {...props} />
+}
+
+const statusText = (result, of, marks) =>
+  result
+    ? result.left && result.left.length
+      ? `${result.fixed} of ${of} fixed. Still to fix: ${result.left.join(', ')}.`
+      : `All ${of} fixed ✓ — this page leaves your notebook.`
+    : `Fix questions ${marks.join(', ')} (red frame), then press Check answers.`
+
+function NativeNotebook({ page, onClose }) {
+  const [content, setContent] = useState(null)
+  const [answers, setAnswers] = useState({})
+  const [review, setReview] = useState(null)
+  const [result, setResult] = useState(null) // { fixed, of, left }
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [marks, setMarks] = useState(page.wrong || [])
+
+  useEffect(() => {
+    let on = true
+    nativeContent(page.url).then((c) => {
+      if (!on) return
+      if (c) setContent(c)
+      else setError('The page could not load. Check your connection and open it again.')
+    })
+    return () => {
+      on = false
+    }
+  }, [page.url])
+
+  const check = async () => {
+    if (review) {
+      setReview(null)
+      setAnswers({})
+      setMarks(result?.left?.length ? result.left : page.wrong || [])
+      setResult(null)
+      return
+    }
+    const given = toServerAnswers(content, answers)
+    if (!marks.some((q) => given[q])) {
+      setError(`Answer the questions with a red frame first: ${marks.join(', ')}.`)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const r = await checkOnServer(page.url, given)
+      const right = new Set((r.right || []).map(String))
+      const qs = marks.map((n) => ({ n, ok: right.has(String(n)) }))
+      const { data, error: err } = await supabase.rpc('mistake_retest', { p_url: page.url, p_qs: qs })
+      if (err) throw new Error(err.message)
+      setReview(r)
+      setResult({ fixed: qs.filter((q) => q.ok).length, of: marks.length, left: Array.isArray(data) ? data : null })
+    } catch (err) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
+  const finished = review && result?.left && !result.left.length
+  return (
+    <PageFrame
+      title={page.title || 'Practice page'}
+      kicker="Mistake notebook"
+      error={error}
+      onClose={() => onClose(result?.left ?? null)}
+      score={result ? { score: result.fixed, max: result.of } : null}
+      status={statusText(result, marks.length, marks)}
+      body={content ? <NativePage content={content} answers={answers} onChange={setAnswers} review={review} locked={busy} marks={marks} /> : null}
+      action={
+        content && !finished ? (
+          <button type="button" onClick={check} disabled={busy} className="focus-ring h-10 shrink-0 rounded-[12px] bg-saffron px-3.5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:px-5">
+            {busy ? 'Checking…' : review ? 'Try again' : 'Check answers'}
+          </button>
+        ) : null
+      }
+    />
+  )
+}
+
+function HtmlNotebook({ page, onClose }) {
   const [html, setHtml] = useState(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null) // { fixed, of, left }

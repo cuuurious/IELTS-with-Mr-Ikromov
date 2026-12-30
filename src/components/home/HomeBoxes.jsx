@@ -85,7 +85,13 @@ export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpe
     if (!inFoundation) return undefined
     let off = false
     loadFoundationPath().then(
-      (rows) => !off && setFnd({ lessons: rows, current_lesson: (rows.find((l) => !l.finished && l.state !== 'locked') || {}).lesson }),
+      (rows) => {
+        if (off) return
+        // Same rule as the lesson map (todayOf in LessonMap.jsx): the latest open lesson, never a bonus (catch-up) lesson.
+        const open = (rows || []).filter((l) => l.state === 'open')
+        const cur = open.length ? open[open.length - 1] : (rows || []).find((l) => l.state !== 'catchup')
+        setFnd({ lessons: rows, current_lesson: cur ? (cur.finished ? Math.min(36, cur.lesson + 1) : cur.lesson) : null })
+      },
       () => !off && setFnd(false)
     )
     return () => {

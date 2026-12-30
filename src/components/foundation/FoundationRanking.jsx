@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadBoard, loadProgress, rpc } from '../../lib/fcourse'
+import BackButton from '../BackButton'
 
 /*
  * FOUNDATION: My progress and ranking (29 Dec 2026, Command 8e, design picture 04).
@@ -98,7 +99,7 @@ export default function FoundationRanking({ name = '', onBack }) {
     <div className="flex flex-col gap-5 pb-16">
       {/* HEADER */}
       <section className="registan-band rounded-[28px] px-5 pb-6 pt-5 text-white sm:px-8 sm:pb-8">
-        {onBack && <button type="button" onClick={onBack} className="focus-ring inline-flex min-h-11 items-center gap-2 text-[15px] font-bold text-white">← Lesson map</button>}
+        {onBack && <BackButton onDark onClick={onBack}>Lesson map</BackButton>}
         <div className="mt-1 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <p className="text-[13px] font-extrabold uppercase tracking-wide text-[#ffd98c]">{extra?.group_name ? `${/^\d+$/.test(extra.group_name) ? 'Group ' : ''}${extra.group_name} · ` : ''}Foundation course</p>

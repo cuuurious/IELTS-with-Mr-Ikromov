@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import BuddyFigure from './BuddyFigure'
 import { buddyAct, buddyGet, nameBuddy } from '../../lib/fcourse'
+import BackButton from '../BackButton'
 
 /*
  * FOUNDATION: Luna's / Rex's corner (29 Dec 2026, Command 8c; design picture 05, 05b, 05c).
@@ -109,7 +110,7 @@ export default function BuddyCorner({ name = '', petName: ownName = '', onRename
   return (
     <div className="flex flex-col pb-16">
       <section className="registan-band rounded-[28px] px-5 pb-14 pt-5 text-white sm:px-8">
-        <button type="button" onClick={onBack} className="focus-ring inline-flex min-h-11 items-center gap-2 text-[15px] font-bold text-white">← Lesson map</button>
+        <BackButton onDark onClick={onBack}>Lesson map</BackButton>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="font-brand text-[26px] font-semibold text-white sm:text-[34px]">{petName}'s corner</h1>
           {!naming && <button type="button" onClick={() => { setDraft(ownName); setNameErr(''); setNaming(true) }} className="focus-ring min-h-10 rounded-[12px] bg-white/20 px-3.5 text-[14px] font-extrabold text-white hover:bg-white/30">✎ {ownName ? 'Change the name' : `Give your ${isB ? 'bunny' : 'wolf'} a name`}</button>}

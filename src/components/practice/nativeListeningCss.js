@@ -80,6 +80,7 @@ export const LISTENING_CSS = `
 .nl-bar .nb.done{font-weight:700;background:#e9f0fb}
 .nl-bar .nb.cur{border-color:var(--accent)}
 .nl-bar .nb.flag:after{content:"";position:absolute;top:-2px;right:-2px;width:8px;height:8px;background:var(--red);border-radius:50%}
+.nl .nl-old{outline:2px solid #c0392b;outline-offset:4px;border-radius:8px}.nl-bar .nb.old{border-color:#c0392b;color:#c0392b}
 .nl-bar .nb.ok{background:#dff3e5;color:var(--ok)}.nl-bar .nb.no{background:#fbe2e0;color:var(--bad)}
 @media(max-width:640px){.nl-bar .pt.act{flex:5}.nl-bar .pt:not(.act) .cnt{display:none}.nl input.gap{width:110px}.nl .zone{min-width:110px}.nl .drow .lab{min-width:0}}
 `

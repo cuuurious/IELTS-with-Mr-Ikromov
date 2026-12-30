@@ -66,9 +66,15 @@ export async function serverCanMark(url) {
   return /your homework/i.test(error.message || '')
 }
 
-/** The Workshop parts that show answers (paraphrase table, evidence hunt): only after the hand-in. */
-export async function fetchExtras(url) {
-  const { data, error } = await supabase.rpc('native_page_extras', { p_page: cleanUrl(url) })
+/**
+ * The Workshop parts that show answers (paraphrase table, evidence hunt) and the explanations. In practice each
+ * explanation opens with its own answered question, and the Workshop parts when every question has an answer
+ * (migration 192); after a homework hand-in everything opens.
+ */
+export async function fetchExtras(url, answers) {
+  const page = cleanUrl(url)
+  let { data, error } = await supabase.rpc('native_page_extras', { p_page: page, p_answers: answers || {} })
+  if (missingFn(error)) ({ data, error } = await supabase.rpc('native_page_extras', { p_page: page })) // before migration 192
   if (error) throw new Error(error.message)
   return data
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import BackButton from '../BackButton'
 
 /*
  * PRACTICE RANKING (2026-12-29). Points, levels, badges and the ranking list. Reads gym_my() and gym_board()
@@ -105,7 +106,7 @@ export default function RankingPage({ my, onBack }) {
   return (
     <div className="flex flex-col gap-5 pb-16">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onBack} className="focus-ring h-10 rounded-[14px] bg-panel px-4 text-sm font-extrabold text-paper shadow-sm ring-1 ring-line">Back</button>
+        <BackButton onClick={onBack} />
         <div className="min-w-0 flex-1">
           <h2 className="font-brand text-xl font-bold text-paper">Practice ranking</h2>
           <p className="text-xs font-semibold text-mist">Points for Reading and Listening pages, and for Writing and Speaking checked by the AI.</p>

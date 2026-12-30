@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CLASS_PARTS, WORKBOOK_PARTS, fmtWhen, isBandPart, loadAttempts } from '../../lib/fcourse'
 import { BUDDY, buddyOf } from './Buddies'
+import BackButton from '../BackButton'
 
 /*
  * FOUNDATION: "Lesson N: how I am doing" (29 Dec 2026, Command 8d). The student's own tries only (fcourse_my_attempts).
@@ -53,7 +54,7 @@ export default function LessonScores({ lesson, row, buddy, petName, name, onBack
   return (
     <div className="flex flex-col gap-4 pb-16">
       <section className="registan-band rounded-[28px] px-5 py-5 text-white sm:px-7">
-        <button type="button" onClick={onBack} className="text-[13px] font-extrabold text-white/90 hover:text-white">‹ Lesson map</button>
+        <BackButton onDark onClick={onBack}>Lesson map</BackButton>
         <h2 className="mt-2 font-brand text-[24px] font-semibold text-white sm:text-[28px]">Lesson {lesson}: how I am doing</h2>
         <p className="mt-1 text-[14px] font-semibold text-white/85">Every exercise, your best score and how many tries it took.</p>
       </section>

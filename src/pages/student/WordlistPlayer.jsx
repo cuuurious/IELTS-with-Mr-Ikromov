@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Flashcards, QuizRunner, ResultsPanel, buildMixedQuestions } from './wordPractice'
+import BackButton from '../../components/BackButton'
 
 /*
  * WORD LIST PLAYER — rebuilt 2026-10-06 on the shared word-practice
@@ -182,9 +183,7 @@ export default function WordlistPlayer({ wordlist, studentId, onExit }) {
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <button type="button" onClick={onExit} className="focus-ring text-sm text-mist hover:text-paper">
-        ← Back to word lists
-      </button>
+      <BackButton onClick={onExit}>Back to word lists</BackButton>
       {mode !== 'results' && items.length > 0 && (
         <ModeTabs mode={mode} onStudy={() => startStudy(null)} onTest={() => (mode === 'quiz' ? null : startQuiz())} />
       )}

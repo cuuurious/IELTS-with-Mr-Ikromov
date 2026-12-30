@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
-import { fetchPage } from '../lib/fetchPage'
-import { withHelper } from '../components/homework/HtmlTask'
+import NativePage from '../components/practice/NativePage'
+import { nativeContent, toServerAnswers } from '../lib/nativePages'
 import AuthShell, { AuthField, AuthNotice, authInputClass, authPrimaryButtonClass } from '../components/AuthShell'
 
 /*
@@ -19,11 +19,13 @@ import AuthShell, { AuthField, AuthNotice, authInputClass, authPrimaryButtonClas
  * Tests come from pools of 10 (migration_124 picks the least used), so
  * people sitting next to each other get different ones. Progress is kept
  * in this browser, so a reload continues where the person was.
+ *
+ * 2026-12-29: both parts are screens of the site. The page has no answers; the server marks them
+ * (entry_submit, migration 192).
  */
 
 const STORE = 'ielts-entry-test'
 const READING_SECONDS = 20 * 60
-const RANGE = { listening: [11, 20], reading: [1, 13] }
 
 const HEARD = ['Instagram', 'Telegram', 'A friend or family', 'A current student', 'Google', 'Other']
 const TARGETS = ['5.0', '5.5', '6.0', '6.5', '7.0', '7.5', '8.0', '8.5', '9.0']
@@ -44,31 +46,25 @@ const saveState = (s) => {
   }
 }
 
-// 2026-11-12: Passage 1 (questions 1–13, the easiest passage) is shown,
-// its questions are the only ones counted, the workshops are hidden and
-// the timer starts at the time left. When the answers are handed in, the
-// result is sent to the site straight away and the page's own result
-// window (correct answers, "Start again") is never shown.
-const readingPatch = (secondsLeft) => `
-<style>.ngroup:not([data-i="0"]),.mtab.wk,.nprog,#wsOverlay,#partScores,#bandDisplay,.navpart:not(:nth-of-type(1)),.ai-locate-btn,#testTimer{display:none!important}#submissionModal{visibility:hidden!important}</style>
-<script>(function(){
-try{for(var i=QS.length-1;i>=0;i--){if(QS[i].part!==1)QS.splice(i,1)}if(typeof ALLQ!=='undefined'){for(var k=ALLQ.length-1;k>=0;k--){if(ALLQ[k]>13)ALLQ.splice(k,1)}}
-secondsLeft=${Math.max(0, Math.round(secondsLeft))};showPart(0);renderTimer();updateAll();
-var hc=document.querySelector('.header__candidate');if(hc)hc.textContent='Entry test · Reading';document.title='Entry test · Reading';}catch(e){console.error('entry patch',e)}
-var orig=showSubmissionModal;
-showSubmissionModal=function(){try{orig()}catch(_){}try{var r=evaluate(),ok=0;for(var j=0;j<r.length;j++){if(r[j].ok)ok++}window.reportScore(ok,r.length)}catch(_){}};
-window.addEventListener('message',function(e){if(e.data&&e.data.type==='ielts-entry-submit'){try{showSubmissionModal()}catch(_){}}});
-})();</script>`
-
-// Listening: no result window with the answers and no "Retake" — the
-// result goes to the site straight away and the next part opens.
-const listeningPatch = `
-<script>(function(){
-try{showResults=function(){var d=window._det||[],ok=0,all=0;for(var i=0;i<d.length;i++){if(d[i][3]!==null&&d[i][3]!==undefined){all++;if(d[i][3]===true)ok++}}try{window.reportScore(ok,all)}catch(_){}}}catch(e){console.error('entry patch',e)}
-window.addEventListener('message',function(e){if(e.data&&e.data.type==='ielts-entry-submit'){try{if(!submitted)doSubmit()}catch(_){}}});
-})();</script>`
-
-const addPatch = (html, patch) => (/<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${patch}</body>`) : html + patch)
+/** Only Passage 1 of a full Reading test, without its Workshop and its own clock. */
+function firstPassage(c) {
+  const only = (html) => {
+    const box = new DOMParser().parseFromString(html, 'text/html').body
+    box.querySelectorAll('.nr-part').forEach((el) => el.dataset.part !== '0' && el.remove())
+    return box.innerHTML
+  }
+  const [first] = c.parts
+  return {
+    kind: 'reading',
+    title: first.title,
+    info: `Questions ${first.from}–${first.to}`,
+    parts: [first],
+    passage: only(c.passage),
+    questions: only(c.questions),
+    multiMax: c.multiMax,
+    qs: Object.fromEntries(Object.entries(c.qs).filter(([q]) => Number(q) >= first.from && Number(q) <= first.to)),
+  }
+}
 
 const friendlyError = (message = '') => {
   if (/wrong_code/.test(message)) return 'That code is not right. Ask Mr Ikromov for today’s code.'
@@ -83,94 +79,73 @@ function bandText(b) {
   return b == null ? '—' : Number(b).toFixed(1)
 }
 
-/* ---------------- one test section in a full-screen frame ---------------- */
+/* ---------------- one test section, full screen ---------------- */
+
+const readAnswers = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || '{}') || {}
+  } catch {
+    return {}
+  }
+}
 
 function SectionFrame({ state, section, onDone }) {
-  const [html, setHtml] = useState(null)
+  const autosaveKey = `${STORE}:${state.id}:${section}:answers`
+  const [content, setContent] = useState(null)
+  const [answers, setAnswers] = useState(() => readAnswers(autosaveKey))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [now, setNow] = useState(Date.now())
-  const frameRef = useRef(null)
   const doneRef = useRef(false)
   const url = section === 'listening' ? state.listening_url : state.reading_url
-  const autosaveKey = `${STORE}:${state.id}:${section}`
   const endsAt = state.readingEndsAt || 0
 
   useEffect(() => {
     let cancelled = false
-    setHtml(null)
+    setContent(null)
     setError('')
-    fetchPage(url)
-      .then((raw) => {
-        if (cancelled) return
-        const patch = section === 'reading' ? readingPatch((endsAt - Date.now()) / 1000) : listeningPatch
-        setHtml(withHelper(addPatch(raw, patch)))
-      })
-      .catch((err) => !cancelled && setError(err.message || 'The test could not load.'))
+    nativeContent(url).then((c) => {
+      if (cancelled) return
+      if (c) setContent(section === 'reading' ? firstPassage(c) : c)
+      else setError('The test could not load. Check your internet and open this page again.')
+    })
     return () => {
       cancelled = true
     }
-    // the page is built once per section; the time left goes in at that moment
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, section])
 
-  const save = useCallback(
-    async (score, max, qs) => {
-      if (doneRef.current) return
-      doneRef.current = true
-      setSaving(true)
-      const [from, to] = RANGE[section]
-      const mine = Array.isArray(qs) ? qs.filter((q) => q.n >= from && q.n <= to) : []
-      const total = to - from + 1
-      const right = mine.length ? mine.filter((q) => q.ok).length : Math.min(score, total)
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        const { data, error: rpcError } = await supabase.rpc('entry_save', {
-          p_id: state.id,
-          p_secret: state.secret,
-          p_section: section,
-          p_score: right,
-          p_max: total,
-          p_qs: mine,
-        })
-        if (!rpcError) {
-          onDone(data || {})
-          return
-        }
-        if (/not_found/.test(rpcError.message || '')) break
-        await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)))
-      }
-      doneRef.current = false
-      setSaving(false)
-      setError('Your answers could not be saved — the connection dropped. Check your internet and press Submit again.')
-    },
-    [section, state.id, state.secret, onDone]
-  )
-
-  useEffect(() => {
-    const onMessage = (event) => {
-      if (event.source !== frameRef.current?.contentWindow) return
-      const d = event.data || {}
-      if (d.type === 'ielts-ready') {
-        let data = ''
-        try {
-          data = localStorage.getItem(autosaveKey) || ''
-        } catch {
-          /* ignore */
-        }
-        event.source.postMessage({ type: 'ielts-autosave-state', data }, '*')
-      } else if (d.type === 'ielts-autosave') {
-        try {
-          localStorage.setItem(autosaveKey, String(d.data || ''))
-        } catch {
-          /* ignore */
-        }
-      } else if (d.type === 'ielts-workshop-score') {
-        save(Number(d.score) || 0, Number(d.max) || 0, d.qs)
-      }
+  const change = (next) => {
+    setAnswers(next)
+    try {
+      localStorage.setItem(autosaveKey, JSON.stringify(next))
+    } catch {
+      /* ignore */
     }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [autosaveKey, save])
+  }
+
+  const save = useCallback(async () => {
+    if (doneRef.current || !content) return
+    doneRef.current = true
+    setSaving(true)
+    setError('')
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const { data, error: rpcError } = await supabase.rpc('entry_submit', {
+        p_id: state.id,
+        p_secret: state.secret,
+        p_section: section,
+        p_answers: toServerAnswers(content, answers),
+      })
+      if (!rpcError) {
+        onDone(data || {})
+        return
+      }
+      if (/not_found|bad_result|no_key/.test(rpcError.message || '')) break
+      await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)))
+    }
+    doneRef.current = false
+    setSaving(false)
+    setError('Your answers could not be saved — the connection dropped. Check your internet and press Submit again.')
+  }, [section, state.id, state.secret, onDone, content, answers])
 
   // Reading: 20 minutes, then the answers are handed in by themselves.
   useEffect(() => {
@@ -179,13 +154,13 @@ function SectionFrame({ state, section, onDone }) {
     return () => clearInterval(t)
   }, [section])
   const left = section === 'reading' ? Math.max(0, Math.round((endsAt - now) / 1000)) : null
+  const timeUp = useRef(false)
   useEffect(() => {
-    if (section === 'reading' && left === 0 && html && !doneRef.current) {
-      frameRef.current?.contentWindow?.postMessage({ type: 'ielts-entry-submit' }, '*')
+    if (section === 'reading' && left === 0 && content && !timeUp.current) {
+      timeUp.current = true
+      save()
     }
-  }, [section, left, html])
-
-  const submitNow = () => frameRef.current?.contentWindow?.postMessage({ type: 'ielts-entry-submit' }, '*')
+  }, [section, left, content, save])
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-ink">
@@ -206,7 +181,7 @@ function SectionFrame({ state, section, onDone }) {
             {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
           </span>
         )}
-        <button type="button" onClick={submitNow} disabled={!html || saving} className="focus-ring h-10 rounded-[14px] bg-saffron px-4 text-[14px] font-extrabold text-[#17213a] disabled:opacity-50">
+        <button type="button" onClick={save} disabled={!content || saving} className="focus-ring h-10 rounded-[14px] bg-saffron px-4 text-[14px] font-extrabold text-[#17213a] disabled:opacity-50">
           {saving ? 'Saving…' : 'Submit'}
         </button>
       </div>
@@ -215,15 +190,10 @@ function SectionFrame({ state, section, onDone }) {
           <AuthNotice>{error}</AuthNotice>
         </div>
       )}
-      {html ? (
-        <iframe
-          ref={frameRef}
-          title={section}
-          srcDoc={html}
-          sandbox="allow-scripts allow-forms allow-modals"
-          allow="autoplay"
-          className="min-h-0 w-full flex-1 border-0 bg-white"
-        />
+      {content ? (
+        <div className="min-h-0 w-full flex-1 bg-white">
+          <NativePage content={content} answers={answers} onChange={change} locked={saving || left === 0} />
+        </div>
       ) : (
         !error && <p className="py-16 text-center text-sm font-semibold text-mist">Loading the test…</p>
       )}

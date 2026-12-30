@@ -13,7 +13,7 @@ import { LISTENING_CSS } from './nativeListeningCss'
  * Audio: like the real test it plays once, with no pause or rewind, until the answers are marked. In the review
  * the student gets normal controls to listen again.
  */
-export default function NativeListening({ content, answers, onChange, review = null, locked = false }) {
+export default function NativeListening({ content, answers, onChange, review = null, locked = false, marks = null }) {
   const [part, setPart] = useState(0)
   const [cur, setCur] = useState(content.parts[0]?.from || 1)
   const [flags, setFlags] = useState({})
@@ -94,7 +94,7 @@ export default function NativeListening({ content, answers, onChange, review = n
           correct = (review.key?.[q] || []).join(' & ')
           const sp = document.createElement('span')
           sp.className = `nl-fb ${ok ? 'ok' : 'no'}`
-          sp.textContent = ok ? `✔ ${got}/${group.length}` : `✘ ${got}/${group.length} · Answer: ${correct}`
+          sp.textContent = ok ? `✔ ${got}/${group.length}` : correct ? `✘ ${got}/${group.length} · Answer: ${correct}` : `✘ ${got}/${group.length} · Not answered`
           host2.appendChild(sp)
           continue
         }
@@ -103,13 +103,28 @@ export default function NativeListening({ content, answers, onChange, review = n
         correct = Array.isArray(acc) ? (acc.length ? acc[0] + (acc.length > 1 ? ` (also: ${acc.slice(1).join(' / ')})` : '') : '') : String(acc)
         const sp = document.createElement('span')
         sp.className = `nl-fb ${ok ? 'ok' : 'no'}`
-        sp.textContent = ok ? '✔' : correct ? `✘ Answer: ${correct}` : '✘'
+        sp.textContent = ok ? '✔' : correct ? `✘ Answer: ${correct}` : '✘ Not answered'
         const tgt = host2.querySelector('input.gap,.zone')
         if (tgt) tgt.insertAdjacentElement('afterend', sp)
         else host2.appendChild(sp)
       }
     }
   }, [answers, P, done, review, right, cur, content, nums])
+
+  // Mistake notebook: the questions to fix have a red frame until the answers are checked.
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || !marks?.length || review) return undefined
+    const made = []
+    for (const q of marks) {
+      const el = host.querySelector(`.q[data-q="${q}"]`) || host.querySelector(`[data-q2="${q}"]`) || host.querySelector(`[data-q="${q}"]`)
+      if (el) {
+        el.classList.add('nl-old')
+        made.push(el)
+      }
+    }
+    return () => made.forEach((el) => el.classList.remove('nl-old'))
+  }, [marks, review, P])
 
   // One set of listeners for the whole part (the boxes are plain HTML from the content file).
   useEffect(() => {
@@ -306,7 +321,7 @@ export default function NativeListening({ content, answers, onChange, review = n
                   <button
                     type="button"
                     key={q}
-                    className={`nb${isAnswered(content, ans, q) ? ' done' : ''}${q === cur ? ' cur' : ''}${flags[q] ? ' flag' : ''}${mark(q)}`}
+                    className={`nb${isAnswered(content, ans, q) ? ' done' : ''}${q === cur ? ' cur' : ''}${flags[q] ? ' flag' : ''}${!review && marks?.includes(q) ? ' old' : ''}${mark(q)}`}
                     onClick={(e) => {
                       e.stopPropagation()
                       goTo(q)

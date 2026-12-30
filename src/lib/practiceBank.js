@@ -182,3 +182,5 @@ export function levelOf(stat) {
 
 // Short title without the book prefix ("Passage 1 · 3: …" stays readable).
 export const cleanTitle = (t = '') => String(t).replace(/^(mr\.?\s*ikromov'?s ielts|ielts with mr\.? ikromov)\s*[·—–-]\s*/i, '').trim()
+/** Full Reading tests never show their passage names (Jasur, 30 Dec): "Test 7: A · B · C" becomes "Reading Test 7". */
+export const shownTitle = (i) => { const c = cleanTitle(i?.title); const m = i?.box === 'reading' && i?.kind === 'full' && /^Test\s*(\d+)/i.exec(c); return m ? `Reading Test ${m[1]}` : c }

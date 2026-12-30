@@ -4,6 +4,7 @@ import { SkillIcon } from '../../components/SkillArt'
 import { CoinAmount, CoinIcon, CoinStackArt, SKILL_GRADIENT, SKILL_TONES, youtubeId } from '../../components/coins/Coin'
 import RewardsShop from '../../components/coins/RewardsShop'
 import SpeakingMockCard from '../../components/speaking/SpeakingMockCard'
+import BackButton from '../../components/BackButton'
 
 /*
  * COINS & COURSES (2026-11-02).
@@ -253,9 +254,7 @@ function CoursePlayer({ course, studentId, onBack }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <button type="button" onClick={onBack} className="focus-ring w-fit text-sm font-bold text-mist hover:text-paper">
-        ← Back to courses
-      </button>
+      <BackButton onClick={onBack}>Back to courses</BackButton>
       <div className="rounded-[24px] p-5 text-white sm:p-6" style={{ background: SKILL_GRADIENT[course.skill] || SKILL_GRADIENT.general }}>
         <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-white/75">Course · {progressLabel}</p>
         <h2 className="mt-1 font-brand text-[24px] font-semibold text-white">{course.title}</h2>

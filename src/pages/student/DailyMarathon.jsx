@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fetchAll } from '../../lib/fetchAll'
 import { QuizRunner, buildMixedQuestions } from './wordPractice'
 import { seededShuffle, tashkentDay } from '../../lib/homeworkTasks'
+import BackButton from '../../components/BackButton'
 
 /*
  * DAILY MARATHON (2026-11-02) — one short race a day: 15 words from the
@@ -126,9 +127,7 @@ export default function DailyMarathon({ studentId, wordlistIds, onExit }) {
 
   const header = (
     <div className="flex items-center justify-between gap-3">
-      <button type="button" onClick={onExit} className="focus-ring text-sm font-bold text-mist hover:text-paper">
-        ← Back to word lists
-      </button>
+      <BackButton onClick={onExit}>Back to word lists</BackButton>
       {status === 'race' && <span className="rounded-xl bg-[color-mix(in_srgb,var(--color-saffron)_18%,var(--color-panel))] px-3 py-1 font-brand text-sm font-semibold tabular-nums text-amber">{fmtTime(seconds)}</span>}
     </div>
   )

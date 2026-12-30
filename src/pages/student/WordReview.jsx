@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { QuizRunner, ResultsPanel, buildMixedQuestions } from './wordPractice'
+import BackButton from '../../components/BackButton'
 
 /*
  * DAILY WORD REVIEW (2026-10-02) — spaced repetition.
@@ -91,9 +92,7 @@ export default function WordReview({ studentId, wordlistIds, onExit }) {
 
   const header = (
     <div className="flex items-center justify-between gap-3">
-      <button type="button" onClick={onExit} className="focus-ring text-sm text-mist hover:text-paper">
-        ← Back to word lists
-      </button>
+      <BackButton onClick={onExit}>Back to word lists</BackButton>
       <span className="rounded-xl bg-vocab-tint px-2.5 py-1 text-xs font-semibold text-vocab">Daily review</span>
     </div>
   )

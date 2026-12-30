@@ -22,9 +22,9 @@ const EXTRA_CSS = `
 .nr{height:100%;color-scheme:light;line-height:1.5;position:relative}
 .nr h1,.nr h2,.nr h3,.nr h4{font-family:inherit;color:inherit;letter-spacing:normal}
 .nr input,.nr select,.nr button,.nr textarea{font-family:inherit}
-.nr select,.nr input.q-text{background-color:#fff !important;color:#1f2937 !important;border-color:#9ca3af !important}
+html .nr.nr select,html .nr.nr input.q-text{background-color:#fff !important;color:#1f2937 !important;border-color:#9ca3af !important}
 .nr input[type=radio],.nr input[type=checkbox]{accent-color:#d97706;background-color:#fff !important}
-.nr select:disabled,.nr input.q-text:disabled{background-color:#f3f4f6 !important;-webkit-text-fill-color:#1f2937;opacity:1}
+html .nr.nr select:disabled,html .nr.nr input.q-text:disabled{background-color:#f3f4f6 !important;-webkit-text-fill-color:#1f2937;opacity:1}
 .nr-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:#fff;border-bottom:1px solid #e5e7eb;flex:none}
 .nr-top-txt{flex:1;min-width:160px;font-size:.78rem;color:#6b7280;line-height:1.3}
 .nr-top-txt b{display:block;font-size:.95rem;color:#1f2937}
@@ -50,6 +50,7 @@ const EXTRA_CSS = `
 .nr-bar .nb{min-width:28px;height:28px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-size:.8rem;font-weight:600;cursor:pointer;color:#1f2937}
 .nr-bar .nb.done{background:#dcfce7;border-color:#86efac}
 .nr-bar .nb.cur{outline:2px solid #d97706}
+.nr .nr-old{outline:2px solid #b91c1c;outline-offset:3px;border-radius:8px}.nr-bar .nb.old{border-color:#b91c1c;color:#b91c1c}
 .nr-bar .nb.ok{background:#dcfce7;color:#15803d;border-color:#15803d}
 .nr-bar .nb.no{background:#fee2e2;color:#b91c1c;border-color:#b91c1c}
 .nr-ws-btn{padding:6px 12px;border-radius:14px;border:1.5px solid #d97706;background:#fff;color:#b45309;font-weight:700;cursor:pointer;font-size:.85rem}
@@ -111,7 +112,7 @@ function useCountdown(minutes, stop) {
   return left
 }
 
-export default function NativeReading({ content, answers, onChange, review = null, locked = false, workshopDone = [], loadExtras = null }) {
+export default function NativeReading({ content, answers, onChange, review = null, locked = false, workshopDone = [], loadExtras = null, marks = null }) {
   const [tab, setTab] = useState('passage')
   const [cur, setCur] = useState(null)
   const parts = content.parts || null
@@ -229,7 +230,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
     const badge = (ok, text) => {
       const sp = document.createElement('span')
       sp.className = `nr-fb ${ok ? 'ok' : 'no'}`
-      sp.textContent = ok ? '✔' : text ? `✘ Answer: ${text}` : '✘'
+      sp.textContent = ok ? '✔' : text ? `✘ Answer: ${text}` : '✘ Not answered'
       return sp
     }
     let multiDone = false
@@ -245,7 +246,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
         const group = nums.filter((n) => content.qs[n].type === 'pick' && content.qs[n].g === t.g)
         const got = group.filter((n) => right.has(String(n))).length
         const sp = badge(got === group.length, '')
-        sp.textContent = got === group.length ? `✔ ${got}/${group.length}` : `✘ ${got}/${group.length} · Answer: ${(review.key?.[q] || []).join(' & ')}`
+        sp.textContent = got === group.length ? `✔ ${got}/${group.length}` : `✘ ${got}/${group.length} · ${review.key?.[q]?.length ? `Answer: ${review.key[q].join(' & ')}` : 'Not answered'}`
         Q.querySelector(`input[data-g="${t.g}"]`)?.closest('.mcq-block')?.querySelector('.mcq-stem')?.append(sp)
       } else if (t.type === 'multi') {
         if (multiDone) continue
@@ -253,7 +254,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
         const group = nums.filter((n) => content.qs[n].type === 'multi')
         const got = group.filter((n) => right.has(String(n))).length
         const sp = badge(got === group.length, '')
-        sp.textContent = got === group.length ? `✔ ${got}/${group.length}` : `✘ ${got}/${group.length} · Answer: ${(review.key?.[q] || []).join(' & ')}`
+        sp.textContent = got === group.length ? `✔ ${got}/${group.length}` : `✘ ${got}/${group.length} · ${review.key?.[q]?.length ? `Answer: ${review.key[q].join(' & ')}` : 'Not answered'}`
         Q.querySelector('.pick-hint, .mcq-stem')?.after(sp)
       } else {
         const box = Q.querySelector(`[name="q${q}"]`)
@@ -263,6 +264,25 @@ export default function NativeReading({ content, answers, onChange, review = nul
       }
     }
   }, [answers, done, review, right, nums, content, headingText, partOf])
+
+  // Mistake notebook: the questions to fix have a red frame until the answers are checked.
+  useEffect(() => {
+    const P = passRef.current
+    const Q = qRef.current
+    if (!P || !Q || !marks?.length || review) return undefined
+    const made = []
+    for (const q of marks) {
+      const t = content.qs[q]
+      if (!t) continue
+      const box = t.type === 'pick' ? Q.querySelector(`input[data-g="${t.g}"]`) : t.type === 'multi' ? Q.querySelector('input[name=qm]') : Q.querySelector(`[name="q${q}"]`)
+      const el = t.type === 'heading' ? P.querySelector(`.para-dropzone[data-qnum="${q}"]`) : box?.closest('.mcq-block') || box
+      if (el) {
+        el.classList.add('nr-old')
+        made.push(el)
+      }
+    }
+    return () => made.forEach((el) => el.classList.remove('nr-old'))
+  }, [marks, review, content])
 
   // Listeners
   useEffect(() => {
@@ -380,21 +400,26 @@ export default function NativeReading({ content, answers, onChange, review = nul
   const wsRef = useRef(null)
   const engine = useRef(null)
   const [extras, setExtras] = useState(null)
+  const [heldBack, setHeldBack] = useState(false) // some questions were left empty: the Workshop's answer parts stay closed
   useEffect(() => {
     const open = () => content.workshop && setWsOpen(true)
     window.addEventListener('ielts-open-workshop', open)
     return () => window.removeEventListener('ielts-open-workshop', open)
   }, [content.workshop])
   const [expl, setExpl] = useState(null)
+  const loadRef = useRef(loadExtras)
+  loadRef.current = loadExtras
+  const canLoad = !!loadExtras
   useEffect(() => {
-    if (!review || !loadExtras || !(content.workshop || content.explained)) return undefined
+    if (!review || !canLoad || !(content.workshop || content.explained)) return undefined
     let alive = true
-    loadExtras().then(
+    loadRef.current().then(
       (raw) => {
         if (!alive || !raw) return
+        setHeldBack(!!raw.part)
         const read = (h) => new DOMParser().parseFromString(h, 'text/html').body.textContent.replace(/\s+/g, ' ').trim()
         const x = openFullExtras(raw, raw.full ? sentencesOf(content.passage, read) : {})
-        if (x.workshops) setExtras(x)
+        if (x.workshops && !raw.part) setExtras(x)
         if (x.ptab?.length || x.evid?.length) setExtras(x)
         if (x.expl) setExpl(x.expl)
       },
@@ -403,7 +428,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
     return () => {
       alive = false
     }
-  }, [review, loadExtras, content])
+  }, [review, canLoad, content])
   // "Why?" under every question after the marking: the explanation in English and Uzbek.
   useEffect(() => {
     const P = passRef.current
@@ -443,6 +468,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
     if (!wsOpen || !wsRef.current || !words) return undefined
     engine.current = mountWorkshop(wsRef.current, words, {
       done: content.workshops ? partWs[part] || [] : wsDone,
+      heldBack,
       after: extras?.workshops ? extras.workshops[part] : extras,
       onMark: (id) => {
         if (content.workshops) {
@@ -463,7 +489,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
       engine.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wsOpen, content, part])
+  }, [wsOpen, content, part, heldBack])
   useEffect(() => {
     engine.current?.setAfter(extras?.workshops ? extras.workshops[part] : extras)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -570,7 +596,7 @@ export default function NativeReading({ content, answers, onChange, review = nul
             key={q}
             onClick={() => goTo(q)}
             aria-label={`Question ${q}`}
-            className={`nb${isAnswered(content, ans, q) ? ' done' : ''}${q === cur ? ' cur' : ''}${review ? (right.has(String(q)) ? ' ok' : ' no') : ''}`}
+            className={`nb${isAnswered(content, ans, q) ? ' done' : ''}${q === cur ? ' cur' : ''}${review ? (right.has(String(q)) ? ' ok' : ' no') : marks?.includes(q) ? ' old' : ''}`}
           >
             {q}
           </button>

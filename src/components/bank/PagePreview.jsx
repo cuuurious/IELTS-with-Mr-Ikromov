@@ -5,7 +5,7 @@ import PageFrame from '../homework/PageFrame'
 import PortedPage from '../practice/PortedPage'
 import NativePage from '../practice/NativePage'
 import usePort from '../practice/usePort'
-import { nativeContent } from '../../lib/nativePages'
+import { NATIVE_RE, checkOnServer, fetchExtras, isLesson, nativeContent, toServerAnswers } from '../../lib/nativePages'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 
@@ -40,8 +40,6 @@ export default function PagePreview({ page, onClose }) {
   return <HtmlPagePreview page={page} onClose={onClose} />
 }
 
-const LESSON_RE = /^\/practice\/(grammar|vocabulary|vocabulary-advanced)\//
-
 function HtmlPagePreview({ page, onClose }) {
   const [html, setHtml] = useState(null)
   const [error, setError] = useState('')
@@ -50,8 +48,10 @@ function HtmlPagePreview({ page, onClose }) {
 
   const { state, port } = usePort(page.url)
   const back = useRef(null)
-  // Grammar lessons and Vocabulary units exist only as screens of the site (2026-12-29)
-  const isLessonPage = LESSON_RE.test(page.url)
+  // Reading, Listening, Grammar and Vocabulary exist only as screens of the site (2026-12-29)
+  const isLessonPage = NATIVE_RE.test(page.url)
+  const [review, setReview] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [lesson, setLesson] = useState(null)
   const [lessonAns, setLessonAns] = useState({})
   useEffect(() => {
@@ -60,7 +60,7 @@ function HtmlPagePreview({ page, onClose }) {
     nativeContent(page.url).then((c) => {
       if (!on) return
       if (c) setLesson(c)
-      else setError('This lesson could not load. Check your connection and open it again.')
+      else setError('This page could not load. Check your connection and open it again.')
     })
     return () => {
       on = false
@@ -81,13 +81,32 @@ function HtmlPagePreview({ page, onClose }) {
     return () => window.removeEventListener('message', onMessage)
   }, [page.url, state, isLessonPage])
 
+  const check = async () => {
+    if (review) {
+      setReview(null)
+      setScore(null)
+      setLessonAns({})
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const r = await checkOnServer(page.url, toServerAnswers(lesson, lessonAns))
+      setScore(r)
+      if (!isLesson(lesson)) setReview(r)
+    } catch (e) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
   return createPortal(
     <PageFrame
       title={page.title}
       kicker={`Preview · ${page.collection}${page.question_type ? ` · ${qtypeLabel(page.question_type)}` : ''}`}
       html={html}
       bodyBack={back}
-      body={port ? <PortedPage content={port} studentId="preview" onMessage={hear.current} back={back} /> : lesson ? <NativePage content={lesson} answers={lessonAns} onChange={setLessonAns} /> : null}
+      body={port ? <PortedPage content={port} studentId="preview" onMessage={hear.current} back={back} /> : lesson ? <NativePage content={lesson} answers={lessonAns} onChange={setLessonAns} review={review} locked={busy} loadExtras={() => fetchExtras(page.url, toServerAnswers(lesson, lessonAns))} /> : null}
       error={error}
       onClose={onClose}
       score={score ? { score: score.score, max: score.max } : null}
@@ -99,7 +118,16 @@ function HtmlPagePreview({ page, onClose }) {
             ? texts
               ? 'Writing check ✓ — the typed answer is saved with the homework.'
               : 'Type a few words: the site saves the text with the homework.'
-            : 'Score check: answer a little and press the page’s own Submit.'
+            : lesson
+              ? 'Score check: answer a little and press Check answers.'
+              : 'Score check: answer a little and press the page’s own Submit.'
+      }
+      action={
+        lesson ? (
+          <button type="button" onClick={check} disabled={busy} className="focus-ring h-10 shrink-0 rounded-[12px] bg-saffron px-3.5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:px-5">
+            {busy ? 'Checking…' : review ? 'Try again' : 'Check answers'}
+          </button>
+        ) : null
       }
     />,
     document.body

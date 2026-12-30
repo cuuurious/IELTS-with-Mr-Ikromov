@@ -123,3 +123,14 @@ test('pages with their own script: content, module and saved pictures are all th
     if (page.type === 'task2') assert.ok(page.data.D.question, u)
   }
 })
+
+test('Reading and Listening: the old public pages hold no text and no answers', () => {
+  const index = JSON.parse(readFileSync('public/native/index.json', 'utf8'))
+  const urls = Object.keys(index).filter((u) => /^\/practice\/(reading|listening)/.test(u))
+  assert.equal(urls.length, 702)
+  for (const u of urls) {
+    const old = readFileSync(`public${u}`, 'utf8')
+    assert.ok(old.includes('data-moved-lesson') && old.length < 2000, u)
+    assert.ok(existsSync(`public/native/${u.replace('/practice/', '').replace('.html', '.json')}`), u)
+  }
+})

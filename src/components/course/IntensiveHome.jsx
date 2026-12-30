@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Star } from './CourseRewards'
 import { niceDate } from '../../lib/pcourse'
+import BackButton from '../BackButton'
 
 /*
  * INTENSIVE IELTS — the new student screens (design of 29 Dec 2026).
@@ -267,10 +268,7 @@ export function IntensiveLesson({ lesson, step, onBack, onOpen, onSpeaking, onRe
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <button type="button" onClick={onBack} className="focus-ring inline-flex h-11 items-center gap-2 rounded-[14px] bg-panel-2 px-4 text-sm font-extrabold text-accent ring-1 ring-inset ring-line">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-          All 20 days
-        </button>
+        <BackButton onClick={onBack}>All 20 days</BackButton>
       </div>
       <section className="registan-band rounded-[28px] px-5 py-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
