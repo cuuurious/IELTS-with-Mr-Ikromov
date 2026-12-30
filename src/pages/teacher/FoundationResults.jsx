@@ -5,6 +5,7 @@ import {
   teach, openForStudent, teacherAttempts, teacherCourse, teacherDay, groupsOverview, setBuddy, unlockRetake, removeStudent, readdStudent, removedList,
 } from '../../lib/fcourse'
 import { groupColour } from '../../lib/groupLook'
+import AcceptAnswers from '../../components/foundation/AcceptAnswers'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
 
 /*
@@ -1209,6 +1210,7 @@ export default function FoundationResults() {
   const [allView, setAllView] = useState(start.tab === 'all')
   const [setupPick, setSetupPick] = useState(false)
   const [showTest, setShowTest] = useState(() => localStorage.getItem('fcourse:showTestGroups') === '1')
+  const [acceptView, setAcceptView] = useState(false)
   const loadSched = useCallback(() => supabase.from('foundation_group_schedule').select('group_id,started_at,course_start,course_end').then(({ data }) => data || []), [])
   const loadOver = useCallback(() => groupsOverview().then((r) => { setOver(r); setErr('') }, (e) => { setOver([]); setErr(e.message) }), [])
   useEffect(() => {
@@ -1256,11 +1258,18 @@ export default function FoundationResults() {
     )
   }
 
+  // migration_189: the teacher's list of extra accepted answers for the Writing challenge
+  if (acceptView) return <AcceptAnswers onBack={() => setAcceptView(false)} />
+
   // Landing: the group boxes
   if (!group) {
     return (
       <div className="pb-16">
         {err && <p className="mb-3 text-sm font-semibold text-coral">{err}</p>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-line bg-panel px-4 py-3">
+          <p className="text-sm font-semibold text-mist"><b className="text-paper">Writing challenge too strict?</b> See the answers students type most often and accept the ones that are fine.</p>
+          <button type="button" onClick={() => setAcceptView(true)} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Accept answers</button>
+        </div>
         <FoundationGroups rows={over} colourIndex={colourIndex} showTest={showTest} onShowTest={toggleTest} onOpen={(id) => openGroup(id)} onTeach={teachDeck} onNewCourse={() => setSetupPick(true)} onAllStudents={() => setAllView(true)} />
       </div>
     )

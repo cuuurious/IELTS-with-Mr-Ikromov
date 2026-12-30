@@ -89,6 +89,7 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
   const [tryNo, setTryNo] = useState(0)
   const [status, setStatus] = useState('Your work is saved on the site as you go.')
   const saver = useRef(null)
+  const holdStatus = useRef(0) // until when a message stays instead of "Saved."
   const frame = useRef(null)
   const runRef = useRef(null)
   const partsRef = useRef([])
@@ -111,7 +112,7 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
             else if (x.error) setError('Your work could not be saved yet. Check your connection; it keeps trying.')
             else {
               setError('')
-              setStatus('Saved.')
+              if (Date.now() > holdStatus.current) setStatus('Saved.')
             }
           },
         })
@@ -190,6 +191,12 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
       score: async (part, answers) => {
         const r = await scorePart(lesson, kind, part, answers)
         if (r?.passed) syncParts()
+        // migration_189: a small spelling slip in the Writing challenge counts as right; tell the student where.
+        const slips = Array.isArray(r?.slips) ? r.slips : []
+        if (r?.passed && slips.length) {
+          holdStatus.current = Date.now() + 60000
+          setStatus(`Passed. ${slips.length === 1 ? 'One answer had' : `${slips.length} answers had`} a small spelling slip, accepted this time (question ${slips.map((s) => Number(s) + 1 || s).join(', ')}). Check the spelling.`)
+        }
         return r
       },
       reveal: async (part, cipher) => openVault(await revealKey(lesson, kind, part), cipher),

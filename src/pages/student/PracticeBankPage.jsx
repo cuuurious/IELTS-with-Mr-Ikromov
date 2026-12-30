@@ -170,11 +170,31 @@ function Stars({ stars }) {
   )
 }
 
+const psgNo = (i) => /^Passage (\d)/.exec(cleanTitle(i.title))?.[1] || null
+
 /* ---------------- A box (designs 05 to 10) ---------------- */
-function Box({ bank, box, onBack, openList }) {
+function Box({ bank, box, onBack, openList, psgPick, setPsgPick }) {
   const b = BOXES.find((x) => x.key === box)
   const mine = bank.items.filter((i) => i.box === box)
   const doneOf = (list) => list.filter((i) => bank.results[i.id]).length
+  // "By passage" opens three boxes first: Passage 1, Passage 2 and Passage 3 (Jasur, 30 Dec).
+  if (psgPick) {
+    const all = mine.filter((i) => i.kind === 'passage')
+    const nOf = (i) => psgNo(i)
+    const blurbs = { 1: 'The easiest passage of a test. A good warm-up.', 2: 'Middle level: longer text, harder questions.', 3: 'The hardest one: long, academic and tricky.' }
+    return (
+      <div className="flex flex-col gap-6 pb-16">
+        <Band tone={b.tone} back={`${b.label} box`} onBack={() => setPsgPick(false)} title="By passage" sub="Pick Passage 1, 2 or 3. Each one is a single passage with its Workshop built in." progress={{ done: doneOf(all), total: all.length }} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {['1', '2', '3'].map((n) => {
+            const list = all.filter((i) => nOf(i) === n)
+            if (!list.length) return null
+            return <GroupCard key={n} tone={b.tone} icon="book" count={list.length} unit="passages" title={`Passage ${n}`} blurb={blurbs[n]} done={doneOf(list)} total={list.length} onOpen={() => openList({ box, title: `Passage ${n}`, kinds: ['passage'], psg: n })} />
+          })}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-6 pb-16">
       <Band tone={b.tone} back="Practice Bank" onBack={onBack} title={b.label} sub={b.sub} progress={{ done: doneOf(mine), total: mine.length }} />
@@ -192,7 +212,7 @@ function Box({ bank, box, onBack, openList }) {
                 if (g.key === 'passage' && !list.length) return null // single passages kept for homework only (migration_186)
                 return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon ? (g.key === 'mock' ? 'Full' : '') : list.length} unit={g.unit} title={g.label} blurb={g.blurb}
                   done={doneOf(list)} total={list.length} soon={g.soon}
-                  onOpen={() => (g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
+                  onOpen={() => (g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
               })}
             </div>
             {s.id && <span id={`sec-${s.id}`} />}
@@ -237,9 +257,9 @@ function List({ bank, list, onBack, openItem }) {
   const [level, setLevel] = useState('any')
   const [type, setType] = useState('any')
   const [cat, setCat] = useState('all')
-  const [psg, setPsg] = useState('all')
-  const psgOf = (i) => /^Passage (\d)/.exec(cleanTitle(i.title))?.[1] || null
-  const psgs = [...new Set(all.map(psgOf).filter(Boolean))].sort()
+  const [psg, setPsg] = useState(list.psg || 'all')
+  const psgOf = psgNo
+  const psgs = list.psg ? [] : [...new Set(all.map(psgOf).filter(Boolean))].sort()
   const typeKinds = [...new Set(all.map((i) => kindName(i.kind)))].sort((x, y) => ((TYPE_ORDER.indexOf(x) + 1) || 99) - ((TYPE_ORDER.indexOf(y) + 1) || 99))
   const numOf = (i) => Number(/(\d+)/.exec((i.url || '').split('/').pop() || '')?.[1] || i.position || 0)
   const shown = all.filter((i) => {
@@ -327,13 +347,14 @@ export default function PracticeBankPage({ studentId }) {
   const [err, setErr] = useState('')
   const [box, setBox] = useState(null)
   const [list, setList] = useState(null)
+  const [psgPick, setPsgPick] = useState(false)
   const [item, setItem] = useState(null)
   const [ranking, setRanking] = useState(false)
   const [tick, setTick] = useState(0)
   const my = useGymMy(studentId, tick)
   const load = useCallback(() => loadBank().then(setBank, (e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
-  useEffect(() => { window.scrollTo?.({ top: 0 }) }, [box, list])
+  useEffect(() => { window.scrollTo?.({ top: 0 }) }, [box, list, psgPick])
 
   const openItem = (i) => { markOpened(i.id); setItem(i) }
   if (err) return <p className="rounded-[16px] bg-urgent-tint p-4 text-sm font-semibold">The Practice Bank could not load: {err}</p>
@@ -341,6 +362,6 @@ export default function PracticeBankPage({ studentId }) {
   if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load(); setTick((n) => n + 1) }} />
   if (ranking) return <RankingPage my={my} onBack={() => setRanking(false)} />
   if (list) return <List bank={bank} list={list} onBack={() => setList(null)} openItem={openItem} />
-  if (box) return <Box bank={bank} box={box} onBack={() => setBox(null)} openList={setList} />
+  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} />
   return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { setBox(i.box); openItem(i) }} />
 }

@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { SkillIcon } from '../../components/SkillArt'
 import WeakSpots from '../../components/WeakSpots'
 import { tashkentDay } from '../../lib/homeworkTasks'
+import { RankCard, useGymMy } from '../../components/practice/Ranking'
+import { cleanTitle } from '../../lib/practiceBank'
 
 /*
  * MY PROGRESS — student (2026-11-02).
@@ -16,7 +18,7 @@ const SKILLS = {
   listening: { label: 'Listening', color: '#1f4e8c', tint: 'bg-listening-tint', text: 'text-listening', icon: 'listening' },
   writing: { label: 'Writing', color: '#9a5b12', tint: 'bg-writing-tint', text: 'text-writing', icon: 'writing' },
   vocab: { label: 'Words', color: '#8a6100', tint: 'bg-vocab-tint', text: 'text-vocab', icon: 'vocab' },
-  speaking: { label: 'Shadowing', color: '#6a3f99', tint: 'bg-speaking-tint', text: 'text-speaking', icon: 'speaking' },
+  speaking: { label: 'Speaking', color: '#6a3f99', tint: 'bg-speaking-tint', text: 'text-speaking', icon: 'speaking' },
 }
 const DAY = 86400000
 
@@ -32,13 +34,14 @@ function skillOfTask(t) {
 export default function MyProgress({ studentId }) {
   const [items, setItems] = useState(null)
   const [mocks, setMocks] = useState([])
+  const my = useGymMy(studentId)
 
   useEffect(() => {
     if (!studentId) return undefined
     let cancelled = false
     ;(async () => {
       const since = new Date(Date.now() - 180 * DAY).toISOString()
-      const [att, book, mk] = await Promise.all([
+      const [att, book, mk, ai] = await Promise.all([
         supabase
           .from('homework_attempts')
           .select('id, task_id, homework_id, attempt_no, submitted_at, score, max_score, band, late')
@@ -49,20 +52,25 @@ export default function MyProgress({ studentId }) {
           .limit(500),
         supabase.from('book_practice').select('material_id, score, max_score, created_at').eq('user_id', studentId).gte('created_at', since).limit(500),
         supabase.from('mock_attempts').select('id, band, submitted_at, released_at, exam_id').eq('user_id', studentId).not('released_at', 'is', null).order('submitted_at', { ascending: false }).limit(20),
+        // Practice Bank AI checks of Writing and Speaking (migration_175): one band per task
+        supabase.from('practice_ai_checks').select('id, kind, part, band, done_at').eq('student_id', studentId).eq('status', 'done').gte('done_at', since).order('done_at', { ascending: false }).limit(200),
       ])
       const rows = att.data || []
       const taskIds = [...new Set(rows.map((r) => r.task_id).filter(Boolean))]
       const hwIds = [...new Set(rows.map((r) => r.homework_id).filter(Boolean))]
       const matIds = [...new Set((book.data || []).map((b) => b.material_id))]
-      const [tasks, hws, mats] = await Promise.all([
+      const [tasks, hws, mats, bank] = await Promise.all([
         taskIds.length ? supabase.from('homework_tasks').select('*').in('id', taskIds) : { data: [] },
         hwIds.length ? supabase.from('homeworks').select('id, title').in('id', hwIds) : { data: [] },
         matIds.length ? supabase.from('materials').select('id, title, skill').in('id', matIds) : { data: [] },
+        matIds.length ? supabase.from('practice_items').select('id, title, box').in('id', matIds) : { data: [] },
       ])
       if (cancelled) return
       const taskById = Object.fromEntries((tasks.data || []).map((t) => [t.id, t]))
       const hwById = Object.fromEntries((hws.data || []).map((h) => [h.id, h]))
       const matById = Object.fromEntries((mats.data || []).map((m) => [m.id, m]))
+      const bankById = Object.fromEntries((bank.data || []).map((m) => [m.id, m]))
+      const BOX_SKILL = { reading: 'reading', listening: 'listening', writing: 'writing', speaking: 'speaking', vocabulary: 'vocab', grammar: 'vocab' }
       const list = [
         ...rows.map((r) => {
           const t = taskById[r.task_id]
@@ -78,14 +86,27 @@ export default function MyProgress({ studentId }) {
             retake: (r.attempt_no || 1) > 1,
           }
         }),
-        ...(book.data || []).map((b, i) => ({
-          id: `b${i}`,
-          at: b.created_at,
-          skill: matById[b.material_id]?.skill === 'listening' ? 'listening' : 'reading',
-          title: matById[b.material_id]?.title || 'Books shelf',
-          where: 'Books shelf',
-          score: b.score,
-          max: b.max_score,
+        ...(book.data || []).map((b, i) => {
+          const p = bankById[b.material_id]
+          return {
+            id: `b${i}`,
+            at: b.created_at,
+            skill: p ? BOX_SKILL[p.box] || 'reading' : matById[b.material_id]?.skill === 'listening' ? 'listening' : 'reading',
+            title: p ? cleanTitle(p.title) : matById[b.material_id]?.title || 'Books shelf',
+            where: p ? 'Practice Bank' : 'Books shelf',
+            score: b.score,
+            max: b.max_score,
+          }
+        }),
+        ...(ai.data || []).map((c) => ({
+          id: `ai${c.id}`,
+          at: c.done_at,
+          skill: c.kind === 'speaking' ? 'speaking' : 'writing',
+          title: c.kind === 'speaking' ? `Speaking Part ${c.part || ''}`.trim() : c.kind === 'task1' ? 'Writing Task 1' : 'Writing Task 2',
+          where: 'Practice Bank · AI check',
+          score: c.band != null ? Number(c.band) : null,
+          max: c.band != null ? 9 : null,
+          band: c.band,
         })),
       ].sort((a, b) => new Date(b.at) - new Date(a.at))
       setItems(list)
@@ -142,6 +163,8 @@ export default function MyProgress({ studentId }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Practice points (30 Dec): the same level, week points, rank and streak as the Practice Bank */}
+      <RankCard my={my} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Tasks in 30 days" value={view.done30} />
         <Tile
@@ -205,7 +228,7 @@ export default function MyProgress({ studentId }) {
       <section className="flex flex-col gap-2 rounded-[20px] border border-line bg-panel p-5">
         <h2 className="font-brand text-[18px] font-semibold text-paper">Latest results</h2>
         {items.length === 0 ? (
-          <p className="text-sm font-semibold text-mist">Nothing yet — your homework tasks will show up here.</p>
+          <p className="text-sm font-semibold text-mist">Nothing yet. Your practice and homework will show up here.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {items.slice(0, 25).map((i) => {
@@ -224,7 +247,7 @@ export default function MyProgress({ studentId }) {
                     </span>
                   </span>
                   <span className={`shrink-0 rounded-xl px-2.5 py-1 text-[13px] font-extrabold ${p == null ? 'bg-panel-2 text-mist' : p >= 75 ? 'bg-sage/15 text-sage' : p >= 55 ? 'bg-saffron/20 text-brass' : 'bg-urgent-tint text-coral'}`}>
-                    {p == null ? 'Done' : `${i.score}/${i.max}${i.band ? ` · ${Number(i.band).toFixed(1)}` : ''}`}
+                    {p == null ? 'Done' : String(i.id).startsWith('ai') ? `Band ${Number(i.band).toFixed(1)}` : `${i.score}/${i.max}${i.band ? ` · ${Number(i.band).toFixed(1)}` : ''}`}
                   </span>
                 </li>
               )

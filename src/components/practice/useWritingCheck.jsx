@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import WritingFeedback from '../homework/WritingFeedback'
 import { isWritingUrl, portContext, writingContext } from '../../lib/writingAi'
-import { MIN_WORDS, checkWriting, countWords, starLabel, starsToday } from '../../lib/practiceAi'
+import { MIN_WORDS, checkWriting, countWords, sourceId, starLabel, starsToday } from '../../lib/practiceAi'
+import { supabase } from '../../lib/supabaseClient'
+
+// Once the sample answer has been shown, only the essay handed in before it can be marked (Jasur, 30 Dec).
+const seenKey = (url) => `mri-sample-seen:${sourceId(url)}`
+const seenBefore = (url) => {
+  try {
+    return localStorage.getItem(seenKey(url))
+  } catch {
+    return null
+  }
+}
 
 /*
  * AI marking of a Writing Task 1 / Task 2 page opened as practice (2026-12-29).
@@ -15,12 +26,26 @@ export default function useWritingCheck({ url, html, content = null }) {
   const [submitted, setSubmitted] = useState(false)
   const [state, setState] = useState(null) // { ai } or { error }
   const [open, setOpen] = useState(false)
+  // 'fresh': no sample seen yet. 'locked': the essay handed in now is the one that is marked.
+  // 'seen': the sample was shown before (an earlier visit, or the task was already marked), so no band or star.
+  const [lock, setLock] = useState(() => (on && seenBefore(url) ? 'seen' : 'fresh'))
+  const lockRef = useRef(lock)
+  lockRef.current = lock
   const busy = useRef(false)
 
   useEffect(() => {
     if (!on) return undefined
     let live = true
     starsToday().then((s) => live && setStars(s))
+    // One AI check per Writing task: a task that was already marked is not marked again.
+    supabase
+      .from('practice_ai_checks')
+      .select('id', { count: 'exact', head: true })
+      .eq('source', sourceId(url))
+      .in('status', ['done', 'processing'])
+      .then(({ count }) => live && count > 0 && lockRef.current === 'fresh' && setLock('seen'))
+    // migration_200: the server knows if the sample was shown on another device or before the browser was cleared.
+    supabase.rpc('practice_sample_status', { p_source: sourceId(url) }).then(({ data }) => live && data?.seen && lockRef.current === 'fresh' && setLock('seen'), () => {})
     const onMessage = (e) => hear.current(e.data)
     window.addEventListener('message', onMessage)
     return () => {
@@ -31,10 +56,26 @@ export default function useWritingCheck({ url, html, content = null }) {
 
   // What the page says: from the old page's frame, or straight from the site's own screen.
   const hear = useRef((d) => {
+      // After the first submit the text is frozen: changes made while reading the sample are not marked.
+      if (lockRef.current !== 'fresh') {
+        if (d?.type === 'ielts-essay-submitted') setSubmitted(true)
+        return
+      }
       if (d?.type === 'ielts-workshop-text' && Array.isArray(d.texts)) setText(String(d.texts[0]?.text || '').slice(0, 20000))
       if (d?.type === 'ielts-essay-submitted') {
         setSubmitted(true)
         if (typeof d.text === 'string') setText(d.text.slice(0, 20000))
+        // migration_200: the server keeps a fingerprint of this essay; the AI check marks only this one.
+        supabase.rpc('practice_sample_shown', { p_source: sourceId(url), p_text: String(d.text || '').slice(0, 20000) }).then(({ data }) => {
+          if (data && data.first === false && data.same === false) setLock('seen')
+        }, () => {})
+        lockRef.current = 'locked'
+        setLock('locked')
+        try {
+          localStorage.setItem(seenKey(url), new Date().toISOString())
+        } catch {
+          /* private mode: the lock still holds while this page is open */
+        }
       }
   })
 
@@ -57,10 +98,12 @@ export default function useWritingCheck({ url, html, content = null }) {
 
   const status = open
     ? 'AI feedback on your writing'
-    : !stars
+    : lock === 'seen'
+      ? 'You have seen the sample answer for this task, so this one is practice only: no AI band or star. Pick a new task for a band.'
+      : !stars
       ? `${words} words. Press Submit in the page when you finish.`
       : !submitted
-        ? `${words} words. Submit in the page, then check it with AI. ${starLabel(stars)}.`
+        ? `${words} words. Careful: after Submit you see the sample answer and your essay is locked. Only this essay gets an AI band and a star. ${starLabel(stars)}.`
         : stars.left > 0
           ? `Submitted. A check costs 1 star. ${starLabel(stars)}.`
           : 'Submitted. You have no stars left today.'
@@ -71,7 +114,7 @@ export default function useWritingCheck({ url, html, content = null }) {
     <button type="button" onClick={() => setOpen(false)} className={`${btn} bg-saffron text-[#17213a]`}>Back to my writing</button>
   ) : same || marking ? (
     <button type="button" onClick={() => setOpen(true)} className={`${btn} bg-white/15 text-white`}>{marking ? 'Marking…' : `Feedback · ${Number(state.ai.overall_band).toFixed(1)}`}</button>
-  ) : stars && submitted ? (
+  ) : lock === 'seen' ? null : stars && submitted ? (
     <button type="button" onClick={run} disabled={stars.left < 1 || words < MIN_WORDS} title={words < MIN_WORDS ? `Write at least ${MIN_WORDS} words first` : 'Costs 1 star'} className={`${btn} bg-saffron text-[#17213a]`}>
       Check with AI<span className="hidden sm:inline"> · 1 star</span>
     </button>
