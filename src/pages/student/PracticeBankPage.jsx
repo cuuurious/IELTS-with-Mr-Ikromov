@@ -3,6 +3,7 @@ import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, level
 import { createPortal } from 'react-dom'
 import BankPlayer from '../../components/practice/BankPlayer'
 import SpeakingTask from '../../components/speaking/SpeakingTask'
+import SpeakingSpinner from '../../components/practice/SpeakingSpinner'
 import WritingPractice from '../../components/practice/WritingPractice'
 import { sourceId } from '../../lib/practiceAi'
 import { supabase } from '../../lib/supabaseClient'
@@ -283,9 +284,9 @@ function Box({ bank, box, onBack, openList, psgPick, setPsgPick, openMock }) {
                 const list = g.match ? mine.filter((i) => g.match(i.kind)) : []
                 if (g.key === 'passage' && !list.length) return null // single passages kept for homework only (migration_186)
                 if (g.mock && teacher) return null // the timed mock is the student's own sitting
-                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon || g.mock ? (g.minutes || '') : list.length} unit={g.mock ? 'minutes' : g.unit} title={g.label} blurb={g.blurb}
-                  done={doneOf(list)} total={g.mock ? null : list.length} soon={g.soon}
-                  onOpen={() => (g.mock ? openMock(box) : g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
+                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon || g.mock || g.spinner ? (g.minutes || '') : list.length} unit={g.mock ? 'minutes' : g.unit} title={g.label} blurb={g.blurb}
+                  done={doneOf(list)} total={g.mock || g.spinner ? null : list.length} soon={g.soon}
+                  onOpen={() => (g.spinner ? openMock('spinner') : g.mock ? openMock(box) : g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
               })}
             </div>
             {s.id && <span id={`sec-${s.id}`} />}
@@ -608,9 +609,15 @@ function BankPages({ studentId, teacher }) {
   if (!bank) return <p className="text-sm font-semibold text-mist">Loading the Practice Bank…</p>
   if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load(); setTick((n) => n + 1) }} />
   if (ranking) return <RankingPage my={my} onBack={() => setRanking(false)} />
+  if (mock === 'spinner') return (
+    <div className="flex flex-col gap-5 pb-16">
+      <Band tone="speaking" back="Speaking box" onBack={() => setMock(false)} title="Speaking spinner" sub="Spin for a question you have not had yet, then answer it on the clock, like the real test." />
+      <SpeakingSpinner board={Boolean(teacher)} />
+    </div>
+  )
   if (mock === 'speaking') return <SpeakingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />
   if (mock) return <WritingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />
   if (list) return <List bank={bank} list={list} onBack={() => setList(null)} openItem={openItem} />
-  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} openMock={(bx) => setMock(bx === 'speaking' ? 'speaking' : 'writing')} />
+  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} openMock={(bx) => setMock(bx === 'speaking' || bx === 'spinner' ? bx : 'writing')} />
   return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { if (!teacher) setBox(i.box); openItem(i) }} />
 }

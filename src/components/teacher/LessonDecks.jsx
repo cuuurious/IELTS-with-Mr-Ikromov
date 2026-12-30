@@ -1,0 +1,170 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { courseState } from '../../lib/fcourse'
+
+/*
+ * LESSONS ON THE CLASS SCREEN (30 Dec 2026, Jasur). The group's road through the 36 Foundation lessons, and a
+ * small card for each lesson of the month with its two decks (class and Workbook). Teacher only: students can
+ * never read the decks (storage rule on names starting "deck").
+ */
+export const deckPath = (n, kind) => `lesson-${String(n).padStart(2, '0')}/deck-${kind}.pptx`
+export const deckName = (n, kind) => `IELTS Foundation ${kind === 'class' ? '' : 'Workbook '}Month ${Math.ceil(n / 12)} Lesson ${n}.pptx`
+
+// One place that opens a deck, so every deck button on the site works the same way.
+export async function openDeck(n, kind) {
+  const name = deckName(n, kind)
+  const { data, error } = await supabase.storage.from('fcourse').createSignedUrl(deckPath(n, kind), 900, { download: name })
+  if (error || !data?.signedUrl) throw new Error(error?.message || 'try again')
+  const a = document.createElement('a')
+  a.href = data.signedUrl
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  return `Lesson ${n} (${kind === 'class' ? 'class' : 'Workbook'}) is downloading. Open it in PowerPoint and press F5.`
+}
+
+const monthOf = (n) => Math.min(3, Math.ceil(n / 12))
+
+function Road({ now, pick, onPick }) {
+  return (
+    <div className="overflow-x-auto rounded-[20px] bg-[linear-gradient(120deg,#1b3f86,#2456b0_55%,#1d8f9c)] px-5 pb-4 pt-6 text-white">
+      <div className="relative min-w-[640px]">
+        <div className="absolute left-3 right-3 top-[15px] h-[5px] rounded-full bg-white/25" aria-hidden="true" />
+        {now > 1 && <div className="absolute left-3 top-[15px] h-[5px] rounded-full bg-saffron" style={{ width: `calc((100% - 24px) * ${(Math.min(now, 36) - 1) / 35})` }} aria-hidden="true" />}
+        <ol className="relative flex justify-between">
+          {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => {
+            const done = now && n < now, here = n === now, sel = n === pick
+            return (
+              <li key={n} className="flex w-6 flex-col items-center">
+                <button type="button" onClick={() => onPick(n)} aria-label={`Lesson ${n}${here ? ', today' : ''}`} aria-pressed={sel}
+                  className={`focus-ring flex items-center justify-center rounded-full font-extrabold transition-transform ${here ? 'h-[34px] w-[34px] bg-saffron text-[13px] text-onsaffron' : `h-6 w-6 text-[10px] ${done ? 'bg-white text-brass' : 'border-2 border-white/60 bg-transparent text-white'}`} ${sel && !here ? 'scale-125 ring-2 ring-saffron' : ''}`}>
+                  {n % 6 === 0 || n === 1 || here || sel ? n : ''}
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <div className="relative mt-3 h-5 text-[13px] font-bold text-white/80">
+          {[1, 13, 25].map((n, i) => (
+            <span key={n} className="absolute flex items-center gap-1.5 whitespace-nowrap" style={{ left: `calc(12px + (100% - 24px) * ${(n - 1) / 35} - 6px)` }}>
+              <i className="h-3 w-[3px] rounded-full bg-white/60" aria-hidden="true" />Month {i + 1}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function LessonDecks({ groupId }) {
+  const [now, setNow] = useState(null) // the group's lesson today, 0 when its course has not started
+  const [pick, setPick] = useState(1)
+  const [have, setHave] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const month = monthOf(pick)
+
+  useEffect(() => {
+    if (!groupId) return
+    let off = false
+    setNow(null)
+    courseState(groupId).then((st) => {
+      if (off) return
+      const n = st?.started_at || st?.lesson_now ? Number(st.lesson_now) || 1 : 0
+      setNow(n)
+      setPick(n || 1)
+    }, () => !off && (setNow(0), setPick(1)))
+    return () => { off = true }
+  }, [groupId])
+
+  useEffect(() => {
+    let off = false
+    setHave(null)
+    const lessons = Array.from({ length: 12 }, (_, i) => (month - 1) * 12 + i + 1)
+    Promise.all(lessons.map((n) => supabase.storage.from('fcourse').list(`lesson-${String(n).padStart(2, '0')}`, { limit: 100 }).then(({ data }) => [n, data || []], () => [n, []])))
+      .then((all) => {
+        if (off) return
+        const h = {}
+        all.forEach(([n, files]) => files.forEach((f) => { const m = /^deck-(class|workbook)\.pptx$/.exec(f.name); if (m) h[`${n}:${m[1]}`] = true }))
+        setHave(h)
+      })
+    return () => { off = true }
+  }, [month])
+
+  const open = async (n, kind) => {
+    setBusy(`${n}:${kind}`); setMsg('')
+    try { setMsg(await openDeck(n, kind)) } catch (e) { setMsg(`Could not open lesson ${n}: ${e.message}`) }
+    setBusy('')
+  }
+
+  const status = (n) => (!now ? '' : n === now ? 'Today' : n < now ? 'Done' : `In ${n - now} lesson${n - now === 1 ? '' : 's'}`)
+  const lessons = Array.from({ length: 12 }, (_, i) => (month - 1) * 12 + i + 1)
+  const deckBtn = (n, kind, text, main) => (have && !have[`${n}:${kind}`]
+    ? <span className={`flex items-center justify-center rounded-[14px] border border-dashed font-bold ${main ? 'h-12 border-white/40 px-4 text-[14px] text-white/70' : 'h-12 border-white/30 px-4 text-[14px] text-white/60'}`}>{text} is not uploaded</span>
+    : <button type="button" disabled={!have || Boolean(busy)} onClick={() => open(n, kind)}
+        className={`focus-ring h-12 rounded-[14px] px-5 text-[16px] font-extrabold disabled:opacity-60 ${main ? 'bg-saffron text-onsaffron' : 'border-2 border-white/70 text-white hover:bg-white/10'}`}>
+        {busy === `${n}:${kind}` ? 'Opening…' : `Show the ${text.toLowerCase()}`}
+      </button>)
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Road now={now} pick={pick} onPick={setPick} />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* The chosen lesson as the first slide of its deck, the way the class will see it on the board. */}
+        <section aria-label={`Lesson ${pick}`} className="flex flex-col gap-4">
+          <div className="relative aspect-video w-full overflow-hidden rounded-[28px] bg-[#13244d] text-white shadow-[0_18px_40px_rgba(19,36,77,.28)]">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(29,143,156,.55),transparent_45%),radial-gradient(circle_at_10%_100%,rgba(36,86,176,.9),transparent_55%)]" aria-hidden="true" />
+            <svg className="absolute bottom-0 left-0 w-full text-white/10" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 L0 38 Q60 10 120 30 T240 26 T400 18 L400 60 Z" fill="currentColor" /></svg>
+            <div className="relative flex h-full flex-col justify-between p-6 sm:p-9">
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-[15px] font-bold text-white/80">IELTS Foundation, month {month}</span>
+                {status(pick) && <span className={`rounded-[10px] px-3 py-1 text-[14px] font-extrabold ${pick === now ? 'bg-saffron text-onsaffron' : 'bg-white/15 text-white'}`}>{status(pick)}</span>}
+              </div>
+              <div>
+                <p className="text-[18px] font-bold text-white/75">Lesson</p>
+                <b className="block font-brand text-[clamp(64px,11vw,132px)] font-semibold leading-[0.9] tracking-tight">{pick}</b>
+                <p className="mt-2 text-[15px] font-semibold text-white/70">of 36</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-3 rounded-[20px] bg-[#13244d] p-3">
+            {deckBtn(pick, 'class', 'Class deck', true)}
+            {deckBtn(pick, 'workbook', 'Workbook deck', false)}
+          </div>
+          {msg && <p className="text-[14px] font-extrabold text-paper">{msg}</p>}
+        </section>
+
+        {/* The month as a timeline: the lessons really are a sequence, so they read top to bottom. */}
+        <section aria-label="This month" className="flex flex-col rounded-[20px] border border-line bg-panel p-4">
+          <div className="mb-3 flex gap-1 rounded-[14px] bg-panel-2 p-1" role="tablist" aria-label="Month">
+            {[1, 2, 3].map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={month === m} onClick={() => setPick(now && monthOf(now) === m ? now : (m - 1) * 12 + 1)}
+                className={`focus-ring h-9 flex-1 rounded-[10px] text-[14px] font-extrabold ${month === m ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}>Month {m}</button>
+            ))}
+          </div>
+          <ol className="relative flex flex-col">
+            <span className="absolute bottom-4 left-[15px] top-4 w-[3px] rounded-full bg-line" aria-hidden="true" />
+            {lessons.map((n) => {
+              const here = n === now, done = now && n < now, sel = n === pick
+              return (
+                <li key={n}>
+                  <button type="button" onClick={() => setPick(n)} aria-current={sel ? 'true' : undefined}
+                    className={`focus-ring relative flex w-full items-center gap-3 rounded-[12px] py-2 pl-0 pr-2 text-left ${sel ? 'bg-panel-2' : 'hover:bg-panel-2'}`}>
+                    <span className={`relative z-10 flex h-[33px] w-[33px] shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${here ? 'bg-saffron text-onsaffron' : done ? 'bg-brass text-onbrass' : 'border-2 border-line bg-panel text-paper-dim'}`}>{n}</span>
+                    <span className={`flex-1 text-[15px] font-extrabold ${done && !sel ? 'text-paper-dim' : 'text-paper'}`}>Lesson {n}</span>
+                    <span className={`text-[13px] font-bold ${here ? 'text-saffron' : done ? 'text-reading' : 'text-mist'}`}>{status(n)}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      </div>
+      <p className="text-[14px] font-semibold text-mist">
+        {now == null ? 'Finding where this group is…' : now ? `This group is on lesson ${now} today. Press any lesson on the road or in the list to open its decks.` : 'This group has not started the Foundation course yet. Press any lesson to open its decks.'}
+      </p>
+    </div>
+  )
+}

@@ -213,7 +213,7 @@ function IconChevron({ className }) {
  */
 
 const ICON_BUTTON_CLASS =
-  'focus-ring flex items-center justify-center w-[42px] h-[42px] rounded-xl border border-line bg-panel text-paper hover:bg-panel-2 transition-colors shrink-0'
+  'focus-ring flex items-center justify-center w-[42px] h-[42px] rounded-[14px] bg-panel-2 text-paper hover:bg-line transition-colors shrink-0'
 
 const SECTION_LABELS = {
   Communication: 'Messages',
@@ -325,8 +325,8 @@ export default function Layout({
   })
 
   const navButtonClass = (active) =>
-    `focus-ring inline-flex items-center gap-2 h-10 px-2 min-[1400px]:px-2.5 2xl:px-3 rounded-[11px] text-sm whitespace-nowrap transition-colors ${
-      active ? 'bg-brass text-onbrass font-medium' : 'text-paper-dim hover:text-paper hover:bg-panel-2'
+    `focus-ring inline-flex items-center gap-2 h-10 px-2 min-[1400px]:px-2.5 2xl:px-3 rounded-[14px] text-[14px] font-bold whitespace-nowrap transition-colors ${
+      active ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper hover:bg-panel-2'
     }`
 
   const subtitle = isTeacher
@@ -344,7 +344,7 @@ export default function Layout({
 
   return (
     <div className="uk-backdrop min-h-screen flex flex-col text-paper bg-ink">
-      <header ref={navRef} className="sticky top-0 z-40 border-b border-line bg-panel">
+      <header ref={navRef} className="sticky top-0 z-40 bg-panel">
         <div className="mx-auto flex h-[72px] max-w-[1440px] items-center gap-3 px-4 sm:px-6 xl:gap-4 min-[1400px]:gap-6 xl:px-8">
           <button
             type="button"
@@ -365,9 +365,9 @@ export default function Layout({
               alt=""
               className="h-[38px] w-[38px] rounded-xl object-cover"
             />
-            <span className="hidden sm:flex flex-col leading-tight">
-              <span className="text-[16px] font-semibold whitespace-nowrap">IELTS with Mr Ikromov</span>
-              <span className="text-xs text-mist">{subtitle}</span>
+            <span className="hidden sm:flex xl:max-[1439px]:hidden flex-col leading-tight">
+              <span className="font-brand text-[15px] font-semibold tracking-tight whitespace-nowrap">IELTS with Mr Ikromov</span>
+              <span className="text-xs font-bold text-mist">{subtitle}</span>
             </span>
           </button>
 
@@ -409,7 +409,7 @@ export default function Layout({
                     <IconChevron className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
-                    <div role="menu" className="absolute left-0 top-[calc(100%+8px)] z-50 min-w-[220px] rounded-2xl border border-line bg-panel p-1.5 shadow-[0_16px_40px_-12px_rgba(20,22,45,0.25)]">
+                    <div role="menu" className="absolute left-0 top-[calc(100%+8px)] z-50 min-w-[240px] rounded-[20px] border border-line bg-panel p-2 shadow-[0_24px_60px_-18px_rgba(20,22,45,0.4)]">
                       {entry.items.map((item) => {
                         const Icon = item.icon
                         const itemActive = item.key === activeTab
@@ -419,8 +419,8 @@ export default function Layout({
                             type="button"
                             role="menuitem"
                             onClick={() => goToTab(item.key)}
-                            className={`focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm ${
-                              itemActive ? 'bg-panel-2 font-medium text-paper' : 'text-paper-dim hover:bg-panel-2 hover:text-paper'
+                            className={`focus-ring flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-left text-[15px] font-bold ${
+                              itemActive ? 'bg-panel-2 text-paper' : 'text-paper-dim hover:bg-panel-2 hover:text-paper'
                             }`}
                           >
                             {Icon && <Icon className="h-[18px] w-[18px] shrink-0" />}
@@ -460,7 +460,7 @@ export default function Layout({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'account' ? null : 'account')}
-                className="focus-ring flex h-[42px] items-center gap-2.5 rounded-xl border border-line bg-panel pl-[5px] pr-1.5 min-[1720px]:pr-3 hover:bg-panel-2"
+                className="focus-ring flex h-[42px] items-center gap-2.5 rounded-[14px] bg-panel-2 px-[5px] hover:bg-line"
                 aria-label="Account"
                 aria-expanded={openMenu === 'account'}
               >
@@ -471,15 +471,22 @@ export default function Layout({
                     {initials(profile?.full_name)}
                   </span>
                 )}
-                <span className="hidden min-[1720px]:inline max-w-[120px] truncate text-sm">
+                <span className="hidden">
                   {(profile?.full_name || '').split(' ')[0]}
                 </span>
               </button>
               {openMenu === 'account' && (
-                <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_16px_40px_-12px_rgba(20,22,45,0.25)]">
-                  <div className="px-3 py-2.5">
-                    <div className="truncate text-sm font-medium">{profile?.full_name}</div>
-                    {profile?.username && <div className="truncate text-xs text-mist">@{profile.username}</div>}
+                <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-72 rounded-[20px] border border-line bg-panel p-2 shadow-[0_24px_60px_-18px_rgba(20,22,45,0.4)]">
+                  <div className="mb-2 flex items-center gap-3 rounded-[14px] bg-panel-2 p-3">
+                    {profile?.avatar_url ? (
+                      <img src={profile.avatar_url} alt="" className="h-11 w-11 shrink-0 rounded-[12px] object-cover" />
+                    ) : (
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-speaking-tint text-[15px] font-extrabold text-speaking">{initials(profile?.full_name)}</span>
+                    )}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[16px] font-extrabold text-paper">{profile?.full_name}</span>
+                      {profile?.username && <span className="block truncate text-[13px] font-bold text-mist">@{profile.username}</span>}
+                    </span>
                   </div>
                   {!isTeacher && !isExaminer && profile?.target_band != null && (
                     <button
@@ -490,7 +497,7 @@ export default function Layout({
                         setTargetOpen(true)
                       }}
                       title="Change your target band"
-                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
+                      className="focus-ring flex w-full items-center gap-3 rounded-[12px] px-2 py-2 text-left text-[15px] font-bold text-paper hover:bg-panel-2 [&>svg]:h-[30px] [&>svg]:w-[30px] [&>svg]:shrink-0 [&>svg]:rounded-[10px] [&>svg]:p-[6px] [&>svg]:bg-brass/10 [&>svg]:text-brass"
                     >
                       <TargetBandIcon value={profile.target_band} className="h-[18px] w-[18px]" />
                       Target band {formatTargetBand(profile.target_band)}
@@ -503,7 +510,7 @@ export default function Layout({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setOpenMenu(null)}
-                      className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
+                      className="focus-ring flex w-full items-center gap-3 rounded-[12px] px-2 py-2 text-left text-[15px] font-bold text-paper hover:bg-panel-2 [&>svg]:h-[30px] [&>svg]:w-[30px] [&>svg]:shrink-0 [&>svg]:rounded-[10px] [&>svg]:p-[6px] [&>svg]:bg-brass/10 [&>svg]:text-brass"
                     >
                       <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M4 12a8 8 0 0 1 13.66-5.66M20 12a8 8 0 0 1-13.66 5.66" />
@@ -519,7 +526,7 @@ export default function Layout({
                       setOpenMenu(null)
                       setProfileOpen(true)
                     }}
-                    className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
+                    className="focus-ring flex w-full items-center gap-3 rounded-[12px] px-2 py-2 text-left text-[15px] font-bold text-paper hover:bg-panel-2 [&>svg]:h-[30px] [&>svg]:w-[30px] [&>svg]:shrink-0 [&>svg]:rounded-[10px] [&>svg]:p-[6px] [&>svg]:bg-brass/10 [&>svg]:text-brass"
                   >
                     <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
                     My profile
@@ -531,7 +538,7 @@ export default function Layout({
                       setOpenMenu(null)
                       setSettingsOpen('home')
                     }}
-                    className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
+                    className="focus-ring flex w-full items-center gap-3 rounded-[12px] px-2 py-2 text-left text-[15px] font-bold text-paper hover:bg-panel-2 [&>svg]:h-[30px] [&>svg]:w-[30px] [&>svg]:shrink-0 [&>svg]:rounded-[10px] [&>svg]:p-[6px] [&>svg]:bg-brass/10 [&>svg]:text-brass"
                   >
                     <IconSettings className="h-[18px] w-[18px]" />
                     Settings
@@ -540,7 +547,7 @@ export default function Layout({
                     type="button"
                     role="menuitem"
                     onClick={signOut}
-                    className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-coral hover:bg-panel-2"
+                    className="focus-ring mt-2 flex w-full items-center gap-3 rounded-[12px] border-t border-line px-2 pb-2 pt-3 text-left text-[15px] font-bold text-coral hover:bg-panel-2 [&>svg]:h-[30px] [&>svg]:w-[30px] [&>svg]:shrink-0 [&>svg]:rounded-[10px] [&>svg]:bg-coral/10 [&>svg]:p-[6px]"
                   >
                     <IconLogout className="h-[18px] w-[18px]" />
                     Log out
@@ -550,6 +557,7 @@ export default function Layout({
             </div>
           </div>
         </div>
+        <div className="h-[3px] bg-[linear-gradient(90deg,#2456b0,#1d8f9c)]" aria-hidden="true" />
       </header>
 
       {/* Click-away layer for the account menu (the nav has its own). */}
@@ -566,7 +574,7 @@ export default function Layout({
               <img src="/mrikromov.jpg" alt="" className="h-[38px] w-[38px] rounded-xl object-cover" />
               <span className="flex flex-1 flex-col leading-tight">
                 <span className="text-[16px] font-semibold">IELTS with Mr Ikromov</span>
-                <span className="text-xs text-mist">{subtitle}</span>
+                <span className="text-xs font-bold text-mist">{subtitle}</span>
               </span>
               <button type="button" onClick={() => setMobileOpen(false)} className={ICON_BUTTON_CLASS} aria-label="Close menu">
                 <IconClose className="h-5 w-5" />
@@ -641,7 +649,8 @@ export default function Layout({
               <h1 className="font-brand text-[22px] font-semibold leading-tight tracking-[-0.02em] text-onband sm:text-[28px]">{pageTitle}</h1>
               {/* One line about the page (2026-11-01), set on the nav item. */}
               {activeItem?.subtitle && <p className="mt-1.5 max-w-3xl text-[15px] leading-relaxed text-onband-dim">{activeItem.subtitle}</p>}
-            </header>
+              <div className="h-[3px] bg-[linear-gradient(90deg,#2456b0,#1d8f9c)]" aria-hidden="true" />
+      </header>
           )}
           <div className="animate-fade-up">{children}</div>
         </div>

@@ -229,7 +229,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
   const [reloadKey, setReloadKey] = useState(0)
   const { data, error } = useTeacherOverview(reloadKey)
   const now = useMemo(() => new Date(), [])
-  const work = useLatestWork()
+  const work = useLatestWork(80)
   const [feedKey, setFeedKey] = useState('')
   const firstName = firstNameOf(profile?.full_name)
   const [confirmDialog, setConfirmDialog] = useState(null)
@@ -618,7 +618,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
 
       {/* Left column: short cards stacked so they sit next to the long
           hand-ins list instead of leaving empty space under it. */}
-      <div className="flex flex-col gap-6 lg:col-span-5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:order-last lg:col-span-12 lg:grid-cols-2">
       {/* FALLING BEHIND — by group */}
       <Card id="teacher-home-behind" className="flex scroll-mt-24 flex-col gap-3 p-6">
         <div className="flex items-baseline justify-between">
@@ -718,8 +718,8 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       {/* LATEST HAND-INS */}
       {/* On wide screens this card is exactly as tall as the left column and
           its list scrolls, so neither side leaves an empty gap. */}
-      <div className="lg:col-span-7 lg:h-0 lg:min-h-full">
-      <Card id="teacher-home-feed" className="flex scroll-mt-24 flex-col gap-4 p-6 lg:h-full">
+      <div className="lg:col-span-12">
+      <Card id="teacher-home-feed" className="flex scroll-mt-24 flex-col gap-4 p-6">
         <h2 className="font-brand text-[18px] font-semibold text-brass">Latest hand-ins</h2>
         {feedTabs.length > 0 && (
           <div role="tablist" aria-label="Where the work comes from" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line">
@@ -732,11 +732,11 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
           </div>
         )}
         {feedTab?.rows.length ? (
-          <ul className="-mr-2 flex flex-col pr-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            {feedTab.rows.slice(0, 30).map((s) => {
+          <ul className="-mr-2 grid max-h-[78vh] grid-cols-1 overflow-y-auto pr-2 lg:grid-cols-2 lg:gap-x-8 2xl:grid-cols-3">
+            {feedTab.rows.slice(0, 120).map((s) => {
               if (s.where) {
                 return (
-                  <li key={s.id} className="border-t border-line first:border-0">
+                  <li key={s.id} className="border-t border-line">
                     <div className="flex w-full items-center gap-3 px-1.5 py-2.5">
                       <Avatar person={s.person} size="h-9 w-9" />
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -757,7 +757,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
               }
               const skill = s.hw ? skillOfHomework(s.hw) : null
               return (
-                <li key={s.id} className="border-t border-line first:border-0">
+                <li key={s.id} className="border-t border-line">
                   <button
                     type="button"
                     onClick={() => s.group && onOpenGroup(s.group.id)}

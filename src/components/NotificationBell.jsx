@@ -332,17 +332,15 @@ export default function NotificationBell({ profile }) {
         className="
           focus-ring
           relative
-          w-9
-          h-9
-          rounded-[10px]
-          border
-          border-line
+          w-[42px]
+          h-[42px]
+          rounded-[14px]
           bg-panel-2
           flex
           items-center
           justify-center
           shrink-0
-          hover:border-brass/40
+          hover:bg-line
           transition-colors
         "
         title="Notifications"

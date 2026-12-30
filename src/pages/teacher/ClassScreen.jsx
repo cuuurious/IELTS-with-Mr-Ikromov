@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { weekStart } from '../../lib/homeworkTasks'
 import { fetchVoice } from '../../lib/speaking'
 import CommonMistakes from '../../components/teacher/CommonMistakes'
+import SpeakingSpinner from '../../components/practice/SpeakingSpinner'
+import LessonDecks from '../../components/teacher/LessonDecks'
 
 /*
  * CLASS SCREEN (2026-11-05). One page for the board in the lesson:
@@ -13,7 +15,10 @@ import CommonMistakes from '../../components/teacher/CommonMistakes'
  * Big text, full screen, keyboard arrows for next.
  */
 
+// 30 Dec 2026 (Jasur): the spinner first, then the group's lessons with their decks, then the older boards.
 const TABS = [
+  ['spinner', 'Spinner'],
+  ['lessons', 'Lessons and decks'],
   ['warmup', 'Warm-up'],
   ['race', 'Group race'],
   ['mistakes', 'Common mistakes'],
@@ -32,7 +37,7 @@ const shuffle = (a) => {
 export default function ClassScreen() {
   const [groups, setGroups] = useState([])
   const [gid, setGid] = useState('')
-  const [tab, setTab] = useState('warmup')
+  const [tab, setTab] = useState('spinner')
   const [full, setFull] = useState(false)
   const rootRef = useRef(null)
 
@@ -74,6 +79,8 @@ export default function ClassScreen() {
           {full ? 'Leave full screen' : 'Full screen'}
         </button>
       </div>
+      {tab === 'spinner' && <SpeakingSpinner board />}
+      {tab === 'lessons' && gid && <LessonDecks groupId={gid} />}
       {tab === 'warmup' && <WarmupBoard />}
       {tab === 'race' && <RaceBoard groupId={gid} />}
       {tab === 'mistakes' && gid && <CommonMistakes groupId={gid} days={14} big />}

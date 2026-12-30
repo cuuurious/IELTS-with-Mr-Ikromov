@@ -68,7 +68,7 @@ export const BOXES = [
       { title: 'More', note: 'Whole tests and extra practice', groups: [
         { key: 'smock', label: 'Full speaking mock', unit: 'minutes', icon: 'clip', blurb: 'The examiner reads every question. Parts 1, 2 and 3 you have not done, one AI band for the whole test.', mock: true, minutes: '14' },
         { key: 'full', label: 'Full speaking tests', unit: 'tests', icon: 'clip', blurb: 'Parts 1, 2 and 3 in one sitting, like the real test.', match: (k) => k === 'full' },
-        { key: 'spinner', label: 'Speaking spinner', unit: '', icon: 'spin', blurb: 'Spin for a random question and answer it at once.', soon: 'Soon' },
+        { key: 'spinner', label: 'Speaking spinner', unit: '', icon: 'spin', blurb: 'Spin for a random Part 1, 2 or 3 question and answer it on the clock.', spinner: true },
         { key: 'shadowing', label: 'Shadowing lab', unit: 'lessons', icon: 'play', blurb: 'Watch, listen and repeat after real speakers.', match: (k) => k === 'shadowing' },
       ] },
     ],

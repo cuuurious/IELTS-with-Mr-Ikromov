@@ -863,33 +863,62 @@ const deleteAccount = async () => {
             </>
           )}
 
-          {pane === 'account' && (
-            <>
-              <Card className="flex flex-col items-center gap-3 px-4 py-5">
-                {avatarBlock(96)}
-                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} className="focus-ring text-[15px] font-bold text-brass disabled:opacity-50">{avatarUploading ? 'Uploading…' : avatarUrl ? 'Change photo' : 'Set photo'}</button>
-                {bad(avatarError)}
-              </Card>
-              <form onSubmit={saveFullName}>
-                <Label>Full name</Label>
-                <div className="flex gap-2"><input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={80} className={field} placeholder="Your full name" /><button disabled={fullNameSaving} className={saveBtn}>{fullNameSaving ? 'Saving…' : 'Save'}</button></div>
-                <p className="px-1 pt-1.5 text-[12.5px] text-mist">Teachers and classmates see this name.</p>
-                {ok(fullNameMessage)}{bad(fullNameError)}
-              </form>
-              <form onSubmit={saveUsername}>
-                <Label>Username</Label>
-                <div className="flex gap-2"><input value={username} onChange={(e) => setUsername(e.target.value)} className={field} placeholder="username" /><button disabled={usernameSaving} className={saveBtn}>{usernameSaving ? 'Saving…' : 'Save'}</button></div>
-                <p className="px-1 pt-1.5 text-[12.5px] text-mist">You log in with this. Letters, numbers, dots and underscores only.</p>
-                {ok(usernameMessage)}{bad(usernameError)}
-              </form>
-              <form onSubmit={saveBio}>
-                <Label>Bio</Label>
-                <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} placeholder="A few words about you. Classmates see it on your profile." className={`${field} resize-none`} />
-                <div className="flex items-center justify-between px-1 pt-1.5"><span className="text-[12px] text-mist">{bio.length}/300</span><button disabled={bioSaving} className={saveBtn}>{bioSaving ? 'Saving…' : 'Save bio'}</button></div>
-                {ok(bioMessage)}{bad(bioError)}
-              </form>
-            </>
-          )}
+          {pane === 'account' && (() => {
+            const nameDirty = fullName.trim() !== (profile?.full_name || '')
+            const userDirty = username.trim().toLowerCase() !== (profile?.username || '').toLowerCase()
+            const bioDirty = bio.trim() !== (profile?.bio || '')
+            const pill = 'focus-ring shrink-0 rounded-full bg-brass px-3.5 py-1.5 text-[13px] font-extrabold text-onbrass transition hover:bg-brass-dim disabled:opacity-50'
+            const rowInput = 'focus-ring w-full min-w-0 bg-transparent py-1 text-[16px] font-semibold text-paper outline-none placeholder:font-normal placeholder:text-mist'
+            const note = 'px-4 pt-1.5 text-[12.5px] leading-snug text-mist'
+            return (
+              <>
+                {/* The photo is the first thing: press it to change it. */}
+                <div className="flex flex-col items-center gap-2 pb-1 pt-2">
+                  <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} aria-label={avatarUrl ? 'Change photo' : 'Set photo'} className="focus-ring group relative rounded-full disabled:opacity-60">
+                    {avatarBlock(104)}
+                    <span className="absolute bottom-0.5 right-0.5 flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-panel-2 bg-brass text-onbrass transition group-hover:scale-110"><Svg name="cam" size={17} /></span>
+                  </button>
+                  <p className="mt-1 text-[21px] font-extrabold leading-tight text-paper">{displayName}</p>
+                  <p className="-mt-1 text-[14px] font-semibold text-mist">{avatarUploading ? 'Uploading your photo…' : `@${profile?.username || 'username'}`}</p>
+                  {bad(avatarError)}
+                </div>
+
+                <div>
+                  <Card className="divide-y divide-line overflow-hidden">
+                    <form onSubmit={saveFullName} className="flex items-center gap-3 px-4 py-2.5">
+                      <label className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[12px] font-bold text-mist">Full name</span>
+                        <input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={80} className={rowInput} placeholder="Your full name" />
+                      </label>
+                      {nameDirty && <button disabled={fullNameSaving} className={pill}>{fullNameSaving ? 'Saving…' : 'Save'}</button>}
+                    </form>
+                    <form onSubmit={saveUsername} className="flex items-center gap-3 px-4 py-2.5">
+                      <label className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[12px] font-bold text-mist">Username</span>
+                        <span className="flex items-center"><span className="text-[16px] font-semibold text-mist">@</span><input value={username} onChange={(e) => setUsername(e.target.value)} className={rowInput} placeholder="username" /></span>
+                      </label>
+                      {userDirty && <button disabled={usernameSaving} className={pill}>{usernameSaving ? 'Saving…' : 'Save'}</button>}
+                    </form>
+                  </Card>
+                  <p className={note}>Teachers and classmates see your name. You log in with your username: letters, numbers, dots and underscores only.</p>
+                  <div className="px-4">{ok(fullNameMessage)}{bad(fullNameError)}{ok(usernameMessage)}{bad(usernameError)}</div>
+                </div>
+
+                <form onSubmit={saveBio}>
+                  <Card className="px-4 pb-2.5 pt-3">
+                    <span className="text-[12px] font-bold text-mist">Bio</span>
+                    <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} placeholder="A few words about you" className={`${rowInput} resize-none leading-relaxed`} />
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <span className={`text-[12px] font-bold tabular-nums ${bio.length > 270 ? 'text-coral' : 'text-mist'}`}>{300 - bio.length} left</span>
+                      {bioDirty && <button disabled={bioSaving} className={pill}>{bioSaving ? 'Saving…' : 'Save bio'}</button>}
+                    </div>
+                  </Card>
+                  <p className={note}>Classmates see it on your profile, for example your target, your school or what you enjoy.</p>
+                  <div className="px-4">{ok(bioMessage)}{bad(bioError)}</div>
+                </form>
+              </>
+            )
+          })()}
 
           {pane === 'notify' && (
             <>
