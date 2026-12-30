@@ -670,7 +670,8 @@ function Day({ group, started, goSetup, lessonNow }) {
   const [msg, setMsg] = useState('')
   const [open, setOpen] = useState(null)
   const [t1open, setT1open] = useState(null)
-  const [showWb, setShowWb] = useState(false)
+  // 30 Dec (Jasur): every Workbook part is always shown; no more hidden "9/9" column.
+  const showWb = true
   useEffect(() => {
     setRows(null)
     if (lessonNow) { setLesson(lessonNow); return }
@@ -724,16 +725,19 @@ function Day({ group, started, goSetup, lessonNow }) {
             <Tile n={st.filter((x) => x === 'locked').length} label="Not open yet" />
             <Tile n={avg == null ? '–' : `${avg}%`} label="Average progress of students who started" tone="text-brass" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-[13px] font-extrabold"><input type="checkbox" checked={showWb} onChange={(e) => setShowWb(e.target.checked)} className="h-4 w-4" />Show every Workbook part</label>
-          </div>
           <div className="overflow-x-auto rounded-[20px] border border-line bg-panel">
-            <table className="w-full min-w-[980px] text-left text-[12px] font-semibold">
+            <table className="w-full min-w-[1180px] text-left text-[12px] font-semibold">
               <thead className="text-mist">
+                <tr>
+                  <th className="sticky left-0 z-10 bg-panel" />
+                  <th colSpan={DAY_CLASS.length} className="px-1 pt-2 text-center"><span className="block rounded-lg bg-listening-tint py-1 text-[12px] font-extrabold text-listening">Class page</span></th>
+                  <th colSpan={TABLE_PARTS.workbook.length} className="border-l border-line px-1 pt-2 text-center"><span className="block rounded-lg bg-writing-tint py-1 text-[12px] font-extrabold text-writing">Workbook (homework): {PARTS_OF.workbook.length} required parts</span></th>
+                  <th colSpan={2} />
+                </tr>
                 <tr className="border-b border-line">
                   <th className="sticky left-0 z-10 bg-panel p-2 text-[12px]">Student</th>
                   {DAY_CLASS.map((p) => <th key={p} className={`p-1 text-center text-[11px] leading-tight ${isOptionalPart('class', p) ? 'text-speaking' : ''}`} title={p === 't1' ? 'Writing Task 1: Introduction and Overview' : partLabel('class', p)}>{DAY_HEAD[p]}{isOptionalPart('class', p) && <span className="block text-[10px]">(opt.)</span>}</th>)}
-                  {showWb ? TABLE_PARTS.workbook.map((p, i) => <th key={`w${p}`} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel('workbook', p)}>WB {shortName('workbook', p)}</th>)
+                  {showWb ? TABLE_PARTS.workbook.map((p, i) => <th key={`w${p}`} className={`p-1 text-center text-[11px] leading-tight ${i === 0 ? 'border-l border-line' : ''}`} title={partLabel('workbook', p)}>{shortName('workbook', p)}</th>)
                     : <th className="border-l border-line p-1 text-center text-[11px]" title="Workbook: the 9 required parts">Work&shy;book</th>}
                   <th className="p-2">Lesson progress</th><th className="p-2">Status</th>
                 </tr>
@@ -748,7 +752,7 @@ function Day({ group, started, goSetup, lessonNow }) {
                       const c = r.cells?.[`workbook.${p}`]
                       return <td key={`w${p}`} className={`p-0.5 text-center ${i === 0 ? 'border-l border-line' : ''}`}><button type="button" onClick={() => (p === 't1' ? setT1open(r) : setOpen({ r, k: 'workbook', p }))} className={`h-8 w-full min-w-[44px] rounded-xl ${tone(c)}`}>{cellText('workbook', p, c) || '·'}</button></td>
                     }) : <td className="border-l border-line p-2 text-center font-extrabold">{wbDone(r)}/{PARTS_OF.workbook.length}</td>}
-                    <td className="p-2"><div className="flex items-center gap-2"><div className="h-2 w-24 overflow-hidden rounded-full bg-panel-2"><i className="block h-full rounded-full bg-brass" style={{ width: `${pct}%` }} /></div><b className="w-9 text-right">{pct}%</b></div></td>
+                    <td className="p-2"><div className="flex items-center gap-2"><div className="h-2 w-16 overflow-hidden rounded-full bg-panel-2"><i className="block h-full rounded-full bg-brass" style={{ width: `${pct}%` }} /></div><b className="w-9 text-right">{pct}%</b></div></td>
                     <td className="p-2"><span className={`whitespace-nowrap rounded-xl px-2 py-1 text-[11px] font-extrabold ${ROW_STATE[s][1]}`}>{ROW_STATE[s][0]}</span></td>
                   </tr>)
               })}</tbody>

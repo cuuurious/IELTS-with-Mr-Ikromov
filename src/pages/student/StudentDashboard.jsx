@@ -706,7 +706,7 @@ const messageId = linkParts[2] || null
           { key: 'homework', label: 'Homework', icon: IconHomework },
           { key: 'books', label: 'Practice Bank', icon: IconBooks, hideTitle: true, subtitle: 'Six boxes: Reading, Listening, Writing, Speaking, Vocabulary and Grammar.' },
           ...(inCourse ? [{ key: 'pcourse', label: 'Intensive IELTS', icon: IconBooks, subtitle: '20 lessons, one new lesson every working day.' }] : []),
-          ...(inFoundation ? [{ key: 'fcourse', label: 'IELTS Foundation', icon: IconBooks, subtitle: '36 lessons in 3 months: class page and Workbook.' }] : []),
+          ...(inFoundation ? [{ key: 'fcourse', label: 'IELTS Foundation', icon: IconBooks, hideTitle: true, subtitle: '36 lessons in 3 months: class page and Workbook.' }] : []),
           { key: 'progress', label: 'My progress', icon: IconProgress },
         ],
       },

@@ -119,8 +119,11 @@ export default function FoundationCoursePage({ user, profile }) {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {tab !== 'map' && <BackButton onDark onClick={() => setTab('map')}>Back to the map</BackButton>}
-              <button type="button" onClick={() => setCorner(true)} className="focus-ring h-9 rounded-xl bg-saffron px-3.5 text-[13px] font-extrabold text-onsaffron">{B.name}'s market: feed and dress</button>
-              <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-9 rounded-xl px-3.5 text-[13px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
+              {/* 30 Dec (Jasur could not find the lessons): today's lesson opens from the top, the map is below. */}
+              <button type="button" onClick={() => setWinLesson(mapToday)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron">Open Lesson {mapToday}</button>
+              <button type="button" onClick={() => document.getElementById('fc-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">All 36 lessons</button>
+              <button type="button" onClick={() => setCorner(true)} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">{B.name}'s market</button>
+              <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-11 rounded-[14px] px-4 text-[14px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
             </div>
           </div>
           {/* 30 Dec (Jasur): the buddy greets the student at the top, not only on the map. Tap it for the market. */}
@@ -154,7 +157,7 @@ export default function FoundationCoursePage({ user, profile }) {
           <FoundationProgress />
         </div>
       ) : tab === 'map' && pref ? (
-        <div className="flex flex-col gap-4">
+        <div id="fc-map" className="flex scroll-mt-24 flex-col gap-4">
           {error && <p className="rounded-[14px] bg-urgent-tint p-3 text-sm font-semibold">{error}</p>}
           {!path && !error && <p className="text-sm font-semibold text-mist">Loading…</p>}
           {path && path.length === 0 && <p className="rounded-[20px] border border-line p-5 text-sm font-semibold">Your Foundation course has not started yet. Your teacher will open it when your group begins.</p>}
