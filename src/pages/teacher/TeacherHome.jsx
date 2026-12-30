@@ -2,12 +2,11 @@ import CoursesPracticeToday from '../../components/teacher/CoursesPracticeToday'
 import { useLatestWork } from '../../components/teacher/latestWork'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { skillOfHomework, formatDue, isSameDay } from '../../lib/skills'
+import { formatDue, isSameDay } from '../../lib/skills'
 import { groupBadge, groupColour, groupDisplayName } from '../../lib/groupLook'
 import { fetchAll } from '../../lib/fetchAll'
 import { notifyUsers } from '../../lib/notify'
 import { firstNameOf } from '../../lib/names'
-import { SkillIcon } from '../../components/SkillArt'
 import ConfirmModal from '../../components/ConfirmModal'
 
 /*
@@ -401,7 +400,6 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       { key: 'bank', label: 'Practice Bank', rows: work.filter((r) => r.src === 'bank') },
     ].filter((t) => t.rows.length)
   }, [model, work])
-  const feedTab = feedTabs.find((t) => t.key === feedKey) || feedTabs[0]
 
   const remind = (hw, missing) => {
     if (!missing.length) return
@@ -715,146 +713,129 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       {/* Word practice card removed 30 Dec: Word Lists left the menu. */}
       </div>
 
-      {/* LATEST HAND-INS */}
-      {/* On wide screens this card is exactly as tall as the left column and
-          its list scrolls, so neither side leaves an empty gap. */}
+      {/* WHO IS WORKING — a live activity feed (30 Dec 2026, Jasur: "I need
+          to know whether students are working"). Everything students hand
+          in, from every course and homework, newest first, one line each.
+          Lines from one student close together in time fold into one line.
+          The tabs only filter where the work came from. */}
       <div className="lg:col-span-12">
       <Card id="teacher-home-feed" className="flex scroll-mt-24 flex-col gap-4 p-6">
-        <h2 className="font-brand text-[18px] font-semibold text-brass">Latest hand-ins</h2>
-        {feedTabs.length > 0 && (
-          <div role="tablist" aria-label="Where the work comes from" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line">
-            {feedTabs.map((t) => (
-              <button key={t.key} type="button" role="tab" aria-selected={t.key === feedTab.key} onClick={() => setFeedKey(t.key)}
-                className={`focus-ring shrink-0 border-b-[3px] px-3 pb-2 pt-1 text-[14px] font-extrabold ${t.key === feedTab.key ? 'border-brass text-brass' : 'border-transparent text-mist hover:text-paper'}`}>
-                {t.label} <span className="font-semibold text-mist">{t.rows.length}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {feedTab?.rows.length ? (() => {
-          // One row per student (30 Dec 2026): their name once, then every
-          // part they finished as a small chip with its mark, newest first.
-          const people = []
-          const byKey = new Map()
-          for (const s of feedTab.rows.slice(0, 200)) {
-            const key = s.person?.id || s.person?.full_name || s.id
-            let p = byKey.get(key)
-            if (!p) { p = { key, person: s.person, items: [], latest: s.at || s.submitted_at, group: s.group }; byKey.set(key, p); people.push(p) }
-            p.items.push(s)
+        {(() => {
+          const all = feedTabs.flatMap((t) => t.rows.map((r) => ({ ...r, src: r.src || t.key, srcLabel: t.label })))
+          const seen = new Set()
+          const everything = all.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+            .sort((a, b) => new Date(b.at || b.submitted_at) - new Date(a.at || a.submitted_at))
+          const tabsAll = everything.length ? [{ key: 'all', label: 'Everyone', rows: everything }, ...feedTabs] : feedTabs
+          const cur = tabsAll.find((t) => t.key === feedKey) || tabsAll[0]
+          const ms = (r) => new Date(r.at || r.submitted_at).getTime()
+          const nowMs = new Date(now).getTime()
+          const people = (since) => new Set(everything.filter((r) => nowMs - ms(r) < since).map((r) => r.person?.id || r.sid || r.student_id)).size
+          const hour = people(3600e3)
+          const today = people(86400e3)
+
+          // Fold: same student, under 45 minutes apart, into one line.
+          const lines = []
+          for (const r of (cur?.rows || []).slice(0, 300)) {
+            const who = r.person?.id || r.sid || r.student_id || r.id
+            const last = lines[lines.length - 1]
+            if (last && last.who === who && ms(last.items[last.items.length - 1]) - ms(r) < 45 * 60e3) last.items.push(r)
+            else lines.push({ who, person: r.person, group: r.group, items: [r] })
           }
-          // Course tabs (Foundation groups, Intensive IELTS): a table,
-          // one row per student and one column per part, so a whole class can
-          // be read at a glance (30 Dec 2026, Jasur: the chip rows were hard
-          // to scan). Homework and Practice Bank keep the chip rows below: each
-          // item has its own title, so columns would not line up.
-          if (feedTab.key.startsWith('f:') || feedTab.key === 'intensive') {
-            const partName = (s) => String(s.what || 'Work').replace(/\s*\((workbook|class)\)\s*$/i, '').trim()
-            const counts = new Map()
-            people.forEach((p) => {
-              const seen = new Set()
-              p.items.forEach((s) => { const n = partName(s); if (!seen.has(n)) { seen.add(n); counts.set(n, (counts.get(n) || 0) + 1) } })
-            })
-            const cols = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n)
-            // Green for strong work, amber for middling, red for weak: 85%+ or band 7+, 65%+ or band 5.5+.
-            const markLook = (mark) => {
-              const m = String(mark || '')
-              const pct = m.match(/(\d+)\s*%/)
-              const band = m.match(/band\s*([\d.]+)/i)
-              const good = pct ? +pct[1] >= 85 : band ? +band[1] >= 7 : null
-              const ok = pct ? +pct[1] >= 65 : band ? +band[1] >= 5.5 : null
-              if (good === null) return 'text-paper'
-              return good ? 'bg-[#3a9d5d]/15 text-[#2f8a4f]' : ok ? 'bg-[#e6a33a]/15 text-[#b77a14]' : 'bg-[#d0567a]/15 text-[#c0436a]'
-            }
-            const lessonOf = (p) => {
-              const m = String(p.items[0]?.where || '').match(/lesson\s*(\d+)/i)
-              return m ? m[1] : null
-            }
-            return (
-              <div className="-mx-6 max-h-[78vh] overflow-auto border-t border-line">
-                <table className="w-full min-w-max border-separate border-spacing-0 text-[13.5px]">
-                  <thead>
-                    <tr>
-                      <th className="sticky left-0 top-0 z-20 bg-panel px-6 py-2.5 text-left text-[12.5px] font-bold text-mist">Student</th>
-                      <th className="sticky top-0 z-10 bg-panel px-3 py-2.5 text-center text-[12.5px] font-bold text-mist">Lesson</th>
-                      {cols.map((c) => (
-                        <th key={c} className="sticky top-0 z-10 whitespace-nowrap bg-panel px-3 py-2.5 text-center text-[12.5px] font-bold text-mist">{c}</th>
-                      ))}
-                      <th className="sticky top-0 z-10 bg-panel px-6 py-2.5 text-right text-[12.5px] font-bold text-mist">Last</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {people.map((p, i) => {
-                      const byPart = new Map()
-                      p.items.forEach((s) => { const n = partName(s); if (!byPart.has(n)) byPart.set(n, s) })
-                      const zebra = i % 2 ? 'bg-panel-2/40' : 'bg-panel'
-                      return (
-                        <tr key={p.key} className="group/row">
-                          <td className={`sticky left-0 z-[5] border-t border-line px-6 py-2 ${zebra} group-hover/row:bg-panel-2`}>
-                            <button type="button" onClick={() => p.group && onOpenGroup(p.group.id)} disabled={!p.group}
-                              className="focus-ring flex min-w-0 items-center gap-2.5 rounded-lg text-left disabled:cursor-default">
-                              <Avatar person={p.person} size="h-8 w-8" />
-                              <span className="max-w-[190px] truncate font-semibold text-paper">{p.person?.full_name || 'A student'}</span>
-                            </button>
-                          </td>
-                          <td className={`border-t border-line px-3 py-2 text-center font-semibold text-paper-dim ${zebra} group-hover/row:bg-panel-2`}>{lessonOf(p) || '–'}</td>
-                          {cols.map((c) => {
-                            const s = byPart.get(c)
-                            return (
-                              <td key={c} className={`border-t border-line px-3 py-2 text-center ${zebra} group-hover/row:bg-panel-2`} title={s ? `${s.what}, ${timeAgo(s.at, now)}` : undefined}>
-                                {s ? <b className={`inline-block min-w-[52px] rounded-lg px-2 py-0.5 font-brand text-[13px] ${markLook(s.mark)}`}>{s.mark || '✓'}</b> : <span className="text-line">–</span>}
-                              </td>
-                            )
-                          })}
-                          <td className={`whitespace-nowrap border-t border-line px-6 py-2 text-right text-[12.5px] text-mist ${zebra} group-hover/row:bg-panel-2`}>{timeAgo(p.latest, now)}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )
+          const shown = lines.slice(0, 60)
+
+          const dayOf = (t) => {
+            const d = new Date(t), n = new Date(now)
+            const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400e3)
+            return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })
           }
+          const fresh = (r) => nowMs - ms(r) < 15 * 60e3
+
+          const markLook = (mark) => {
+            const m = String(mark || '')
+            const pct = m.match(/(\d+)\s*%/)
+            const band = m.match(/band\s*([\d.]+)/i)
+            const good = pct ? +pct[1] >= 85 : band ? +band[1] >= 7 : null
+            const ok = pct ? +pct[1] >= 65 : band ? +band[1] >= 5.5 : null
+            if (good === null) return 'text-mist'
+            return good ? 'text-[#2f9a55]' : ok ? 'text-[#c0841c]' : 'text-[#c8456c]'
+          }
+          const partOf = (s) => {
+            if (s.where) return { name: String(s.what || 'Work').replace(/\s*\((workbook|class)\)\s*$/i, ''), mark: s.mark }
+            return { name: s.hw?.title || 'Homework', mark: s.ai_status === 'done' ? 'AI checked' : 'handed in' }
+          }
+          const placeOf = (L) => {
+            const s = L.items[0]
+            return s.where || (s.hw ? `Homework, ${groupDisplayName(L.group?.name) || 'group'}` : groupDisplayName(L.group?.name))
+          }
+
+          let lastDay = ''
           return (
-            <ul className="-mr-2 flex max-h-[78vh] flex-col gap-2 overflow-y-auto pr-2">
-              {people.map((p) => {
-                const first = p.items[0]
-                const where = first.where || groupDisplayName(p.group?.name)
-                return (
-                  <li key={p.key} className="grid gap-x-5 gap-y-2.5 rounded-[18px] bg-panel-2/60 px-4 py-3.5 md:grid-cols-[250px_minmax(0,1fr)]">
-                    <button type="button" onClick={() => p.group && onOpenGroup(p.group.id)} disabled={!p.group}
-                      className="focus-ring flex min-w-0 items-center gap-3 rounded-xl text-left disabled:cursor-default">
-                      <Avatar person={p.person} size="h-10 w-10" />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-[15px] font-bold">{p.person?.full_name || 'A student'}</span>
-                        <span className="truncate text-[13px] text-mist">
-                          {p.items.length} {p.items.length === 1 ? 'part' : 'parts'} · {timeAgo(p.latest, now)}
-                        </span>
-                        {where && <span className="truncate text-[12.5px] text-mist">{where}</span>}
-                      </span>
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-brand text-[18px] font-semibold text-brass">Who is working</h2>
+                  <p className="mt-1 text-[14px] text-paper-dim">
+                    {hour > 0 && <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-[#3a9d5d] align-middle" aria-hidden="true" />}
+                    <b className="text-paper">{hour}</b> {hour === 1 ? 'student' : 'students'} in the last hour, <b className="text-paper">{today}</b> in the last 24 hours.
+                  </p>
+                </div>
+              </div>
+
+              {tabsAll.length > 1 && (
+                <div role="tablist" aria-label="Where the work comes from" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line">
+                  {tabsAll.map((t) => (
+                    <button key={t.key} type="button" role="tab" aria-selected={t.key === cur.key} onClick={() => setFeedKey(t.key)}
+                      className={`focus-ring shrink-0 border-b-[3px] px-3 pb-2 pt-1 text-[14px] font-extrabold ${t.key === cur.key ? 'border-brass text-brass' : 'border-transparent text-mist hover:text-paper'}`}>
+                      {t.label}
                     </button>
-                    <div className="flex flex-wrap content-center gap-1.5">
-                      {p.items.map((s) => {
-                        const label = s.where ? s.what : (s.hw?.title || 'Homework')
-                        const mark = s.where ? s.mark : (s.ai_status === 'done' ? 'AI checked' : 'Handed in')
-                        const tone = s.where ? s.tone : (s.ai_status === 'done' ? 'listening' : 'mist')
-                        return (
-                          <span key={s.id} title={`${label}, ${timeAgo(s.at || s.submitted_at, now)}`}
-                            className="inline-flex max-w-full items-center gap-2 rounded-[11px] bg-panel px-2.5 py-1.5 text-[13px]">
-                            {!s.where && s.hw && (() => { const sk = skillOfHomework(s.hw); return sk ? <SkillIcon skill={sk.key} className={`h-3.5 w-3.5 shrink-0 ${sk.key === 'general' ? '' : sk.text}`} /> : null })()}
-                            <span className="max-w-[170px] truncate font-medium">{label}</span>
-                            {mark && <b className={`shrink-0 font-brand text-[12.5px] text-${tone}`}>{mark}</b>}
+                  ))}
+                </div>
+              )}
+
+              {shown.length ? (
+                <ol className="-mr-2 flex max-h-[70vh] flex-col overflow-y-auto pr-2">
+                  {shown.map((L, i) => {
+                    const first = L.items[0]
+                    const day = dayOf(ms(first))
+                    const head = day !== lastDay ? day : null
+                    lastDay = day
+                    const parts = L.items.map(partOf)
+                    return (
+                      <li key={`${L.who}-${i}`}>
+                        {head && <div className="sticky top-0 z-[1] bg-panel pb-1.5 pt-3 text-[13px] font-bold text-mist">{head}</div>}
+                        <button type="button" onClick={() => L.group && onOpenGroup(L.group.id)} disabled={!L.group}
+                          className="focus-ring flex w-full items-start gap-3 rounded-[14px] px-2 py-2.5 text-left transition hover:bg-panel-2 disabled:cursor-default">
+                          <span className="relative shrink-0">
+                            <Avatar person={L.person} size="h-10 w-10" />
+                            {fresh(first) && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--color-panel)] bg-[#3a9d5d]" aria-label="Working now" />}
                           </span>
-                        )
-                      })}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline justify-between gap-3">
+                              <span className="truncate text-[15px] font-bold text-paper">{L.person?.full_name || 'A student'}</span>
+                              <span className={`shrink-0 text-[12.5px] ${fresh(first) ? 'font-bold text-[#2f9a55]' : 'text-mist'}`}>{fresh(first) ? 'now' : timeAgo(first.at || first.submitted_at, now)}</span>
+                            </span>
+                            <span className="block text-[14px] leading-snug text-paper-dim">
+                              {parts.slice(0, 6).map((pt, k) => (
+                                <span key={k}>
+                                  {k > 0 && ', '}
+                                  {pt.name}{pt.mark && <> <b className={`font-semibold ${markLook(pt.mark)}`}>{pt.mark}</b></>}
+                                </span>
+                              ))}
+                              {parts.length > 6 && <span className="text-mist">, and {parts.length - 6} more</span>}
+                            </span>
+                            {placeOf(L) && <span className="block truncate text-[12.5px] text-mist">{placeOf(L)}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              ) : (
+                <p className="text-sm text-mist">Nothing handed in yet. Work appears here the moment a student sends it.</p>
+              )}
+            </>
           )
-        })() : (
-          <p className="text-sm text-mist">Hand-ins will appear here as students send their work.</p>
-        )}
+        })()}
       </Card>
       </div>
 
