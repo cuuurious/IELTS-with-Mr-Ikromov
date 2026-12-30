@@ -6,6 +6,7 @@ import {
 } from '../../lib/fcourse'
 import { groupColour } from '../../lib/groupLook'
 import AcceptAnswers from '../../components/foundation/AcceptAnswers'
+import { deckViewerUrl, DeckViewer } from '../../components/teacher/LessonDecks'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
 
 /*
@@ -1128,13 +1129,10 @@ function Decks({ sched, groupName }) {
   }, [month])
   const open = async (n, kind) => {
     setBusy(`${n}:${kind}`); setMsg('')
-    const name = `IELTS Foundation ${kind === 'class' ? '' : 'Workbook '}Month ${Math.ceil(n / 12)} Lesson ${n}.pptx`
-    const { data, error } = await supabase.storage.from('fcourse').createSignedUrl(deckPath(n, kind), 900, { download: name })
+    try { setViewer({ n, kind, url: await deckViewerUrl(n, kind), title: `Lesson ${n}, ${kind === 'class' ? 'class deck' : 'Workbook deck'}` }) } catch (e) { setMsg(`Could not open the deck of lesson ${n}: ${e.message}`) }
     setBusy('')
-    if (error || !data?.signedUrl) { setMsg(`Could not open the deck of lesson ${n}: ${error?.message || 'try again'}`); return }
-    const a = document.createElement('a'); a.href = data.signedUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove()
-    setMsg(`Lesson ${n} (${kind === 'class' ? 'class' : 'Workbook'}) is downloading. Open the file in PowerPoint and press F5 to show it on the screen.`)
   }
+  const [viewer, setViewer] = useState(null)
   const Btn = ({ n, kind, label }) => {
     const size = have?.[`${n}:${kind}`]
     return size === undefined
@@ -1143,7 +1141,7 @@ function Decks({ sched, groupName }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm font-semibold text-mist">Teacher only. A deck downloads to your computer (videos and audio inside the deck keep working). Open it in PowerPoint and press F5 to show it on the screen. The link stops working after 15 minutes.</p>
+      <p className="text-sm font-semibold text-mist">Teacher only. A deck opens right here in the PowerPoint viewer; press Full screen to show it to the class. If a video inside a slide does not play, press Download and open it in PowerPoint.</p>
       {today.length > 0 && (
         <div className="grid gap-2">
           {today.map((d) => (
@@ -1168,6 +1166,7 @@ function Decks({ sched, groupName }) {
         ))}
       </div>
       {msg && <p className="text-sm font-extrabold text-paper">{msg}</p>}
+      {viewer && <DeckViewer deck={viewer} onClose={() => setViewer(null)} />}
     </div>
   )
 }

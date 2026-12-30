@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { courseState } from '../../lib/fcourse'
 
@@ -10,7 +10,43 @@ import { courseState } from '../../lib/fcourse'
 export const deckPath = (n, kind) => `lesson-${String(n).padStart(2, '0')}/deck-${kind}.pptx`
 export const deckName = (n, kind) => `IELTS Foundation ${kind === 'class' ? '' : 'Workbook '}Month ${Math.ceil(n / 12)} Lesson ${n}.pptx`
 
-// One place that opens a deck, so every deck button on the site works the same way.
+// Decks open inside the site in Microsoft's free PowerPoint viewer (Jasur chose this 30 Dec 2026). The viewer
+// fetches the deck through a private link that stops working after 15 minutes.
+export async function deckViewerUrl(n, kind) {
+  const { data, error } = await supabase.storage.from('fcourse').createSignedUrl(deckPath(n, kind), 900)
+  if (error || !data?.signedUrl) throw new Error(error?.message || 'try again')
+  return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(data.signedUrl)}`
+}
+
+// The full-screen deck window. Esc or Close shuts it; Download keeps the old way for PowerPoint itself.
+export function DeckViewer({ deck, onClose }) {
+  const [full, setFull] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose() }
+    const onFs = () => setFull(Boolean(document.fullscreenElement))
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFs) }
+  }, [onClose])
+  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen?.())
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label={deck.title} className="fixed inset-0 z-[80] flex flex-col bg-[#0f1a33]">
+      {!full && (
+        <div className="flex shrink-0 items-center gap-2 px-4 py-2.5 text-white">
+          <b className="min-w-0 flex-1 truncate text-[16px]">{deck.title}</b>
+          <button type="button" onClick={toggleFull} className="focus-ring h-10 rounded-[12px] bg-saffron px-4 text-[14px] font-extrabold text-onsaffron">Full screen</button>
+          <button type="button" onClick={() => openDeck(deck.n, deck.kind).catch(() => {})} className="focus-ring h-10 rounded-[12px] border-2 border-white/40 px-4 text-[14px] font-extrabold text-white hover:bg-white/10">Download</button>
+          <button type="button" onClick={onClose} className="focus-ring h-10 rounded-[12px] bg-white/10 px-4 text-[14px] font-extrabold text-white hover:bg-white/20">Close</button>
+        </div>
+      )}
+      <iframe title={deck.title} src={deck.url} className="min-h-0 w-full flex-1 border-0 bg-black" allowFullScreen />
+      {full && <button type="button" onClick={toggleFull} className="focus-ring absolute right-3 top-3 rounded-[10px] bg-black/50 px-3 py-1.5 text-[13px] font-bold text-white opacity-40 hover:opacity-100">Exit full screen</button>}
+    </div>
+  )
+}
+
+// Download a deck to open it in PowerPoint itself.
 export async function openDeck(n, kind) {
   const name = deckName(n, kind)
   const { data, error } = await supabase.storage.from('fcourse').createSignedUrl(deckPath(n, kind), 900, { download: name })
@@ -92,9 +128,10 @@ export default function LessonDecks({ groupId }) {
     return () => { off = true }
   }, [month])
 
+  const [viewer, setViewer] = useState(null)
   const open = async (n, kind) => {
     setBusy(`${n}:${kind}`); setMsg('')
-    try { setMsg(await openDeck(n, kind)) } catch (e) { setMsg(`Could not open lesson ${n}: ${e.message}`) }
+    try { setViewer({ n, kind, url: await deckViewerUrl(n, kind), title: `Lesson ${n}, ${kind === 'class' ? 'class deck' : 'Workbook deck'}` }) } catch (e) { setMsg(`Could not open lesson ${n}: ${e.message}`) }
     setBusy('')
   }
 
@@ -165,6 +202,7 @@ export default function LessonDecks({ groupId }) {
       <p className="text-[14px] font-semibold text-mist">
         {now == null ? 'Finding where this group is…' : now ? `This group is on lesson ${now} today. Press any lesson on the road or in the list to open its decks.` : 'This group has not started the Foundation course yet. Press any lesson to open its decks.'}
       </p>
+      {viewer && <DeckViewer deck={viewer} onClose={() => setViewer(null)} />}
     </div>
   )
 }
