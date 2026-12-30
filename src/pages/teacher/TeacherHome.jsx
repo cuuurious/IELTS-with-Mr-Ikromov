@@ -742,6 +742,78 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
             if (!p) { p = { key, person: s.person, items: [], latest: s.at || s.submitted_at, group: s.group }; byKey.set(key, p); people.push(p) }
             p.items.push(s)
           }
+          // Course tabs (Foundation groups, Intensive IELTS): a table,
+          // one row per student and one column per part, so a whole class can
+          // be read at a glance (30 Dec 2026, Jasur: the chip rows were hard
+          // to scan). Homework and Practice Bank keep the chip rows below: each
+          // item has its own title, so columns would not line up.
+          if (feedTab.key.startsWith('f:') || feedTab.key === 'intensive') {
+            const partName = (s) => String(s.what || 'Work').replace(/\s*\((workbook|class)\)\s*$/i, '').trim()
+            const counts = new Map()
+            people.forEach((p) => {
+              const seen = new Set()
+              p.items.forEach((s) => { const n = partName(s); if (!seen.has(n)) { seen.add(n); counts.set(n, (counts.get(n) || 0) + 1) } })
+            })
+            const cols = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n)
+            // Green for strong work, amber for middling, red for weak: 85%+ or band 7+, 65%+ or band 5.5+.
+            const markLook = (mark) => {
+              const m = String(mark || '')
+              const pct = m.match(/(\d+)\s*%/)
+              const band = m.match(/band\s*([\d.]+)/i)
+              const good = pct ? +pct[1] >= 85 : band ? +band[1] >= 7 : null
+              const ok = pct ? +pct[1] >= 65 : band ? +band[1] >= 5.5 : null
+              if (good === null) return 'text-paper'
+              return good ? 'bg-[#3a9d5d]/15 text-[#2f8a4f]' : ok ? 'bg-[#e6a33a]/15 text-[#b77a14]' : 'bg-[#d0567a]/15 text-[#c0436a]'
+            }
+            const lessonOf = (p) => {
+              const m = String(p.items[0]?.where || '').match(/lesson\s*(\d+)/i)
+              return m ? m[1] : null
+            }
+            return (
+              <div className="-mx-6 max-h-[78vh] overflow-auto border-t border-line">
+                <table className="w-full min-w-max border-separate border-spacing-0 text-[13.5px]">
+                  <thead>
+                    <tr>
+                      <th className="sticky left-0 top-0 z-20 bg-panel px-6 py-2.5 text-left text-[12.5px] font-bold text-mist">Student</th>
+                      <th className="sticky top-0 z-10 bg-panel px-3 py-2.5 text-center text-[12.5px] font-bold text-mist">Lesson</th>
+                      {cols.map((c) => (
+                        <th key={c} className="sticky top-0 z-10 whitespace-nowrap bg-panel px-3 py-2.5 text-center text-[12.5px] font-bold text-mist">{c}</th>
+                      ))}
+                      <th className="sticky top-0 z-10 bg-panel px-6 py-2.5 text-right text-[12.5px] font-bold text-mist">Last</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {people.map((p, i) => {
+                      const byPart = new Map()
+                      p.items.forEach((s) => { const n = partName(s); if (!byPart.has(n)) byPart.set(n, s) })
+                      const zebra = i % 2 ? 'bg-panel-2/40' : 'bg-panel'
+                      return (
+                        <tr key={p.key} className="group/row">
+                          <td className={`sticky left-0 z-[5] border-t border-line px-6 py-2 ${zebra} group-hover/row:bg-panel-2`}>
+                            <button type="button" onClick={() => p.group && onOpenGroup(p.group.id)} disabled={!p.group}
+                              className="focus-ring flex min-w-0 items-center gap-2.5 rounded-lg text-left disabled:cursor-default">
+                              <Avatar person={p.person} size="h-8 w-8" />
+                              <span className="max-w-[190px] truncate font-semibold text-paper">{p.person?.full_name || 'A student'}</span>
+                            </button>
+                          </td>
+                          <td className={`border-t border-line px-3 py-2 text-center font-semibold text-paper-dim ${zebra} group-hover/row:bg-panel-2`}>{lessonOf(p) || '–'}</td>
+                          {cols.map((c) => {
+                            const s = byPart.get(c)
+                            return (
+                              <td key={c} className={`border-t border-line px-3 py-2 text-center ${zebra} group-hover/row:bg-panel-2`} title={s ? `${s.what}, ${timeAgo(s.at, now)}` : undefined}>
+                                {s ? <b className={`inline-block min-w-[52px] rounded-lg px-2 py-0.5 font-brand text-[13px] ${markLook(s.mark)}`}>{s.mark || '✓'}</b> : <span className="text-line">–</span>}
+                              </td>
+                            )
+                          })}
+                          <td className={`whitespace-nowrap border-t border-line px-6 py-2 text-right text-[12.5px] text-mist ${zebra} group-hover/row:bg-panel-2`}>{timeAgo(p.latest, now)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
           return (
             <ul className="-mr-2 flex max-h-[78vh] flex-col gap-2 overflow-y-auto pr-2">
               {people.map((p) => {
