@@ -2967,7 +2967,7 @@ export default function Chat({
                             e.stopPropagation()
                             toggleReaction(m, reaction)
                           }}
-                          className={`focus-ring inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
+                          className={`focus-ring inline-flex items-center gap-1 ${(reactions[m.id] || []).some((r) => r.reaction === reaction && Date.now() - new Date(r.created_at).getTime() < 4000) ? 'reaction-chip' : ''} rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
                             mineReaction
                               ? 'border-brass/40 bg-brass/10 text-paper'
                               : 'border-line bg-panel text-paper-dim hover:text-paper'

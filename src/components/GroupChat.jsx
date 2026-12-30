@@ -2727,7 +2727,7 @@ export default function GroupChat({
                               reaction
                             )
                           }}
-                          className={`focus-ring inline-flex items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
+                          className={`focus-ring inline-flex items-center gap-1 ${(reactions[message.id] || []).some((r) => r.reaction === reaction && Date.now() - new Date(r.created_at).getTime() < 4000) ? 'reaction-chip' : ''} rounded-full border py-0.5 pl-1 pr-2 text-[13px] font-semibold transition-colors ${
                             hasReaction(
                               message.id,
                               reaction
