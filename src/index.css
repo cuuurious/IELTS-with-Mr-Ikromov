@@ -2169,3 +2169,75 @@ html[data-theme='light'] .uk-backdrop::before { background-color: #2456b0; opaci
 /* Sign-in halves scroll on their own without a visible bar (2026-11-02). */
 .auth-scroll { scrollbar-width: none; }
 .auth-scroll::-webkit-scrollbar { display: none; }
+
+/* =========================================================
+   CHAT THEMES (30 Dec 2026, Jasur): Telegram-style wallpapers
+   and bubbles. Set data-chat-theme on the chat pane; "auto"
+   follows the site (Day in light mode, Night in dark mode).
+   Bubbles re-point --color-brass/--color-onbrass locally so
+   voice notes, files and replies inside them match.
+   ========================================================= */
+[data-chat-theme] {
+  --cw-doodle-blue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='150' fill='none' stroke='%232456b0' stroke-opacity='.17' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30c8-4 16-4 22 0v26c-6-4-14-4-22 0zM36 30c6-4 14-4 22 0v26c-8-4-16-4-22 0z'/%3E%3Cpath d='M100 40a16 16 0 0 1 32 0v10M100 40v10'/%3E%3Crect x='96' y='48' width='8' height='12' rx='3'/%3E%3Crect x='128' y='48' width='8' height='12' rx='3'/%3E%3Cpath d='M30 110l26-26 6 6-26 26-8 2z'/%3E%3Crect x='112' y='92' width='12' height='20' rx='6'/%3E%3Cpath d='M106 106a12 12 0 0 0 24 0M118 118v8M74 122h12M80 116v12'/%3E%3Cpath d='M150 12l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/%3E%3C/svg%3E");
+  --cw-doodle-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='150' fill='none' stroke='%235ea7e6' stroke-opacity='.11' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30c8-4 16-4 22 0v26c-6-4-14-4-22 0zM36 30c6-4 14-4 22 0v26c-8-4-16-4-22 0z'/%3E%3Cpath d='M100 40a16 16 0 0 1 32 0v10M100 40v10'/%3E%3Crect x='96' y='48' width='8' height='12' rx='3'/%3E%3Crect x='128' y='48' width='8' height='12' rx='3'/%3E%3Cpath d='M30 110l26-26 6 6-26 26-8 2z'/%3E%3Crect x='112' y='92' width='12' height='20' rx='6'/%3E%3Cpath d='M106 106a12 12 0 0 0 24 0M118 118v8M74 122h12M80 116v12'/%3E%3Cpath d='M150 12l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/%3E%3C/svg%3E");
+  --cw-doodle-green: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='150' fill='none' stroke='%231f8f5c' stroke-opacity='.18' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30c8-4 16-4 22 0v26c-6-4-14-4-22 0zM36 30c6-4 14-4 22 0v26c-8-4-16-4-22 0z'/%3E%3Cpath d='M100 40a16 16 0 0 1 32 0v10M100 40v10'/%3E%3Crect x='96' y='48' width='8' height='12' rx='3'/%3E%3Crect x='128' y='48' width='8' height='12' rx='3'/%3E%3Cpath d='M30 110l26-26 6 6-26 26-8 2z'/%3E%3Crect x='112' y='92' width='12' height='20' rx='6'/%3E%3Cpath d='M106 106a12 12 0 0 0 24 0M118 118v8M74 122h12M80 116v12'/%3E%3Cpath d='M150 12l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/%3E%3C/svg%3E");
+  --cw-doodle-white: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='150' fill='none' stroke='%23ffffff' stroke-opacity='.35' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30c8-4 16-4 22 0v26c-6-4-14-4-22 0zM36 30c6-4 14-4 22 0v26c-8-4-16-4-22 0z'/%3E%3Cpath d='M100 40a16 16 0 0 1 32 0v10M100 40v10'/%3E%3Crect x='96' y='48' width='8' height='12' rx='3'/%3E%3Crect x='128' y='48' width='8' height='12' rx='3'/%3E%3Cpath d='M30 110l26-26 6 6-26 26-8 2z'/%3E%3Crect x='112' y='92' width='12' height='20' rx='6'/%3E%3Cpath d='M106 106a12 12 0 0 0 24 0M118 118v8M74 122h12M80 116v12'/%3E%3Cpath d='M150 12l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z'/%3E%3C/svg%3E");
+  --cw-girih: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='%231a8fa6' stroke-opacity='.24' stroke-width='1.4'%3E%3Crect x='16' y='16' width='32' height='32'/%3E%3Crect x='16' y='16' width='32' height='32' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3Cpath d='M0 0l10 10M64 0 54 10M0 64l10-10M64 64 54 54'/%3E%3C/svg%3E");
+}
+/* Day (also Auto in light mode) */
+[data-chat-theme='day'], html[data-theme='light'] [data-chat-theme='auto'] {
+  --cw-bg: #cfe6ee; --cw-img: var(--cw-doodle-blue); --cw-size: 170px 150px;
+  --cw-grad: linear-gradient(135deg, #bfe0f2 0%, #d6eedb 50%, #f1e6bd 100%);
+  --cb-mine: #e3f7d2; --cb-mine-text: #17213a; --cb-mine-accent: #3fa34d;
+  --cb-other: #ffffff; --cb-other-text: #17213a; --cb-other-meta: #7a8396; --cb-other-soft: #f1f4f8;
+  --cb-accent: #2456b0; --cb-pill: rgba(23, 33, 58, 0.3); --cb-pill-text: #fff; --cb-send: #2456b0;
+}
+/* Night (also Auto in dark mode) */
+[data-chat-theme='night'], html:not([data-theme='light']) [data-chat-theme='auto'] {
+  --cw-bg: #0e1621; --cw-img: var(--cw-doodle-light); --cw-size: 170px 150px;
+  --cw-grad: linear-gradient(160deg, #0e1621 0%, #10243a 60%, #0f2b33 100%);
+  --cb-mine: #2b5bb5; --cb-mine-text: #ffffff; --cb-mine-accent: #9fd0ff;
+  --cb-other: #182533; --cb-other-text: #eef3f8; --cb-other-meta: #8fa1b4; --cb-other-soft: #223244;
+  --cb-accent: #6db3f2; --cb-pill: rgba(255, 255, 255, 0.12); --cb-pill-text: #e6edf4; --cb-send: #3e86e0;
+}
+[data-chat-theme='registan'] {
+  --cw-bg: #eef6f5; --cw-img: var(--cw-girih); --cw-size: 64px 64px;
+  --cw-grad: linear-gradient(180deg, #eef6f5, #e6f1ef);
+  --cb-mine: #fbe6bf; --cb-mine-text: #3b2a08; --cb-mine-accent: #b9771a;
+  --cb-other: #ffffff; --cb-other-text: #17213a; --cb-other-meta: #6f7a8f; --cb-other-soft: #eef6f5;
+  --cb-accent: #1a8fa6; --cb-pill: rgba(26, 143, 166, 0.85); --cb-pill-text: #fff; --cb-send: #e6a33a;
+}
+[data-chat-theme='meadow'] {
+  --cw-bg: #dff1e2; --cw-img: var(--cw-doodle-green); --cw-size: 170px 150px;
+  --cw-grad: linear-gradient(180deg, #cfe9f3 0%, #e2f3df 55%, #c9e7b4 100%);
+  --cb-mine: #ffffff; --cb-mine-text: #17321f; --cb-mine-accent: #1f8f5c;
+  --cb-other: #f4fbf1; --cb-other-text: #17321f; --cb-other-meta: #5d7a66; --cb-other-soft: #e2f3df;
+  --cb-accent: #1f8f5c; --cb-pill: rgba(31, 143, 92, 0.8); --cb-pill-text: #fff; --cb-send: #1f8f5c;
+}
+[data-chat-theme='sunset'] {
+  --cw-bg: #ffc9a0; --cw-img: var(--cw-doodle-white); --cw-size: 170px 150px;
+  --cw-grad: linear-gradient(160deg, #ffe0b0 0%, #ffb48c 55%, #f0876c 100%);
+  --cb-mine: #fff1dc; --cb-mine-text: #4a230f; --cb-mine-accent: #d0602e;
+  --cb-other: #ffffff; --cb-other-text: #3a2216; --cb-other-meta: #8a6a5a; --cb-other-soft: #fff3ea;
+  --cb-accent: #d0602e; --cb-pill: rgba(120, 50, 20, 0.35); --cb-pill-text: #fff; --cb-send: #d0602e;
+}
+.chat-wall { background-color: var(--cw-bg); background-image: var(--cw-img), var(--cw-grad); background-size: var(--cw-size), cover; }
+.chat-mine {
+  background: var(--cb-mine); color: var(--cb-mine-text);
+  --color-brass: var(--cb-mine-accent); --color-onbrass: var(--cb-mine-text);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.14);
+}
+.chat-other {
+  background: var(--cb-other); color: var(--cb-other-text);
+  --color-paper: var(--cb-other-text); --color-paper-dim: var(--cb-other-text); --color-mist: var(--cb-other-meta);
+  --color-brass: var(--cb-accent); --color-onbrass: #fff; --color-panel-2: var(--cb-other-soft); --color-line: var(--cb-other-soft);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.14);
+}
+/* Telegram tail on the last bubble of a run */
+.chat-tail-r, .chat-tail-l { position: relative; }
+.chat-tail-r::after, .chat-tail-l::after { content: ''; position: absolute; bottom: 0; width: 9px; height: 14px; background: inherit; }
+.chat-tail-r::after { right: -6px; clip-path: path('M0 0C1 8 3 12.5 9 14L0 14Z'); }
+.chat-tail-l::after { left: -6px; clip-path: path('M9 0C8 8 6 12.5 0 14L9 14Z'); }
+.chat-pill { background: var(--cb-pill); color: var(--cb-pill-text); backdrop-filter: blur(6px); }
+.chat-send { background: var(--cb-send); color: #fff; }
+.chat-send:hover { filter: brightness(1.08); }

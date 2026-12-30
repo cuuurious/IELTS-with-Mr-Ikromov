@@ -108,8 +108,9 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
     if (s.length < 2) return []
-    return bank.items.filter((i) => (i.title || '').toLowerCase().includes(s)).slice(0, 12)
-  }, [q, bank.items])
+    // Students never see a Writing topic before they start it.
+    return bank.items.filter((i) => (teacher || i.box !== 'writing' || !/^t[12]:/.test(i.kind || '')) && (i.title || '').toLowerCase().includes(s)).slice(0, 12)
+  }, [q, bank.items, teacher])
   const last = !teacher && bank.last && bank.items.find((i) => i.id === bank.last.id)
   return (
     <div className="flex flex-col gap-5 pb-16">
@@ -135,7 +136,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
       {last && (
         <section className="flex flex-wrap items-center gap-4 rounded-[20px] border border-line bg-panel px-5 py-4">
           <span className="grid h-11 w-11 place-items-center rounded-[12px] bg-panel-2 text-brass"><Icon name="arrow" /></span>
-          <div className="min-w-0 flex-1"><p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Pick up where you stopped</p><b className="line-clamp-2 block text-[16px] leading-snug">{shownTitle(last).toLowerCase().startsWith(last.box) ? shownTitle(last) : `${BOXES.find((b) => b.key === last.box)?.label} · ${shownTitle(last)}`}</b></div>
+          <div className="min-w-0 flex-1"><p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Pick up where you stopped</p><b className="line-clamp-2 block text-[16px] leading-snug">{last.box === 'writing' && /^t[12]:/.test(last.kind || '') ? `Writing, ${kindName(last.kind)}` : shownTitle(last).toLowerCase().startsWith(last.box) ? shownTitle(last) : `${BOXES.find((b) => b.key === last.box)?.label} · ${shownTitle(last)}`}</b></div>
           <button type="button" onClick={() => openItem(last)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron max-sm:w-full">Continue</button>
         </section>
       )}
@@ -476,7 +477,8 @@ function List({ bank, list, onBack, openItem }) {
         {typeKinds.length > 1 && [['any', 'Any type'], ...typeKinds.map((k) => [k, k])].map(([k, l]) => <button key={k} type="button" onClick={() => setType(k)} className={chip(type === k)}>{l}</button>)}
         <span className="ml-auto text-[13px] font-semibold text-mist">{shown.length} shown</span>
       </div>
-      {!isWriting && list.box !== 'speaking' && (
+      {/* Levels come from how students score on each page, so they only appear once enough people have tried it. */}
+      {!isWriting && list.box !== 'speaking' && all.some((i) => levelOf(bank.levels[i.id])) && (
         <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-extrabold text-mist">Level</span>
           {['any', 'Easy', 'Medium', 'Hard'].map((k) => <button key={k} type="button" onClick={() => setLevel(k)} className={chip(level === k)}>{k === 'any' ? 'Any' : k}</button>)}
         </div>
@@ -495,12 +497,12 @@ function List({ bank, list, onBack, openItem }) {
           const lv = levelOf(bank.levels[i.id])
           const score = r ? (isWriting ? `${(Math.round((r.best_pct / 100) * 9 * 2) / 2).toFixed(1)}` : `${r.best_pct}%`) : null
           return (
-            <div key={i.id} className={`flex gap-x-4 gap-y-3 rounded-[18px] border p-4 ${isWriting && isT1 ? 'flex-col' : 'flex-wrap items-center sm:flex-nowrap'} ${r ? t.card : 'border-line bg-panel'}`}>
+            <div key={i.id} className={`flex gap-x-4 gap-y-3 rounded-[18px] border p-4 ${isWriting ? 'flex-col' : 'flex-wrap items-center sm:flex-nowrap'} ${r ? t.card : 'border-line bg-panel'}`}>
               {isWriting && isT1 && <GraphThumb title={i.title} kind={i.kind} done={r ? `Done · ${score}` : null} />}
               {!isWriting && <b className={`w-10 shrink-0 text-center font-brand text-[22px] font-semibold ${t.text}`}>{String(n + 1).padStart(2, '0')}</b>}
               <div className="min-w-0 flex-1">
                 {isWriting && <p className={`text-[12px] font-extrabold ${t.text}`}>{kindName(i.kind)}</p>}
-                <b className="block text-[15px] leading-snug">{shownTitle(i).replace(/^Passage \d\s*[:·-]\s*/, '').replace(isT1 ? /\s*\([^)]*\)\s*$/ : /$^/, '')}</b>
+                <b className="block text-[15px] leading-snug">{isWriting && !teacher && !r ? (isT1 ? `Graph ${numOf(i) || n + 1}` : `Question ${numOf(i) || n + 1}`) : shownTitle(i).replace(/^Passage \d\s*[:·-]\s*/, '').replace(isT1 ? /\s*\([^)]*\)\s*$/ : /$^/, '')}</b>
                 <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px] font-extrabold">
                   {psgOf(i) && <span className={`rounded-lg px-2 py-0.5 ${t.text} bg-[color-mix(in_srgb,currentColor_12%,transparent)]`}>Passage {psgOf(i)}</span>}
                   {lv && <span className={`rounded-lg px-2 py-0.5 ${lv === 'Easy' ? 'bg-reading-tint text-reading' : lv === 'Medium' ? 'bg-writing-tint text-writing' : 'bg-urgent-tint text-coral'}`}>{lv}</span>}

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
+import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
 import VoiceBubble from './VoiceBubble'
@@ -263,6 +264,7 @@ export default function Chat({
   // header — separate from menuMessage/menuPosition above, which is
   // for the per-message "⋯" menu instead.
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
+  const [chatTheme, setChatTheme] = useChatTheme(selfId, `p:${peerId}`)
 
   // Which message's reply / react / options buttons are showing on a
   // touch screen (tap a bubble to reveal them; hover does it on desktop).
@@ -2330,7 +2332,8 @@ export default function Chat({
     // a soft message area, bubbles grouped by sender, one composer bar.
     <div
       {...dropProps}
-      className={`chat-pane relative flex min-h-0 flex-col overflow-hidden bg-panel ${
+      data-chat-theme={chatTheme}
+      className={`chat-pane chat-wall relative flex min-h-0 flex-col overflow-hidden ${
         embedded
           ? 'h-full'
           : 'h-[36rem] rounded-[20px] border border-line'
@@ -2373,6 +2376,8 @@ export default function Chat({
             </div>
           </div>
         </button>
+
+        {!selectMode && <ChatThemePicker theme={chatTheme} onChange={setChatTheme} />}
 
         <button
           type="button"
@@ -2600,7 +2605,7 @@ export default function Chat({
 
       {/* MESSAGES */}
 
-      <div ref={scrollBoxRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-panel-2 px-3 py-4 [scrollbar-width:thin] sm:px-5">
+      <div ref={scrollBoxRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-3 py-4 [scrollbar-width:thin] sm:px-[6%]">
 
         {hasOlder && (
           <div className="mb-3 flex justify-center">
@@ -2707,7 +2712,7 @@ export default function Chat({
             </>
           )
 
-          const metaTone = mine ? 'text-onbrass/70' : 'text-mist'
+          const metaTone = mine ? 'text-brass' : 'text-mist'
 
           const corners = mine
             ? `${groupedWithPrev ? 'rounded-tr-md' : ''} ${groupedWithNext ? 'rounded-br-md' : ''}`
@@ -2718,7 +2723,7 @@ export default function Chat({
 
               {dateChanged && (
                 <div className={`flex justify-center ${index === 0 ? 'mb-3' : 'my-4'}`}>
-                  <span className="rounded-xl border border-line bg-panel px-3 py-1 text-[11px] font-medium text-paper-dim">
+                  <span className="chat-pill rounded-full px-3 py-1 text-[12.5px] font-semibold">
                     {formatDateDivider(m.created_at)}
                   </span>
                 </div>
@@ -2806,13 +2811,15 @@ export default function Chat({
                         ? 'none'
                         : 'transform 160ms ease',
                   }}
-                  className={`relative max-w-full select-none text-[14.5px] leading-[1.45] ${
+                  className={`relative max-w-full select-none text-[15px] leading-[1.42] ${
                     isRound
                       ? ''
-                      : `rounded-[20px] ${corners} ${
-                          mine
-                            ? 'bg-brass text-onbrass'
-                            : 'border border-line bg-panel text-paper'
+                      : `rounded-[18px] ${corners} ${
+                          mine ? 'chat-mine' : 'chat-other'
+                        } ${
+                          !groupedWithNext && !isMedia
+                            ? mine ? 'chat-tail-r !rounded-br-[5px]' : 'chat-tail-l !rounded-bl-[5px]'
+                            : ''
                         } ${isMedia ? 'p-1' : 'px-3 py-2'}`
                   }`}
                 >
@@ -3134,7 +3141,7 @@ export default function Chat({
       <form
         onSubmit={sendText}
         onPaste={handlePaste}
-        className="shrink-0 border-t border-line bg-panel px-2.5 py-2.5 sm:px-4"
+        className="shrink-0 bg-transparent px-2.5 pb-3 pt-1 sm:px-[6%]"
       >
 
         <input
@@ -3147,7 +3154,7 @@ export default function Chat({
 
         <PendingAttachment file={pendingFile} onRemove={() => setPendingFile(null)} disabled={uploading} />
 
-        <div className="flex items-center gap-1 rounded-[20px] border border-line bg-panel-2 p-1.5 transition-colors focus-within:border-paper-dim/40">
+        <div className="flex items-center gap-1 rounded-[26px] bg-panel p-1.5 pl-2 shadow-[0_1px_3px_rgba(0,0,0,0.16)]">
 
           {/* PHOTO / VIDEO / FILE */}
           <button
@@ -3197,7 +3204,7 @@ export default function Chat({
           <button
             type="submit"
             disabled={sending || uploading || (!text.trim() && !pendingFile)}
-            className="focus-ring ml-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brass text-onbrass transition-colors hover:bg-brass-dim disabled:opacity-35"
+            className="chat-send focus-ring ml-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-35"
             aria-label={uploading ? 'Sending…' : 'Send message'}
             title={uploading ? 'Sending…' : 'Send'}
           >

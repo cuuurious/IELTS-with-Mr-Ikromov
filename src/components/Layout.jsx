@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import ThemeToggle from './ThemeToggle'
 import NotificationBell from './NotificationBell'
 import AccountSettingsModal from './AccountSettingsModal'
+import ProfileModal from './ProfileModal'
 import TargetBandModal from './TargetBandModal'
 import { formatTargetBand } from '../lib/targetBands'
 import TargetBandIcon from './TargetBandIcon'
@@ -247,7 +248,9 @@ export default function Layout({
   children,
 }) {
   const { profile, signOut } = useAuth()
+  // false, or the Settings page to open on ('home', 'account', ...)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [targetOpen, setTargetOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openMenu, setOpenMenu] = useState(null)
@@ -514,12 +517,24 @@ export default function Layout({
                     role="menuitem"
                     onClick={() => {
                       setOpenMenu(null)
-                      setSettingsOpen(true)
+                      setProfileOpen(true)
+                    }}
+                    className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
+                  >
+                    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                    My profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu(null)
+                      setSettingsOpen('home')
                     }}
                     className="focus-ring flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-paper-dim hover:bg-panel-2 hover:text-paper"
                   >
                     <IconSettings className="h-[18px] w-[18px]" />
-                    Account settings
+                    Settings
                   </button>
                   <button
                     type="button"
@@ -682,7 +697,16 @@ export default function Layout({
         </nav>
       )}
 
-      {settingsOpen && <AccountSettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <AccountSettingsModal initialPane={typeof settingsOpen === 'string' ? settingsOpen : 'home'} onClose={() => setSettingsOpen(false)} />}
+      {profileOpen && profile?.id && (
+        <ProfileModal
+          userId={profile.id}
+          viewerId={profile.id}
+          viewerRole={profile.role}
+          onClose={() => setProfileOpen(false)}
+          onOpenSettings={(pane) => { setProfileOpen(false); setSettingsOpen(pane || 'home') }}
+        />
+      )}
       {targetOpen && <TargetBandModal onClose={() => setTargetOpen(false)} />}
     </div>
   )

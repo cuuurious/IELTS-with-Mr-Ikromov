@@ -14,11 +14,42 @@ import {
   formatTargetBand,
 } from '../lib/targetBands'
 import { compressImageIfNeeded } from '../lib/compressImage'
+import { CHAT_THEMES, ChatThemeSwatches, useDefaultChatTheme } from './chatTheme'
 
 const TELEGRAM_BOT_USERNAME = import.meta.env.VITE_TELEGRAM_BOT_USERNAME
 
-export default function AccountSettingsModal({ onClose }) {
+// Telegram-style settings pieces (30 Dec 2026). Kept outside the component so
+// inputs inside them don't lose focus on every keystroke.
+const Card = ({ children, className = '' }) => <div className={`rounded-[16px] bg-panel ${className}`}>{children}</div>
+const Label = ({ children }) => <p className="px-1 pb-1.5 text-[13px] font-bold text-mist">{children}</p>
+
+const ICON = {
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></>,
+  lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
+  palette: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9l-.3-.9c-.4-1.2.5-2.2 1.7-2.2H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10.5" cy="7" r="1" /><circle cx="15.5" cy="7.5" r="1" /></>,
+  target: <><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>,
+  wallet: <><rect x="2" y="6" width="20" height="14" rx="2" /><path d="M16 13h2M2 10h20" /></>,
+  out: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
+  trash: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></>,
+  cam: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></>,
+}
+const Svg = ({ name, size = 17 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[name]}</svg>
+const Row = ({ icon, bg, label, value, onClick, red }) => (
+  <button type="button" onClick={onClick} className="focus-ring flex w-full items-center gap-3.5 px-4 py-[11px] text-left transition hover:bg-panel-2">
+    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-white" style={{ background: bg }}><Svg name={icon} /></span>
+    <span className={`flex-1 text-[15.5px] ${red ? 'text-coral' : 'text-paper'}`}>{label}</span>
+    {value && <span className="text-[14.5px] text-mist">{value}</span>}
+    {!red && <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-mist" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>}
+  </button>
+)
+const Group = ({ children }) => <Card className="overflow-hidden [&>*+*]:border-t [&>*+*]:border-line">{children}</Card>
+
+
+export default function AccountSettingsModal({ onClose, initialPane = 'home' }) {
   const { profile, refreshProfile, signOut } = useAuth()
+  const [pane, setPane] = useState(initialPane)
+  const [defaultTheme, setDefaultTheme] = useDefaultChatTheme(profile?.id)
 
   const [pushStatus, setPushStatus] = useState('checking')
   const [pushBusy, setPushBusy] = useState(false)
@@ -754,610 +785,198 @@ const deleteAccount = async () => {
   }
 }
   
+  // Telegram-style Settings (30 Dec 2026): a list of rows with coloured
+  // icons; each row opens its own page inside the same window.
+  const isStudent = profile?.role === 'student'
+  const isExaminerRole = profile?.role === 'speaking_examiner' || profile?.role === 'writing_examiner'
+  const displayName = profile?.full_name || profile?.username || 'Your account'
+  const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
+
+  const PAGES = {
+    account: 'My account',
+    notify: 'Notifications',
+    privacy: 'Password and email',
+    themes: 'Chat themes',
+    target: 'Target band',
+    payout: 'Payouts',
+    delete: 'Delete account',
+  }
+  const title = PAGES[pane] || 'Settings'
+
+  const field = 'focus-ring w-full rounded-[12px] border border-line bg-panel-2 px-3.5 py-2.5 text-[15px] text-paper placeholder:text-mist'
+  const saveBtn = 'focus-ring shrink-0 rounded-[12px] bg-brass px-4 py-2.5 text-[14px] font-extrabold text-onbrass transition hover:bg-brass-dim disabled:opacity-50'
+  const ok = (m) => m && <p className="text-[13px] font-semibold text-sage">{m}</p>
+  const bad = (m) => m && <p className="text-[13px] font-semibold text-coral">{m}</p>
+  const avatarBlock = (size) => avatarUrl
+    ? <img src={avatarUrl} alt="Your profile photo" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+    : <span className="flex shrink-0 items-center justify-center rounded-full font-brand font-semibold text-white" style={{ width: size, height: size, fontSize: size * 0.34, background: 'radial-gradient(circle at 30% 25%, #f3c46b, #e6a33a 45%, #b9771a)' }}>{initials}</span>
+
   return (
-    <div
-      className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
-      onClick={onClose}
-    >
-      <div
-        className="ticket rounded-lg max-w-md w-full max-h-[85vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/*
-          The .ticket class (index.css) sets `overflow: hidden` for its
-          decorative side-notches, which was silently fighting with
-          `overflow-y-auto` on this same element and clipping anything
-          past ~85% of the screen height — including the whole "Delete
-          my account" section. Scrolling now happens on this inner
-          wrapper instead, so .ticket's overflow:hidden only ever clips
-          the notches like it's meant to.
-        */}
-        <div className="p-6 overflow-y-auto min-h-0 flex flex-col gap-6">
-        <div className="flex items-start justify-between">
-          <h2 className="font-display text-xl">
-            Account settings
-          </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" onClick={onClose}>
+      <div className="flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-[22px] bg-panel-2 shadow-2xl" onClick={(e) => e.stopPropagation()}>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-2 text-mist transition hover:border-brass hover:text-brass"
-          >
-            ×
-          </button>
+        <div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-3">
+          {pane !== 'home' ? (
+            <button type="button" onClick={() => setPane('home')} aria-label="Back to Settings" className="focus-ring flex h-10 w-10 items-center justify-center rounded-full text-paper transition hover:bg-panel">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            </button>
+          ) : <span className="w-2" />}
+          <h2 className="flex-1 text-[18px] font-extrabold text-paper">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="focus-ring flex h-10 w-10 items-center justify-center rounded-full text-xl text-mist transition hover:bg-panel hover:text-paper">×</button>
         </div>
 
-        {/* PROFILE — photo, username, bio. Shown to others when they
-            tap your name in a chat. */}
-        <div className="flex flex-col gap-4 pb-2 border-b border-line">
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Profile
-          </div>
+        <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
 
-          <div className="flex items-center gap-4">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt="Your profile photo"
-                className="w-16 h-16 rounded-xl object-cover border border-line shrink-0"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-xl bg-brass flex items-center justify-center text-xl font-semibold text-onbrass shrink-0">
-                {String(
-                  profile?.full_name ||
-                    profile?.username ||
-                    '?'
-                )
-                  .charAt(0)
-                  .toUpperCase()}
-              </div>
-            )}
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-4">
 
-            <div className="flex flex-col gap-1">
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                className="hidden"
-              />
-
-              <button
-                type="button"
-                onClick={() =>
-                  avatarInputRef.current?.click()
-                }
-                disabled={avatarUploading}
-                className="focus-ring text-xs border border-line rounded-md px-3 py-1.5 hover:border-brass hover:text-brass disabled:opacity-50"
-              >
-                {avatarUploading
-                  ? 'Uploading…'
-                  : 'Change photo'}
-              </button>
-
-              {avatarError && (
-                <p className="text-coral text-xs">
-                  {avatarError}
-                </p>
+          {pane === 'home' && (
+            <>
+              <Card className="flex items-center gap-4 px-4 py-4">
+                {avatarBlock(62)}
+                <div className="min-w-0">
+                  <p className="truncate text-[18px] font-extrabold text-paper">{displayName}</p>
+                  <p className="truncate text-[14px] text-mist">@{profile?.username || 'username'}</p>
+                </div>
+              </Card>
+              <Card className="overflow-hidden">
+                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} className="focus-ring flex w-full items-center gap-3.5 px-4 py-3 text-left text-[15.5px] font-bold text-brass transition hover:bg-panel-2 disabled:opacity-50">
+                  <Svg name="cam" size={22} />{avatarUploading ? 'Uploading…' : avatarUrl ? 'Change profile photo' : 'Set profile photo'}
+                </button>
+              </Card>
+              {bad(avatarError)}
+              <Group>
+                <Row icon="user" bg="#2f7fd8" label="My account" onClick={() => setPane('account')} />
+                <Row icon="bell" bg="#e0533d" label="Notifications" value={pushStatus === 'subscribed' || telegramStatus === 'linked' ? 'On' : 'Off'} onClick={() => setPane('notify')} />
+                <Row icon="lock" bg="#7a8396" label="Password and email" onClick={() => setPane('privacy')} />
+                <Row icon="palette" bg="#1f8fa8" label="Chat themes" value={CHAT_THEMES.find((t) => t.id === defaultTheme)?.name} onClick={() => setPane('themes')} />
+              </Group>
+              {(isStudent || isExaminerRole) && (
+                <Group>
+                  {isStudent && <Row icon="target" bg="#e6a33a" label="Target band" value={targetBand != null ? formatTargetBand(targetBand) : 'Not set'} onClick={() => setPane('target')} />}
+                  {isExaminerRole && profile?.id && <Row icon="wallet" bg="#2fa36b" label="Payouts" onClick={() => setPane('payout')} />}
+                </Group>
               )}
-            </div>
-          </div>
-
-          <form
-            onSubmit={saveUsername}
-            className="flex flex-col gap-2"
-          >
-            <label className="text-xs text-mist">
-              Username
-            </label>
-
-            <div className="flex gap-2">
-              <input
-                value={username}
-                onChange={(e) =>
-                  setUsername(e.target.value)
-                }
-                className="focus-ring flex-1 bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-                placeholder="username"
-              />
-
-              <button
-                disabled={usernameSaving}
-                className="focus-ring shrink-0 border border-line rounded-md px-3 py-2 text-sm hover:border-brass hover:text-brass disabled:opacity-50"
-              >
-                {usernameSaving ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-
-            <p className="text-mist text-xs">
-              You log in with this — letters, numbers,
-              dots and underscores only.
-            </p>
-
-            {usernameMessage && (
-              <p className="text-sage text-xs">
-                {usernameMessage}
-              </p>
-            )}
-
-            {usernameError && (
-              <p className="text-coral text-xs">
-                {usernameError}
-              </p>
-            )}
-          </form>
-
-          <form
-            onSubmit={saveFullName}
-            className="flex flex-col gap-2"
-          >
-            <label className="text-xs text-mist">
-              Full name
-            </label>
-
-            <div className="flex gap-2">
-              <input
-                value={fullName}
-                onChange={(e) =>
-                  setFullName(e.target.value)
-                }
-                maxLength={80}
-                className="focus-ring flex-1 bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-                placeholder="Your full name"
-              />
-
-              <button
-                disabled={fullNameSaving}
-                className="focus-ring shrink-0 border border-line rounded-md px-3 py-2 text-sm hover:border-brass hover:text-brass disabled:opacity-50"
-              >
-                {fullNameSaving ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-
-            <p className="text-mist text-xs">
-              Shown to teachers and classmates instead of your username.
-            </p>
-
-            {fullNameMessage && (
-              <p className="text-sage text-xs">
-                {fullNameMessage}
-              </p>
-            )}
-
-            {fullNameError && (
-              <p className="text-coral text-xs">
-                {fullNameError}
-              </p>
-            )}
-          </form>
-
-          <form
-            onSubmit={saveBio}
-            className="flex flex-col gap-2"
-          >
-            <label className="text-xs text-mist">
-              Bio
-            </label>
-
-            <textarea
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={300}
-              rows={3}
-              placeholder="Say a little about yourself — shown on your profile."
-              className="focus-ring bg-panel-2 border border-line rounded-md px-3 py-2 text-sm resize-none"
-            />
-
-            <div className="flex items-center justify-between">
-              <span className="text-mist text-[10px] font-mono">
-                {bio.length}/300
-              </span>
-
-              <button
-                disabled={bioSaving}
-                className="focus-ring border border-line rounded-md px-3 py-1.5 text-sm hover:border-brass hover:text-brass disabled:opacity-50"
-              >
-                {bioSaving ? 'Saving…' : 'Save bio'}
-              </button>
-            </div>
-
-            {bioMessage && (
-              <p className="text-sage text-xs">
-                {bioMessage}
-              </p>
-            )}
-
-            {bioError && (
-              <p className="text-coral text-xs">
-                {bioError}
-              </p>
-            )}
-          </form>
-        </div>
-
-        {/* CHANGE PASSWORD */}
-        <form
-          onSubmit={changePassword}
-          className="flex flex-col gap-3"
-        >
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Change password
-          </div>
-
-          <input
-            type="password"
-            placeholder="Current password"
-            value={currentPassword}
-            onChange={(e) =>
-              setCurrentPassword(e.target.value)
-            }
-            className="focus-ring bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-            required
-          />
-
-          <input
-            type="password"
-            placeholder="New password (min. 6 characters)"
-            value={newPassword}
-            onChange={(e) =>
-              setNewPassword(e.target.value)
-            }
-            className="focus-ring bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-            minLength={6}
-            required
-          />
-
-          <input
-            type="password"
-            placeholder="Confirm new password"
-            value={confirmPassword}
-            onChange={(e) =>
-              setConfirmPassword(e.target.value)
-            }
-            className="focus-ring bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-            required
-          />
-
-          {pwError && (
-            <p className="text-coral text-sm">
-              {pwError}
-            </p>
+              <Group>
+                <Row icon="out" bg="#e0533d" label="Log out" red onClick={async () => { await signOut(); onClose() }} />
+                {profile?.role !== 'teacher' && <Row icon="trash" bg="#9aa3b2" label="Delete my account" red onClick={() => setPane('delete')} />}
+              </Group>
+            </>
           )}
 
-          {pwMessage && (
-            <p className="text-sage text-sm">
-              {pwMessage}
-            </p>
+          {pane === 'account' && (
+            <>
+              <Card className="flex flex-col items-center gap-3 px-4 py-5">
+                {avatarBlock(96)}
+                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} className="focus-ring text-[15px] font-bold text-brass disabled:opacity-50">{avatarUploading ? 'Uploading…' : avatarUrl ? 'Change photo' : 'Set photo'}</button>
+                {bad(avatarError)}
+              </Card>
+              <form onSubmit={saveFullName}>
+                <Label>Full name</Label>
+                <div className="flex gap-2"><input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={80} className={field} placeholder="Your full name" /><button disabled={fullNameSaving} className={saveBtn}>{fullNameSaving ? 'Saving…' : 'Save'}</button></div>
+                <p className="px-1 pt-1.5 text-[12.5px] text-mist">Teachers and classmates see this name.</p>
+                {ok(fullNameMessage)}{bad(fullNameError)}
+              </form>
+              <form onSubmit={saveUsername}>
+                <Label>Username</Label>
+                <div className="flex gap-2"><input value={username} onChange={(e) => setUsername(e.target.value)} className={field} placeholder="username" /><button disabled={usernameSaving} className={saveBtn}>{usernameSaving ? 'Saving…' : 'Save'}</button></div>
+                <p className="px-1 pt-1.5 text-[12.5px] text-mist">You log in with this. Letters, numbers, dots and underscores only.</p>
+                {ok(usernameMessage)}{bad(usernameError)}
+              </form>
+              <form onSubmit={saveBio}>
+                <Label>Bio</Label>
+                <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} placeholder="A few words about you. Classmates see it on your profile." className={`${field} resize-none`} />
+                <div className="flex items-center justify-between px-1 pt-1.5"><span className="text-[12px] text-mist">{bio.length}/300</span><button disabled={bioSaving} className={saveBtn}>{bioSaving ? 'Saving…' : 'Save bio'}</button></div>
+                {ok(bioMessage)}{bad(bioError)}
+              </form>
+            </>
           )}
 
-          <button
-            disabled={pwSaving}
-            className="focus-ring bg-brass text-onbrass font-medium rounded-md py-2 text-sm disabled:opacity-50"
-          >
-            {pwSaving
-              ? 'Updating…'
-              : 'Update password'}
-          </button>
-        </form>
-
-        {/* PUSH NOTIFICATIONS */}
-        <div className="flex flex-col gap-3 pt-4 border-t border-line">
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Push notifications
-          </div>
-
-          <p className="text-mist text-xs -mt-2">
-            Get notified on your phone or computer for
-            new homework, deadlines, and daily reminders —
-            even when this site isn't open.
-          </p>
-
-          {pushStatus === 'unsupported' && (
-            <p className="text-mist text-sm">
-              Not supported on this browser/device.
-            </p>
+          {pane === 'notify' && (
+            <>
+              <Card className="flex flex-col gap-3 px-4 py-4">
+                <p className="text-[16px] font-extrabold text-paper">Push notifications</p>
+                <p className="-mt-2 text-[13.5px] text-mist">New homework, deadlines and daily reminders on your phone or computer, even when this site is closed.</p>
+                {pushStatus === 'unsupported' && <p className="text-[14px] text-mist">Not supported on this browser or device.</p>}
+                {pushStatus === 'denied' && <p className="text-[14px] text-coral">Blocked in your browser settings. Allow notifications for this site to turn them on.</p>}
+                {(pushStatus === 'subscribed' || pushStatus === 'not-subscribed') && (
+                  <button type="button" onClick={togglePush} disabled={pushBusy} className={`focus-ring rounded-[12px] py-2.5 text-[14.5px] font-extrabold disabled:opacity-50 ${pushStatus === 'subscribed' ? 'border border-line text-paper hover:border-coral hover:text-coral' : 'bg-brass text-onbrass hover:bg-brass-dim'}`}>
+                    {pushBusy ? 'Working…' : pushStatus === 'subscribed' ? 'Turn off push notifications' : 'Turn on push notifications'}
+                  </button>
+                )}
+                {bad(pushError)}
+              </Card>
+              <Card className="flex flex-col gap-3 px-4 py-4">
+                <p className="text-[16px] font-extrabold text-paper">Telegram</p>
+                <p className="-mt-2 text-[13.5px] text-mist">Get the "starting in 5 minutes" speaking exam alert on Telegram too.</p>
+                {telegramStatus === 'linked' && (
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] bg-sage/10 px-3 py-2.5">
+                    <p className="text-[14px] font-semibold text-sage">Connected{telegramLink?.telegram_username ? ` as @${telegramLink.telegram_username}` : ''}</p>
+                    <button type="button" onClick={disconnectTelegram} disabled={telegramBusy} className="focus-ring shrink-0 text-[13px] font-bold text-coral disabled:opacity-50">Disconnect</button>
+                  </div>
+                )}
+                {telegramStatus === 'connecting' && <p className="text-[14px] text-mist">Open Telegram, tap Start, then share your contact when the bot asks. This page updates once it's linked.</p>}
+                {(telegramStatus === 'not-linked' || telegramStatus === 'connecting') && (
+                  <button type="button" onClick={connectTelegram} disabled={telegramBusy} className="focus-ring rounded-[12px] border border-line py-2.5 text-[14.5px] font-extrabold text-paper hover:border-brass hover:text-brass disabled:opacity-50">
+                    {telegramBusy ? 'Opening Telegram…' : telegramStatus === 'connecting' ? 'Open Telegram again' : 'Connect Telegram'}
+                  </button>
+                )}
+                {bad(telegramError)}
+              </Card>
+            </>
           )}
 
-          {pushStatus === 'denied' && (
-            <p className="text-coral text-sm">
-              Blocked in your browser settings. Allow
-              notifications for this site to turn it on.
-            </p>
+          {pane === 'privacy' && (
+            <>
+              <form onSubmit={changePassword} className="flex flex-col gap-2">
+                <Label>Change password</Label>
+                <input type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className={field} required />
+                <input type="password" placeholder="New password (at least 6 characters)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={field} minLength={6} required />
+                <input type="password" placeholder="Type the new password again" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={field} required />
+                {bad(pwError)}{ok(pwMessage)}
+                <button disabled={pwSaving} className={saveBtn}>{pwSaving ? 'Updating…' : 'Update password'}</button>
+              </form>
+              <form onSubmit={saveContact} className="mt-2 flex flex-col gap-2">
+                <Label>Recovery email</Label>
+                <input type="email" placeholder="you@gmail.com" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className={field} />
+                <p className="px-1 text-[12.5px] text-mist">If you forget your password, the reset link goes here.</p>
+                {ok(contactMessage)}{bad(contactError)}
+                <button disabled={contactSaving} className={saveBtn}>{contactSaving ? 'Saving…' : 'Save recovery email'}</button>
+              </form>
+            </>
           )}
 
-          {(
-            pushStatus === 'subscribed' ||
-            pushStatus === 'not-subscribed'
-          ) && (
-            <button
-              type="button"
-              onClick={togglePush}
-              disabled={pushBusy}
-              className={`focus-ring rounded-md py-2 text-sm font-medium disabled:opacity-50 ${
-                pushStatus === 'subscribed'
-                  ? 'border border-line hover:border-coral hover:text-coral'
-                  : 'bg-brass text-onbrass hover:bg-brass-dim'
-              }`}
-            >
-              {pushBusy
-                ? 'Working…'
-                : pushStatus === 'subscribed'
-                  ? 'Turn off push notifications'
-                  : 'Turn on push notifications'}
-            </button>
+          {pane === 'themes' && (
+            <Card className="px-3 py-3">
+              <ChatThemeSwatches theme={defaultTheme} onPick={setDefaultTheme} />
+              <p className="px-1 pt-3 text-[13px] text-mist">This is the theme for every chat. You can still give one chat its own theme with the palette button at the top of that chat. Auto switches with day and night mode, and only you see your theme.</p>
+            </Card>
           )}
 
-          {pushError && (
-            <p className="text-coral text-sm">
-              {pushError}
-            </p>
-          )}
-        </div>
-
-        {/* TELEGRAM NOTIFICATIONS */}
-        <div className="flex flex-col gap-3 pt-4 border-t border-line">
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Telegram notifications
-          </div>
-
-          <p className="text-mist text-xs -mt-2">
-            Get the "starting in 5 minutes" speaking-exam alert on Telegram too, alongside push.
-          </p>
-
-          {telegramStatus === 'linked' && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-sage/40 bg-sage/10 px-3 py-2.5">
-              <p className="text-sage text-sm">
-                Connected{telegramLink?.telegram_username ? ` as @${telegramLink.telegram_username}` : ''}
-              </p>
-              <button
-                type="button"
-                onClick={disconnectTelegram}
-                disabled={telegramBusy}
-                className="focus-ring shrink-0 text-xs text-coral hover:text-coral/80 disabled:opacity-50"
-              >
-                Disconnect
-              </button>
-            </div>
-          )}
-
-          {telegramStatus === 'connecting' && (
-            <p className="text-mist text-sm">
-              Check Telegram — tap Start, then share your contact when the bot asks. This updates automatically once it's linked.
-            </p>
-          )}
-
-          {(telegramStatus === 'not-linked' || telegramStatus === 'connecting') && (
-            <button
-              type="button"
-              onClick={connectTelegram}
-              disabled={telegramBusy}
-              className="focus-ring rounded-md border border-line py-2 text-sm hover:border-brass hover:text-brass disabled:opacity-50"
-            >
-              {telegramBusy ? 'Opening Telegram…' : telegramStatus === 'connecting' ? 'Open Telegram again' : 'Connect Telegram'}
-            </button>
-          )}
-
-          {telegramError && (
-            <p className="text-coral text-sm">
-              {telegramError}
-            </p>
-          )}
-        </div>
-
-        {/* RECOVERY EMAIL */}
-        <form
-          onSubmit={saveContact}
-          className="flex flex-col gap-3 pt-4 border-t border-line"
-        >
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Recovery email
-          </div>
-
-          <p className="text-mist text-xs -mt-2">
-            Add your real email address so password
-            reset links can be sent to you.
-          </p>
-
-          <input
-            type="email"
-            placeholder="you@gmail.com"
-            value={contactEmail}
-            onChange={(e) =>
-              setContactEmail(e.target.value)
-            }
-            className="focus-ring bg-panel-2 border border-line rounded-md px-3 py-2 text-sm"
-          />
-
-          {contactMessage && (
-            <div className="rounded-md border border-sage/40 bg-sage/10 px-3 py-2">
-              <p className="text-sage text-sm">
-                {contactMessage}
-              </p>
-            </div>
-          )}
-
-          {contactError && (
-            <div className="rounded-md border border-coral/40 bg-coral/10 px-3 py-2">
-              <p className="text-coral text-sm">
-                {contactError}
-              </p>
-            </div>
-          )}
-
-          <button
-            disabled={contactSaving}
-            className="focus-ring border border-line rounded-md py-2 text-sm hover:border-brass hover:text-brass transition-colors disabled:opacity-50"
-          >
-            {contactSaving
-              ? 'Saving…'
-              : 'Save recovery email'}
-          </button>
-        </form>
-
-        {(profile?.role === 'speaking_examiner' || profile?.role === 'writing_examiner') && profile?.id && (
-          <ExaminerPayoutCard userId={profile.id} />
-        )}
-
-        {profile?.role === 'student' && (
-          <div className="flex flex-col gap-3 pt-4 border-t border-line">
-            <div className="text-xs uppercase tracking-wide text-mist font-mono">
-              Target band
-            </div>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              {TARGET_BANDS.map((band) => (
-                <button
-                  type="button"
-                  key={band.value}
-                  disabled={targetBandSaving}
-                  onClick={() =>
-                    saveTargetBand(band.value)
-                  }
-                  aria-pressed={
-                    targetBand === band.value
-                  }
-                  className={`focus-ring flex flex-col items-center gap-0.5 rounded-md border px-1.5 py-2 text-center transition-colors disabled:opacity-50 ${
-                    targetBand === band.value
-                      ? 'border-brass bg-brass/10 text-brass'
-                      : 'border-line text-mist hover:border-brass/50'
-                  }`}
-                >
-<TargetBandIcon value={band.value} className="h-[18px] w-[18px]" />
-                  <span className="text-sm font-semibold leading-none">
-                    {formatTargetBand(band.value)}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {targetBandMessage && (
-              <div className="rounded-md border border-sage/40 bg-sage/10 px-3 py-2">
-                <p className="text-sage text-sm">
-                  {targetBandMessage}
-                </p>
+          {pane === 'target' && isStudent && (
+            <Card className="flex flex-col gap-3 px-3 py-3">
+              <div className="grid grid-cols-5 gap-1.5">
+                {TARGET_BANDS.map((band) => (
+                  <button type="button" key={band.value} disabled={targetBandSaving} onClick={() => saveTargetBand(band.value)} aria-pressed={targetBand === band.value}
+                    className={`focus-ring flex flex-col items-center gap-0.5 rounded-[12px] border px-1.5 py-2.5 text-center transition-colors disabled:opacity-50 ${targetBand === band.value ? 'border-brass bg-brass/10 text-brass' : 'border-line text-mist hover:border-brass/50'}`}>
+                    <TargetBandIcon value={band.value} className="h-[18px] w-[18px]" />
+                    <span className="text-[15px] font-extrabold leading-none">{formatTargetBand(band.value)}</span>
+                  </button>
+                ))}
               </div>
-            )}
-
-            {targetBandError && (
-              <div className="rounded-md border border-coral/40 bg-coral/10 px-3 py-2">
-                <p className="text-coral text-sm">
-                  {targetBandError}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-
-        {/* ACCOUNT SESSION */}
-        <div className="flex flex-col gap-3 pt-4 border-t border-line">
-          <div className="text-xs uppercase tracking-wide text-mist font-mono">
-            Account session
-          </div>
-
-          <p className="text-mist text-sm">
-            Sign out of your account on this device.
-          </p>
-
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut()
-              onClose()
-            }}
-            className="focus-ring w-full rounded-md border border-line bg-panel-2 px-3 py-2.5 text-sm font-medium text-mist transition hover:border-brass hover:bg-brass/5 hover:text-brass"
-          >
-            Log out
-          </button>
-        </div>
-
-        {/* DANGER ZONE */}
-        {/*
-          Self-delete is student-only. The database only auto-cleans up
-          things a STUDENT owns (submissions, memberships, messages…) —
-          groups and homeworks a teacher created point back at their
-          profile without cascading, so a teacher deleting themselves
-          here would either fail outright or leave the app in a broken
-          state. Teachers remove a student's account from that
-          student's row in the group roster instead.
-        */}
-        {profile?.role !== 'teacher' && (
-        <div className="flex flex-col gap-3 pt-4 border-t border-line">
-          <div className="text-xs uppercase tracking-wide text-coral font-mono">
-            Danger zone
-          </div>
-
-          {!showDeleteConfirm ? (
-            <button
-              type="button"
-              onClick={() =>
-                setShowDeleteConfirm(true)
-              }
-              className="focus-ring text-left text-sm text-coral border border-coral rounded-md py-2 px-3 hover:bg-coral hover:text-paper transition-colors"
-            >
-              Delete my account
-            </button>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <p className="text-mist text-xs">
-                This permanently deletes your account,
-                homework, recordings, and chat history.
-                This can't be undone. Type{' '}
-                <span className="font-mono text-paper">
-                  DELETE
-                </span>{' '}
-                to confirm.
-              </p>
-
-              <input
-                value={deleteConfirmText}
-                onChange={(e) =>
-                  setDeleteConfirmText(
-                    e.target.value
-                  )
-                }
-                className="focus-ring bg-panel-2 border border-coral rounded-md px-3 py-2 text-sm"
-                placeholder="Type DELETE"
-              />
-
-              {deleteError && (
-                <p className="text-coral text-sm">
-                  {deleteError}
-                </p>
-              )}
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={deleteAccount}
-                  disabled={
-                    deleteConfirmText !== 'DELETE' ||
-                    deleting
-                  }
-                  className="focus-ring flex-1 bg-coral text-paper rounded-md py-2 text-sm font-medium disabled:opacity-40"
-                >
-                  {deleting
-                    ? 'Deleting…'
-                    : 'Permanently delete my account'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowDeleteConfirm(false)
-                    setDeleteConfirmText('')
-                    setDeleteError('')
-                  }}
-                  className="focus-ring px-3 rounded-md border border-line text-mist text-sm"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
+              {ok(targetBandMessage)}{bad(targetBandError)}
+            </Card>
           )}
-        </div>
-        )}
+
+          {pane === 'payout' && isExaminerRole && profile?.id && <ExaminerPayoutCard userId={profile.id} />}
+
+          {pane === 'delete' && profile?.role !== 'teacher' && (
+            <Card className="flex flex-col gap-3 px-4 py-4">
+              <p className="text-[14px] text-paper">This permanently deletes your account, homework, recordings and chat history. It can't be undone. Type <b>DELETE</b> to confirm.</p>
+              <input value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} className={`${field} !border-coral`} placeholder="Type DELETE" />
+              {bad(deleteError)}
+              <button type="button" onClick={deleteAccount} disabled={deleteConfirmText !== 'DELETE' || deleting} className="focus-ring rounded-[12px] bg-coral py-2.5 text-[14.5px] font-extrabold text-white disabled:opacity-40">{deleting ? 'Deleting…' : 'Permanently delete my account'}</button>
+            </Card>
+          )}
         </div>
       </div>
     </div>

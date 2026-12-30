@@ -517,13 +517,13 @@ export default function GroupChats({
     openPreviewAt(rect, group)
   }
 
-  const badgeFor = (group, size = 'h-11 w-11', text = 'text-sm') => {
+  const badgeFor = (group, size = 'h-12 w-12', text = 'text-[15px]') => {
     if (group.photo_url) {
       return (
         <img
           src={group.photo_url}
           alt=""
-          className={`${size} shrink-0 rounded-[14px] object-cover`}
+          className={`${size} shrink-0 rounded-full object-cover`}
         />
       )
     }
@@ -532,7 +532,7 @@ export default function GroupChats({
 
     return (
       <span
-        className={`${size} ${text} ${look.tint} ${look.text} flex shrink-0 items-center justify-center rounded-[14px] font-semibold`}
+        className={`${size} ${text} ${look.bar} text-white flex shrink-0 items-center justify-center rounded-full font-bold`}
         aria-hidden="true"
       >
         {groupBadge(group.name)}
@@ -605,7 +605,7 @@ export default function GroupChats({
             <div className="space-y-1 px-1 pt-1" aria-label="Loading groups">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="flex items-center gap-3 rounded-2xl px-2 py-2.5">
-                  <span className="h-11 w-11 shrink-0 animate-pulse rounded-[14px] bg-panel-2" />
+                  <span className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-panel-2" />
                   <span className="flex-1 space-y-2">
                     <span className="block h-3 w-1/2 animate-pulse rounded-xl bg-panel-2" />
                     <span className="block h-3 w-3/4 animate-pulse rounded-xl bg-panel-2" />
@@ -662,7 +662,7 @@ export default function GroupChats({
                   onContextMenu={(e) => handleRowContextMenu(e, group)}
                   onClick={() => handleRowClick(group)}
                   aria-current={active ? 'true' : undefined}
-                  className={`focus-ring flex w-full items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors ${
+                  className={`focus-ring flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
                     active ? 'bg-brass text-onbrass' : 'hover:bg-panel-2'
                   }`}
                 >
