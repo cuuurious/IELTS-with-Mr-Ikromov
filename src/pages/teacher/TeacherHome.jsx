@@ -1,4 +1,4 @@
-import TodayLessons from '../../components/courses/TodayLessons'
+import CoursesPracticeToday from '../../components/teacher/CoursesPracticeToday'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { skillOfHomework, formatDue, isSameDay } from '../../lib/skills'
@@ -486,7 +486,6 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
 
   const next = model.firstNext
   const nextGroup = next ? model.groupById[next.group_id] : null
-  const maxDay = Math.max(1, ...model.perDay.map((d) => d.count))
   const behindGroups = model.groupCards.filter((c) => (model.behindByGroup[c.group.id] || []).length)
 
   const stats = [
@@ -504,12 +503,6 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
       action: () => onNavigate('groups'),
     },
     { key: 'handins', value: model.handedInToday, label: model.handedInToday === 1 ? 'hand-in today' : 'hand-ins today', action: () => document.getElementById('teacher-home-feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
-    {
-      key: 'words',
-      value: model.perDay[6]?.count || 0,
-      label: 'word practice sessions today',
-      action: () => onNavigate('wordlists'),
-    },
   ]
 
   // Waiting items as tiles on the lapis band (2026-10-16 Registan look).
@@ -598,121 +591,10 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
         </div>
       </section>
 
-      {/* Today's lessons from the course plans (migration_88). */}
-      <TodayLessons onOpenGroup={onOpenGroup} />
+      {/* 30 Dec: courses and practice first; homework tracking stays below. */}
+      <CoursesPracticeToday onNavigate={onNavigate} />
 
-      {/* GROUPS — one tile each */}
-      <section aria-labelledby="th-groups" className="lg:col-span-12 flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="th-groups" className="font-brand text-[22px] font-semibold text-brass">Your groups</h2>
-          <span className="text-[13px] text-mist">Hand-in rate covers the last {WINDOW_DAYS} days</span>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {model.groupCards.map((c) => {
-            const colour = groupColour(c.index)
-            const skill = c.next ? skillOfHomework(c.next) : null
-            const p = c.nextProgress
-            const deg = p && p.total ? Math.round((p.done / p.total) * 360) : 0
-            const urgent = c.next && isSameDay(new Date(c.next.due_date), now)
-            const numeric = /^\d+$/.test((c.group.name || '').trim())
-            return (
-              <div
-                key={c.group.id}
-                className="relative flex flex-col gap-3.5 overflow-hidden rounded-[20px] border border-line bg-panel p-5 pt-6 transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-14px_rgba(23,33,58,0.35)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <button type="button" onClick={() => onOpenGroup(c.group.id)} className="focus-ring min-w-0 rounded-lg text-left">
-                    <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1.5 ${colour.bar}`} />
-                    <span className={`block font-brand font-semibold leading-none ${colour.text} ${numeric ? 'text-[40px]' : 'text-[24px]'}`}>
-                      {numeric ? c.group.name.trim() : c.group.name}
-                    </span>
-                    <span className="mt-2 block text-[13px] text-mist">
-                      {plural(c.students, 'student')}
-                      {c.rate != null && <> · {c.rate}% handed in</>}
-                      {c.behind > 0 && <span className="font-semibold text-urgent"> · {c.behind} behind</span>}
-                    </span>
-                  </button>
-                  {c.next ? (
-                    <div
-                      role="img"
-                      aria-label={`${p.done} of ${p.total} handed in`}
-                      className="flex h-[74px] w-[74px] shrink-0 items-center justify-center rounded-full"
-                      style={{ background: `conic-gradient(${colour.hex} ${Math.max(p.done ? 6 : 0, deg)}deg, var(--color-panel-2) 0)` }}
-                    >
-                      <span className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-panel text-[14px] font-extrabold tabular-nums">
-                        {p.done}/{p.total}
-                      </span>
-                    </div>
-                  ) : (
-                    // Same ring as the other cards: hand-in rate over the
-                    // last two weeks.
-                    <div
-                      role="img"
-                      aria-label={c.rate != null ? `${c.rate}% handed in` : 'No deadlines yet'}
-                      className="flex h-[74px] w-[74px] shrink-0 items-center justify-center rounded-full"
-                      style={{ background: `conic-gradient(${colour.hex} ${Math.round(((c.rate || 0) / 100) * 360)}deg, var(--color-panel-2) 0)` }}
-                    >
-                      <span className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-panel text-[14px] font-extrabold tabular-nums">
-                        {c.rate != null ? `${c.rate}%` : '–'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {c.next ? (
-                  <>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-[16px] font-extrabold leading-snug">{c.next.title}</p>
-                      <p className={`mt-0.5 flex items-center gap-1.5 text-[14px] font-bold ${urgent ? 'text-urgent' : 'text-reading'}`}>
-                        <SkillIcon skill={skill.key} className="h-4 w-4 shrink-0" />
-                        {skill.key === 'general' ? 'Homework' : skill.label} · due {dueLabel(c.next.due_date, now)}
-                        {c.moreDue > 0 && <span className="ml-auto font-medium text-mist">+{c.moreDue} more</span>}
-                      </p>
-                    </div>
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-dashed border-line pt-3">
-                      <span className="text-[13px] text-mist">
-                        {p.total === 0 ? 'No students yet' : p.missing.length === 0 ? 'Everyone has handed in' : `${p.missing.length} still to hand in`}
-                      </span>
-                      {p.missing.length > 0 &&
-                        (reminded[c.next.id] ? (
-                          <span className="text-[13px] font-semibold text-reading">Reminded {reminded[c.next.id]}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => remind(c.next, p.missing)}
-                            disabled={reminding === c.next.id}
-                            className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[10px] border-2 border-brass px-3 text-[13px] font-extrabold text-brass hover:bg-brass hover:text-onbrass disabled:opacity-50"
-                          >
-                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-                            {reminding === c.next.id ? 'Sending…' : 'Remind'}
-                          </button>
-                        ))}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-[14px] text-paper-dim">
-                      No deadline set.
-                      {c.lastClosed && (
-                        <span className="text-mist">
-                          {' '}Last: {c.lastClosed.title}, {c.lastClosedProgress.done} of {c.lastClosedProgress.total}.
-                        </span>
-                      )}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onOpenGroup(c.group.id)}
-                      className="focus-ring mt-auto inline-flex h-9 w-fit items-center gap-1.5 rounded-[10px] bg-brass px-3.5 text-[13px] font-extrabold text-onbrass hover:bg-brass-dim"
-                    >
-                      Post homework <Arrow className="h-3.5 w-3.5" />
-                    </button>
-                  </>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </section>
+      {/* 30 Dec (Jasur): the group tiles moved to the Foundation window; the boxes above take their place. Course Plans (today's lessons) left the menu. */}
 
       {/* Left column: short cards stacked so they sit next to the long
           hand-ins list instead of leaving empty space under it. */}
@@ -810,47 +692,7 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
         )}
       </Card>
 
-      {/* WORD PRACTICE */}
-      <Card className="flex flex-col gap-4 p-6 md:flex-row md:items-stretch md:gap-8 lg:flex-col lg:gap-4">
-        <div className="flex flex-col justify-between gap-3 md:w-[220px] lg:w-auto">
-          <div>
-            <h2 className="font-brand text-[18px] font-semibold text-brass">Word practice</h2>
-            <p className="mt-1 text-sm text-paper-dim">
-              <strong className="font-semibold text-paper">{model.activeLearners}</strong> of {model.totalStudents} students practised this week
-            </p>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            {model.topPractisers.length > 0 && (
-              <span className="flex -space-x-2" title={`Most active: ${model.topPractisers.map((t) => t.person.full_name).join(', ')}`}>
-                {model.topPractisers.map((t) => (
-                  <Avatar key={t.person.id} person={t.person} size="h-8 w-8" className="ring-2 ring-panel" />
-                ))}
-              </span>
-            )}
-            <button type="button" onClick={() => onNavigate('wordlists')} className="focus-ring text-[13px] font-medium text-paper-dim hover:text-paper">
-              Word lists →
-            </button>
-          </div>
-        </div>
-        <div
-          className="flex h-[140px] flex-1 items-stretch gap-2 lg:flex-none"
-          role="img"
-          aria-label={`Word practice sessions per day: ${model.perDay.map((d) => d.count).join(', ')}`}
-        >
-          {model.perDay.map((d) => (
-            <div key={d.date.toISOString()} className="flex flex-1 flex-col items-center gap-1.5">
-              <div className="flex w-full flex-1 flex-col justify-end">
-                <span className="mb-1 text-center text-[11px] font-medium tabular-nums text-mist">{d.count || ''}</span>
-                <div
-                  className={`w-full rounded-t-lg ${isSameDay(d.date, now) ? 'bg-vocab' : 'bg-vocab-tint'}`}
-                  style={{ height: `${Math.max(3, (d.count / maxDay) * 85)}%` }}
-                />
-              </div>
-              <span className="text-[11px] text-mist">{d.date.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {/* Word practice card removed 30 Dec: Word Lists left the menu. */}
       </div>
 
       {/* LATEST HAND-INS */}

@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { BOXES, GRAMMAR_CATS, TYPE_ORDER, cleanTitle, kindBlurb, kindName, levelOf, loadBank, markOpened, shownTitle } from '../../lib/practiceBank'
 import BankPlayer from '../../components/practice/BankPlayer'
+import WritingPractice from '../../components/practice/WritingPractice'
+import { sourceId } from '../../lib/practiceAi'
+import { supabase } from '../../lib/supabaseClient'
 import RankingPage, { RankCard, useGymMy } from '../../components/practice/Ranking'
 import BackButton from '../../components/BackButton'
 
@@ -9,7 +12,10 @@ import BackButton from '../../components/BackButton'
  * Home with six boxes -> a box (its sections) -> a list of pages (filters, level, done) -> the page.
  * Designs: design_screenshots 03/04 (home), 05/12/13 (Reading), 06, 07/11 (Writing), 08, 09, 10.
  * Done comes only from saved results (practice_my_results), never from a button.
+ * Teacher mode (30 Dec, Jasur): the same boxes and lists for the teacher's Practice Bank, with Preview,
+ * Give as homework and how many students tried each page in place of the student's Start button.
  */
+const Teach = createContext(null)
 
 const TONE = {
   reading: { card: 'bg-reading-tint border-reading/25', text: 'text-reading', bar: 'bg-reading', band: 'bg-[linear-gradient(120deg,#0d5953,#13807c_55%,#1f9f99)]' },
@@ -66,6 +72,7 @@ function Band({ tone, back, onBack, title, sub, progress, right }) {
 
 function Progress({ done, total, tone, cta = 'Open box →', soon }) {
   const t = TONE[tone]
+  if (total === null) return <div className="mt-auto pt-4 text-right text-[13.5px] font-extrabold"><span className={t.text}>Start →</span></div>
   return (
     <div className="mt-auto pt-4">
       <div className="h-2 overflow-hidden rounded-full bg-panel/80"><div className={`h-full rounded-full ${t.bar}`} style={{ width: `${soon ? 0 : Math.max(done ? 3 : 0, Math.round((done / Math.max(1, total)) * 100))}%` }} /></div>
@@ -95,16 +102,17 @@ function GroupCard({ tone, icon, count, unit, title, blurb, done, total, soon, o
 
 /* ---------------- Home (design 03 / 04) ---------------- */
 function Home({ bank, openBox, openItem, my, openRanking }) {
+  const teacher = useContext(Teach)
   const [q, setQ] = useState('')
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
     if (s.length < 2) return []
     return bank.items.filter((i) => (i.title || '').toLowerCase().includes(s)).slice(0, 12)
   }, [q, bank.items])
-  const last = bank.last && bank.items.find((i) => i.id === bank.last.id)
+  const last = !teacher && bank.last && bank.items.find((i) => i.id === bank.last.id)
   return (
     <div className="flex flex-col gap-5 pb-16">
-      <Band title="Practice Bank" sub="Six boxes. Open the one you need. Inside every box the practice is split again, so you always know what to do next."
+      <Band title="Practice Bank" sub={teacher ? 'The same six boxes your students see. Open a page to preview it with its answers, or give it to a group as homework.' : 'Six boxes. Open the one you need. Inside every box the practice is split again, so you always know what to do next.'}
         right={
           <div className="relative w-full max-w-[380px]">
             <label className="flex h-12 items-center gap-2 rounded-[14px] bg-panel px-4 text-paper">
@@ -122,7 +130,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
             )}
           </div>
         } />
-      <RankCard my={my} onOpen={openRanking} />
+      {!teacher && <RankCard my={my} onOpen={openRanking} />}
       {last && (
         <section className="flex flex-wrap items-center gap-4 rounded-[20px] border border-line bg-panel px-5 py-4">
           <span className="grid h-11 w-11 place-items-center rounded-[12px] bg-panel-2 text-brass"><Icon name="arrow" /></span>
@@ -146,7 +154,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
               <p className="mt-1 text-[14px] font-semibold text-mist">{b.blurb}</p>
               <ul className="mt-3 flex flex-col gap-1.5">
                 {b.key === 'speaking' ? [['By part', mine.filter((i) => /^part/.test(i.kind)).length], ['Full tests', mine.filter((i) => i.kind === 'full').length], ['Speaking spinner', 'Soon'], ['Shadowing lab', mine.filter((i) => i.kind === 'shadowing').length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
-                  : b.key === 'writing' ? [['Full mock', 'Soon'], ['Task 1 practice', mine.filter((i) => i.kind.startsWith('t1:')).length], ['Task 2 practice', mine.filter((i) => i.kind.startsWith('t2:')).length], ['Lessons and lab', mine.filter((i) => /lesson|lab/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
+                  : b.key === 'writing' ? [['Full mock', '60 min'], ['Task 1 practice', mine.filter((i) => i.kind.startsWith('t1:')).length], ['Task 2 practice', mine.filter((i) => i.kind.startsWith('t2:')).length], ['Lessons and lab', mine.filter((i) => /lesson|lab/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
                   : b.key === 'listening' ? [['Full tests', mine.filter((i) => i.kind === 'full').length], ['Part by part', mine.filter((i) => /^part/.test(i.kind)).length]].map(([l, n]) => <Row key={l} l={l} n={n} t={t} />)
                   : rows.filter((g) => g.key !== 'passage' || mine.some((i) => g.match(i.kind))).map((g) => <Row key={g.key} l={g.label} n={g.soon ? 'Soon' : mine.filter((i) => g.match(i.kind)).length} t={t} />)}
               </ul>
@@ -155,7 +163,7 @@ function Home({ bank, openBox, openItem, my, openRanking }) {
           )
         })}
       </div>
-      <Stars stars={bank.stars} />
+      {!teacher && <Stars stars={bank.stars} />}
     </div>
   )
 }
@@ -173,7 +181,8 @@ function Stars({ stars }) {
 const psgNo = (i) => /^Passage (\d)/.exec(cleanTitle(i.title))?.[1] || null
 
 /* ---------------- A box (designs 05 to 10) ---------------- */
-function Box({ bank, box, onBack, openList, psgPick, setPsgPick }) {
+function Box({ bank, box, onBack, openList, psgPick, setPsgPick, openMock }) {
+  const teacher = useContext(Teach)
   const b = BOXES.find((x) => x.key === box)
   const mine = bank.items.filter((i) => i.box === box)
   const doneOf = (list) => list.filter((i) => bank.results[i.id]).length
@@ -210,9 +219,10 @@ function Box({ bank, box, onBack, openList, psgPick, setPsgPick }) {
               {groups.map((g) => {
                 const list = g.match ? mine.filter((i) => g.match(i.kind)) : []
                 if (g.key === 'passage' && !list.length) return null // single passages kept for homework only (migration_186)
-                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon ? (g.key === 'mock' ? 'Full' : '') : list.length} unit={g.unit} title={g.label} blurb={g.blurb}
-                  done={doneOf(list)} total={list.length} soon={g.soon}
-                  onOpen={() => (g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
+                if (g.mock && teacher) return null // the timed mock is the student's own sitting
+                return <GroupCard key={g.key} tone={b.tone} icon={g.icon} count={g.soon || g.mock ? (g.key === 'mock' ? '60' : '') : list.length} unit={g.mock ? 'minutes' : g.unit} title={g.label} blurb={g.blurb}
+                  done={doneOf(list)} total={g.mock ? null : list.length} soon={g.soon}
+                  onOpen={() => (g.mock ? openMock() : g.jump ? document.getElementById(`sec-${g.jump}`)?.scrollIntoView({ behavior: 'smooth' }) : g.key === 'passage' && box === 'reading' ? setPsgPick(true) : openList({ box, title: g.label, kinds: list.map((i) => i.kind), graphs: g.graphs, categories: g.categories }))} />
               })}
             </div>
             {s.id && <span id={`sec-${s.id}`} />}
@@ -247,8 +257,116 @@ function GraphThumb({ title = '', kind = '', done }) {
   )
 }
 
+/* ---------------- Full writing mock (30 Dec, Jasur) ----------------
+ * One Task 1 graph and one Task 2 question the student has not done, one 60-minute clock.
+ * Each task opens in the normal Writing screen (same lock: once its sample shows, the essay is frozen),
+ * gets its own AI band, and the mock band is (Task 1 + 2 x Task 2) / 3, like the real test.
+ * The pick and the clock are kept on this device, so leaving and coming back keeps the same mock.
+ */
+const MOCK_MIN = 60
+const mockKey = (sid) => `mri-wmock:${sid || 'me'}`
+const readMock = (sid) => {
+  try { return JSON.parse(localStorage.getItem(mockKey(sid)) || 'null') } catch { return null }
+}
+const sampleSeen = (url) => {
+  try { return Boolean(localStorage.getItem(`mri-sample-seen:${sourceId(url)}`)) } catch { return false }
+}
+const roundBand = (x) => Math.round(x * 2) / 2
+
+function pickMock(bank) {
+  const fresh = (pre) => bank.items.filter((i) => i.box === 'writing' && i.kind.startsWith(pre) && !bank.results[i.id] && !sampleSeen(i.url))
+  const any = (list) => list[Math.floor(Math.random() * list.length)]
+  const t1 = any(fresh('t1:')), t2 = any(fresh('t2:'))
+  return t1 && t2 ? { t1: t1.id, t2: t2.id, startedAt: Date.now() } : null
+}
+
+function WritingMock({ bank, studentId, onBack }) {
+  const t = TONE.writing
+  const [mock, setMock] = useState(() => readMock(studentId))
+  const [open, setOpen] = useState(null) // 't1' | 't2'
+  const [bands, setBands] = useState({})
+  const [now, setNow] = useState(Date.now())
+  const items = mock ? { t1: bank.items.find((i) => i.id === mock.t1), t2: bank.items.find((i) => i.id === mock.t2) } : {}
+  const save = (m) => { setMock(m); try { m ? localStorage.setItem(mockKey(studentId), JSON.stringify(m)) : localStorage.removeItem(mockKey(studentId)) } catch { /* private mode */ } }
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id) }, [])
+  const urls = mock && items.t1 && items.t2 ? [items.t1.url, items.t2.url] : null
+  const loadBands = useCallback(() => {
+    if (!urls) return
+    supabase.from('practice_ai_checks').select('source, band, status').in('source', urls.map(sourceId)).eq('status', 'done').eq('student_id', studentId)
+      .then(({ data }) => setBands(Object.fromEntries((data || []).map((r) => [r.source, Number(r.band)]))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urls?.[0], urls?.[1]])
+  useEffect(() => { loadBands() }, [loadBands])
+
+  const left = mock ? Math.max(0, mock.startedAt + MOCK_MIN * 60000 - now) : MOCK_MIN * 60000
+  const clock = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`
+  const b1 = items.t1 ? bands[sourceId(items.t1.url)] : undefined
+  const b2 = items.t2 ? bands[sourceId(items.t2.url)] : undefined
+  const overall = b1 != null && b2 != null ? roundBand((b1 + 2 * b2) / 3) : null
+
+  if (open && items[open]) {
+    const i = items[open]
+    return <WritingPractice url={i.url} title={shownTitle(i)} kicker={`Full writing mock · ${open === 't1' ? 'Task 1' : 'Task 2'} · ${left ? `${clock} left` : 'time is up'}`} onClose={() => { setOpen(null); loadBands() }} />
+  }
+
+  if (!mock || !items.t1 || !items.t2) {
+    const can = Boolean(pickMock(bank))
+    return (
+      <div className="flex flex-col gap-5 pb-16">
+        <Band tone="writing" back="Writing box" onBack={onBack} title="Full writing mock" sub="Task 1 and Task 2 in one sitting, 60 minutes, like the real test. You get a graph and an essay question you have not done yet." />
+        <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5">
+          <b className="text-[17px]">How it works</b>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[15px] font-semibold text-mist">
+            <li>The clock starts when you press Start and runs for 60 minutes, even if you leave the page.</li>
+            <li>Spend about 20 minutes on Task 1 (at least 150 words) and 40 minutes on Task 2 (at least 250 words).</li>
+            <li>After you submit a task you see its sample answer, and your essay is locked.</li>
+            <li>Press Check with AI right after you submit a task, before you leave it. Each check costs one star.</li>
+            <li>Your mock band counts Task 2 twice, like the real test.</li>
+          </ul>
+          {can
+            ? <button type="button" onClick={() => save(pickMock(bank))} className="focus-ring mt-1 h-12 self-start rounded-[14px] bg-saffron px-6 text-[16px] font-extrabold text-onsaffron max-sm:w-full">Start the 60-minute mock</button>
+            : <p className="text-[15px] font-bold text-coral">You have done every Task 1 or Task 2 in the bank. Ask your teacher for a new one.</p>}
+        </section>
+        <Stars stars={bank.stars} />
+      </div>
+    )
+  }
+
+  const card = (key, i, band, mins, words) => (
+    <div className={`flex flex-col gap-3 rounded-[20px] border p-5 ${band != null ? t.card : 'border-line bg-panel'}`}>
+      <p className={`text-[12px] font-extrabold uppercase tracking-wide ${t.text}`}>{key === 't1' ? 'Task 1' : 'Task 2'} · about {mins} minutes · {words}+ words</p>
+      <b className="text-[16px] leading-snug">{shownTitle(i).replace(/^T\d+:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '')}</b>
+      <p className="text-[14px] font-semibold text-mist">{band != null ? `AI band ${band.toFixed(1)}` : sampleSeen(i.url) ? 'Handed in without an AI check, so this task has no band.' : 'Not handed in yet.'}</p>
+      <button type="button" onClick={() => setOpen(key)} className={`focus-ring h-11 self-start rounded-[14px] px-5 text-[15px] font-extrabold max-sm:w-full ${band != null ? `border-2 border-current bg-panel ${t.text}` : `${t.bar} text-panel`}`}>
+        {band != null || sampleSeen(i.url) ? 'Open again' : `Write ${key === 't1' ? 'Task 1' : 'Task 2'}`}
+      </button>
+    </div>
+  )
+  return (
+    <div className="flex flex-col gap-5 pb-16">
+      <Band tone="writing" back="Writing box" onBack={onBack} title="Full writing mock" sub="Write both tasks before the clock runs out. Task 2 counts twice in your mock band."
+        right={<div className="rounded-[18px] bg-black/20 px-5 py-4 text-right"><p className="text-[13px] font-extrabold">{left ? 'Time left' : 'Time is up'}</p><b className="font-brand text-[34px] font-semibold tabular-nums">{left ? clock : '0:00'}</b></div>} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {card('t1', items.t1, b1, 20, 150)}
+        {card('t2', items.t2, b2, 40, 250)}
+      </div>
+      {overall != null && (
+        <section className={`flex flex-wrap items-center gap-4 rounded-[20px] border p-5 ${t.card}`}>
+          <b className={`font-brand text-[44px] font-semibold leading-none ${t.text}`}>{overall.toFixed(1)}</b>
+          <div className="min-w-0 flex-1"><b className="block text-[17px]">Your writing mock band</b><span className="text-[14px] font-semibold text-mist">Task 1 {b1.toFixed(1)} and Task 2 {b2.toFixed(1)}, with Task 2 counted twice.</span></div>
+        </section>
+      )}
+      <button type="button" onClick={() => { if (overall != null || window.confirm('Leave this mock and start a new one later? Tasks you handed in stay done.')) save(null) }} className="focus-ring h-11 self-start rounded-[14px] border border-line bg-panel px-5 text-[14px] font-extrabold text-mist">
+        {overall != null ? 'Finish, and start a new mock next time' : 'Give up this mock'}
+      </button>
+      <Stars stars={bank.stars} />
+    </div>
+  )
+}
+
 /* ---------------- A list of pages (designs 11, 12, 13) ---------------- */
 function List({ bank, list, onBack, openItem }) {
+  const teacher = useContext(Teach)
   const b = BOXES.find((x) => x.key === list.box)
   const t = TONE[b.tone]
   const kinds = new Set(list.kinds)
@@ -284,8 +402,8 @@ function List({ bank, list, onBack, openItem }) {
   return (
     <div className="flex flex-col gap-5 pb-16">
       <Band tone={b.tone} back={`${b.label} box`} onBack={onBack} title={list.title}
-        sub={isWriting ? (isT1 ? 'Every try gives you a graph you have not done. Graphs you finished are marked, so you can see what is left.' : 'Every try gives you a question you have not done, with a model answer after you submit.') : `${all.length} ${b.unit}. Pick one, do it, and it is ticked off when you finish.`}
-        progress={{ done, total: all.length, label: isWriting ? (isT1 ? 'Graphs done' : 'Questions done') : 'Your progress' }} />
+        sub={teacher ? `${all.length} ${b.unit}. Preview any page with its answers, or give it to a group as homework.` : isWriting ? (isT1 ? 'Every try gives you a graph you have not done. Graphs you finished are marked, so you can see what is left.' : 'Every try gives you a question you have not done, with a model answer after you submit.') : `${all.length} ${b.unit}. Pick one, do it, and it is ticked off when you finish.`}
+        progress={teacher ? null : { done, total: all.length, label: isWriting ? (isT1 ? 'Graphs done' : 'Questions done') : 'Your progress' }} />
       {isWriting && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-line bg-panel px-5 py-4">
           <div><p className="text-[12px] font-extrabold uppercase tracking-wide text-mist">Never the same {isT1 ? 'graph' : 'question'} twice</p><b className="text-[16px]">Tap the button and we pick {isT1 ? 'a graph' : 'a question'} you have not done yet.</b></div>
@@ -330,9 +448,20 @@ function List({ bank, list, onBack, openItem }) {
                   {r && r.tries > 1 && <span className="rounded-lg bg-panel px-2 py-0.5 text-mist">{r.tries} tries</span>}
                 </div>
               </div>
-              <button type="button" onClick={() => openItem(i)} className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-[14px] font-extrabold max-sm:w-full ${r ? `border-2 border-current bg-panel ${t.text}` : `${t.bar} text-panel`}`}>
-                {r ? (list.box === 'reading' && i.kind === 'passage' ? 'Read again' : 'Try again') : list.box === 'reading' && i.kind === 'passage' ? 'Start passage' : isWriting ? (isT1 ? 'Start graph' : 'Start question') : 'Start'}
-              </button>
+              {teacher ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full">
+                  <span className="text-[12px] font-extrabold text-mist">
+                    {teacher.stats?.[i.url]?.tries ? `${teacher.stats[i.url].tries} tries · ${Math.round(teacher.stats[i.url].avg ?? 0)}% avg` : 'Not tried yet'}
+                    {teacher.given?.[i.url]?.size ? ` · given to ${teacher.given[i.url].size} ${teacher.given[i.url].size === 1 ? 'group' : 'groups'}` : ''}
+                  </span>
+                  <button type="button" onClick={() => teacher.onPreview(i)} className={`focus-ring h-10 rounded-[12px] border-2 border-current bg-panel px-4 text-[14px] font-extrabold ${t.text}`}>Preview</button>
+                  <button type="button" onClick={() => teacher.onAssign([i])} className={`focus-ring h-10 rounded-[12px] px-4 text-[14px] font-extrabold ${t.bar} text-panel`}>Give as homework</button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => openItem(i)} className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-[14px] font-extrabold max-sm:w-full ${r ? `border-2 border-current bg-panel ${t.text}` : `${t.bar} text-panel`}`}>
+                  {r ? (list.box === 'reading' && i.kind === 'passage' ? 'Read again' : 'Try again') : list.box === 'reading' && i.kind === 'passage' ? 'Start passage' : isWriting ? (isT1 ? 'Start graph' : 'Start question') : 'Start'}
+                </button>
+              )}
             </div>
           )
         })}
@@ -342,7 +471,15 @@ function List({ bank, list, onBack, openItem }) {
   )
 }
 
-export default function PracticeBankPage({ studentId }) {
+export default function PracticeBankPage({ studentId, teacher = null }) {
+  return (
+    <Teach.Provider value={teacher}>
+      <BankPages studentId={studentId} teacher={teacher} />
+    </Teach.Provider>
+  )
+}
+
+function BankPages({ studentId, teacher }) {
   const [bank, setBank] = useState(null)
   const [err, setErr] = useState('')
   const [box, setBox] = useState(null)
@@ -350,18 +487,20 @@ export default function PracticeBankPage({ studentId }) {
   const [psgPick, setPsgPick] = useState(false)
   const [item, setItem] = useState(null)
   const [ranking, setRanking] = useState(false)
+  const [mock, setMock] = useState(false)
   const [tick, setTick] = useState(0)
   const my = useGymMy(studentId, tick)
   const load = useCallback(() => loadBank().then(setBank, (e) => setErr(e.message)), [])
   useEffect(() => { load() }, [load])
-  useEffect(() => { window.scrollTo?.({ top: 0 }) }, [box, list, psgPick])
+  useEffect(() => { window.scrollTo?.({ top: 0 }) }, [box, list, psgPick, mock])
 
-  const openItem = (i) => { markOpened(i.id); setItem(i) }
+  const openItem = (i) => (teacher ? teacher.onPreview(i) : (markOpened(i.id), setItem(i)))
   if (err) return <p className="rounded-[16px] bg-urgent-tint p-4 text-sm font-semibold">The Practice Bank could not load: {err}</p>
   if (!bank) return <p className="text-sm font-semibold text-mist">Loading the Practice Bank…</p>
   if (item) return <BankPlayer item={item} studentId={studentId} onClose={() => { setItem(null); load(); setTick((n) => n + 1) }} />
   if (ranking) return <RankingPage my={my} onBack={() => setRanking(false)} />
+  if (mock) return <WritingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />
   if (list) return <List bank={bank} list={list} onBack={() => setList(null)} openItem={openItem} />
-  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} />
-  return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { setBox(i.box); openItem(i) }} />
+  if (box) return <Box bank={bank} box={box} onBack={() => { setBox(null); setPsgPick(false) }} openList={setList} psgPick={psgPick} setPsgPick={setPsgPick} openMock={() => setMock(true)} />
+  return <Home bank={bank} my={my} openRanking={() => setRanking(true)} openBox={setBox} openItem={(i) => { if (!teacher) setBox(i.box); openItem(i) }} />
 }

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 import LoadingScreen from '../../components/LoadingScreen'
+import TeacherRequestsBar from '../../components/teacher/TeacherRequestsBar'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabaseClient'
 import Layout, {
@@ -61,6 +62,11 @@ export default function TeacherDashboard() {
 
   // Remembered across a refresh (see lib/sessionState.js).
   const [tab, setTab] = useSessionState(`ielts:${profile?.id}:teacher:tab`, 'home')
+  // Screens taken off the menu on 30 Dec: a tab remembered from before opens Home instead.
+  // (Review stays reachable from the requests bar, for speaking mock requests.)
+  useEffect(() => {
+    if (['plans', 'wordlists', 'materials'].includes(tab)) setTab('home')
+  }, [tab, setTab])
   const [pendingCount, setPendingCount] = useState(0)
   const [mockCenterOpen, setMockCenterOpen] = useSessionState(`ielts:${profile?.id}:teacher:mockCenterOpen`, false)
 
@@ -262,8 +268,8 @@ export default function TeacherDashboard() {
         { key: 'pcourse', label: 'Intensive IELTS', icon: IconHomework, subtitle: 'The 1-month course: enrol students, see their progress, upload the 20 lessons and set days off.' },
         { key: 'fcourse', label: 'Foundation', icon: IconHomework, subtitle: 'Results of every student, the group schedule and the PowerPoint decks.' },
         { key: 'bank', label: 'Practice Bank', icon: IconHomework, subtitle: 'Your interactive Reading, Listening and Writing pages by book: preview them and give them as homework.' },
-        // One queue for AI-marked writing / speaking and speaking mocks (2026-11-05).
-        { key: 'review', label: 'Review', icon: IconHomework, subtitle: 'Writing and speaking the AI has marked, waiting for your band — and speaking mock requests.' },
+        // 30 Dec (Jasur): Review, Course Plans, Word Lists and Materials Library are off the menu.
+        // Their screens stay in the code, so nothing that links to them breaks.
         { key: 'class', label: 'Class screen', icon: IconGroups, subtitle: 'For the board in class: a warm-up question, the group race, common mistakes and a quick quiz.' },
       ],
     },
@@ -282,11 +288,6 @@ export default function TeacherDashboard() {
         { key: 'students', label: 'Students', icon: IconStudents, subtitle: 'Student accounts, groups and targets.' },
         // New people's level test on /entry, no account (2026-11-11).
         { key: 'entry-tests', label: 'Entry tests', icon: IconStudents, subtitle: 'The level test new people take on /entry without an account: today’s code, results and who to call.' },
-        { key: 'plans', label: 'Course Plans', icon: IconHomework, subtitle: 'Each course lesson by lesson: slides, class files and the homework that posts itself after class.' },
-        { key: 'wordlists', label: 'Word Lists', icon: IconWordlist, subtitle: 'Vocabulary sets your students review and get tested on, by group.' },
-        // All teaching files in one place — uploaded here or forwarded
-        // from Telegram to the bot (2026-09-30).
-        { key: 'materials', label: 'Materials Library', icon: IconFolder, subtitle: 'Every teaching file in one place: upload here or forward from Telegram.' },
         { key: 'leaderboards', label: 'Leaderboards', icon: IconLeaderboard, subtitle: 'Ranked by homework handed in, then by completion rate.' },
         { key: 'coins', label: 'Coins & Rewards', icon: IconCoins, subtitle: 'The rewards shop, video courses students unlock with coins, and what coins are worth.' },
         { key: 'ai-grading', label: 'AI Grading', icon: IconAI },
@@ -375,6 +376,10 @@ export default function TeacherDashboard() {
         icon: IconMockExam,
       }}
     >
+      {/* 30 Dec: requests stay on top of every page until handled. */}
+      {tab !== 'chat' && tab !== 'group-chat' && (
+        <TeacherRequestsBar pendingCount={pendingCount} onNavigate={handleTabChange} onOpenMockCenter={(section) => setMockCenterOpen(typeof section === 'string' ? section : true)} />
+      )}
       {/* Every tab except Groups & Homework is its own small download,
           fetched the first time it's opened (2026-09-30 speed-up). */}
       <Suspense fallback={<TabLoading />}>

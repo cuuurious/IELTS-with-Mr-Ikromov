@@ -42,7 +42,7 @@ export const BOXES = [
     sub: 'Learn the method first, then practise on a graph or essay question you have not done yet, then sit a full mock.',
     sections: [
       { title: 'Practice', note: 'Every try shows a question you have not done', groups: [
-        { key: 'mock', label: 'Full writing mock', unit: 'mock tests', icon: 'clip', blurb: 'Task 1 and Task 2 in one sitting, 60 minutes. Teacher-set, in the Mock Test Center.', soon: 'Planned' },
+        { key: 'mock', label: 'Full writing mock', unit: 'mock tests', icon: 'clip', blurb: 'A Task 1 and a Task 2 you have not done, one 60-minute clock, an AI band for each and one mock band.', mock: true },
         { key: 't1', label: 'Task 1 practice', unit: 'graphs', icon: 'chart', blurb: 'A new graph each time. The ones you did are marked, so you never repeat by accident.', match: (k) => k.startsWith('t1:'), graphs: true },
         { key: 't2', label: 'Task 2 practice', unit: 'questions', icon: 'pen', blurb: 'A new essay question each time, with a model answer after you submit.', match: (k) => k.startsWith('t2:'), graphs: true },
       ] },

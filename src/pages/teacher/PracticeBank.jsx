@@ -12,6 +12,7 @@ import PageChecker from '../../components/bank/PageChecker'
 import SpeakingSetEditor from '../../components/speaking/SpeakingSetEditor'
 import { loadSpeakingSets, setLabel } from '../../lib/speaking'
 import AssignPagesModal from '../../components/bank/AssignPagesModal'
+import PracticeBankPage from '../student/PracticeBankPage'
 
 /*
  * PRACTICE BANK — teacher (2026-11-02, migration_92; reworked 2026-11-05).
@@ -52,6 +53,9 @@ export default function PracticeBank() {
   const [report, setReport] = useState(null)
   const [speakingSets, setSpeakingSets] = useState(null) // null before migration_101
   const [editingSet, setEditingSet] = useState(null) // null | 'new' | set
+  // 30 Dec (Jasur): the teacher sees the students' six boxes first; the old book-by-book tools stay one tap away.
+  const [view, setView] = useState(() => localStorage.getItem('bank:teacherView') || 'boxes')
+  const pickView = (v) => { setView(v); localStorage.setItem('bank:teacherView', v) }
 
   const load = async () => {
     const r = await loadBank()
@@ -135,6 +139,26 @@ export default function PracticeBank() {
     return <p className="rounded-[20px] bg-panel px-5 py-4 text-sm font-bold text-mist">Run migration_92_practice_bank.sql to use the Practice Bank.</p>
   }
 
+  const viewSwitch = (
+    <div className="inline-flex gap-1 self-start rounded-[14px] border border-line bg-panel p-1" role="group" aria-label="How to show the Practice Bank">
+      {[['boxes', 'Six boxes (what students see)'], ['manage', 'Manage pages by book']].map(([k, l]) => (
+        <button key={k} type="button" onClick={() => pickView(k)} aria-pressed={view === k} className={`h-10 rounded-[12px] px-4 text-sm font-extrabold ${view === k ? 'bg-brass text-white' : 'text-mist hover:text-paper'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  if (view === 'boxes') {
+    // A Practice Bank item and the teacher's page are the same material (same id); fall back to the url.
+    const asPage = (i) => (pages || []).find((p) => p.id === i.id) || (pages || []).find((p) => p.url === i.url) || { ...i, skill: i.box }
+    return (
+      <div className="flex flex-col gap-4">
+        {viewSwitch}
+        <PracticeBankPage teacher={{ stats, given, onPreview: (i) => setPreview(asPage(i)), onAssign: (list) => setAssign(list.map(asPage)) }} />
+        {preview && <PagePreview page={preview} onClose={() => setPreview(null)} />}
+        {assign && <AssignPagesModal pages={assign} initialGroups={[]} onClose={() => setAssign(null)} onDone={() => load()} />}
+      </div>
+    )
+  }
+
   const tabs = BANK_SKILLS.filter((s) => counts[s.value] || s.value === skill || (s.value === 'speaking' && speakingSets))
   const q = search.trim().toLowerCase()
   const found = q || topic
@@ -152,6 +176,7 @@ export default function PracticeBank() {
 
   return (
     <div className="flex flex-col gap-5 pb-24">
+      {viewSwitch}
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         {!collection && (

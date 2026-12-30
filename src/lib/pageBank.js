@@ -63,6 +63,11 @@ export const REPEATED_PAGES = new Set([
   '/practice/listening/part-3/test-45.html', // same as test 26
   '/practice/listening/part-4/test-39.html', // same as test 10
   '/practice/listening/part-4/test-27.html', // same as test 4
+  // Weak tests (Jasur, 30 Dec 2026: "Fix all, hide 4 weak tests")
+  '/practice/listening/part-1/test-22.html', // a lecture, not a Part 1 conversation
+  '/practice/listening/part-3/test-27.html', // same questions as test 2
+  '/practice/listening/part-4/test-12.html', // poor recording
+  '/practice/listening/part-4/test-16.html', // poor recording
 ])
 
 export async function loadBank() {
