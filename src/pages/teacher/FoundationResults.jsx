@@ -1176,7 +1176,15 @@ function Decks({ sched, groupName }) {
 // 30 Dec 2026: "Groups & Homework" and "Foundation" are one Groups page now;
 // a group's homework is its Homework tab. A group with no Foundation course
 // gets only Homework and Setup (to start the course).
-const GROUP_TABS = [['lesson', 'This lesson'], ['map', 'Course map'], ['homework', 'Homework'], ['points', 'Points'], ['decks', 'Decks'], ['students', 'Students'], ['setup', 'Setup']]
+// 30 Dec 2026 (Jasur: "organize"): seven tabs became four groups, each
+// with a lighter second row of tabs when it holds more than one page.
+const GROUP_SETS = [
+  { key: 'today', label: 'Today', pages: [['lesson', 'This lesson'], ['decks', 'Decks']] },
+  { key: 'progress', label: 'Progress', pages: [['map', 'Course map'], ['points', 'Points'], ['students', 'Students']] },
+  { key: 'homework', label: 'Homework', pages: [['homework', 'Homework']] },
+  { key: 'setup', label: 'Setup', pages: [['setup', 'Course dates']] },
+]
+const GROUP_TABS = GROUP_SETS.flatMap((s) => s.pages)
 const PLAIN_TABS = [['homework', 'Homework'], ['setup', 'Start the Foundation course']]
 const readUrl = () => { const p = new URLSearchParams(window.location.search); return { group: p.get('fgroup') || '', tab: p.get('ftab') || '' } }
 const writeUrl = (group, tab) => {
@@ -1332,15 +1340,37 @@ export default function FoundationResults({ teacherId = null }) {
   return (
     <div className="flex flex-col gap-4 pb-16">
       <GroupHeader g={g} isCourse={isCourse} colour={groupColour(colourIndex(group))} onBack={back} onTeach={() => teachDeck(g)} />
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={shownTab === k} onClick={() => goTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${shownTab === k ? 'bg-brass text-onbrass' : 'border border-line bg-panel'}`}>{t}</button>)}
-      </div>
+      {isCourse ? (() => {
+        const set = GROUP_SETS.find((s) => s.pages.some(([k]) => k === shownTab)) || GROUP_SETS[0]
+        return (
+          <div className="flex flex-col gap-3">
+            <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-line bg-panel p-1" role="tablist">
+              {GROUP_SETS.map((s) => (
+                <button key={s.key} type="button" role="tab" aria-selected={set.key === s.key} onClick={() => goTab(s.pages[0][0])}
+                  className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-sm font-extrabold transition ${set.key === s.key ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}>{s.label}</button>
+              ))}
+            </div>
+            {set.pages.length > 1 && (
+              <div className="flex gap-5 overflow-x-auto border-b border-line px-1">
+                {set.pages.map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => goTab(k)} aria-pressed={shownTab === k}
+                    className={`focus-ring -mb-px shrink-0 border-b-[3px] pb-2 pt-1 text-[14px] font-bold transition ${shownTab === k ? 'border-brass text-brass' : 'border-transparent text-mist hover:text-paper'}`}>{l}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })() : (
+        <div className="flex flex-wrap gap-2" role="tablist">
+          {tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={shownTab === k} onClick={() => goTab(k)} className={`h-10 rounded-[14px] px-4 text-sm font-extrabold ${shownTab === k ? 'bg-brass text-onbrass' : 'border border-line bg-panel'}`}>{t}</button>)}
+        </div>
+      )}
       {shownTab === 'homework' && <GroupWorkspace key={group} teacherId={teacherId} pinnedGroupId={group} onlyTabs={isCourse ? ['grades', 'homework'] : null} />}
-      {tab === 'lesson' && <Day key={group} group={group} started={started} lessonNow={g.lesson_now} goSetup={() => goTab('setup')} />}
-      {tab === 'map' && <Course key={group} group={group} started={started} groupLabel={g.name} goSetup={() => goTab('setup')} />}
-      {tab === 'points' && <Points key={group} group={group} started={started} goSetup={() => goTab('setup')} />}
-      {tab === 'decks' && <Decks sched={ownSched} groupName={groupName} />}
-      {tab === 'students' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => goTab('setup')} />}
+      {shownTab === 'lesson' && <Day key={group} group={group} started={started} lessonNow={g.lesson_now} goSetup={() => goTab('setup')} />}
+      {shownTab === 'map' && <Course key={group} group={group} started={started} groupLabel={g.name} goSetup={() => goTab('setup')} />}
+      {shownTab === 'points' && <Points key={group} group={group} started={started} goSetup={() => goTab('setup')} />}
+      {shownTab === 'decks' && <Decks sched={ownSched} groupName={groupName} />}
+      {shownTab === 'students' && <AllStudents key={group} one={group} sched={sched} groupName={groupName} goSetup={() => goTab('setup')} />}
       {shownTab === 'setup' && <Setup key={group} group={group} />}
     </div>
   )

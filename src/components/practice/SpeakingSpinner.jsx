@@ -26,7 +26,8 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart
 const nice = (s) => (s < 60 ? `${s} s` : `${s / 60} min`)
 
 // Wheel slices in the site's own colours: lapis, turquoise, saffron, violet, teal, coral.
-const SLICES = ['#FFD500', '#424242', '#EBEBEB', '#111111']
+// Site colours (30 Dec 2026, Jasur): purple, lapis, saffron and turquoise slices.
+const SLICES = ['#7c5cc4', '#2456b0', '#e6a33a', '#1d8f9c']
 
 /* ---------- the shuffle bag, kept for this browser tab ---------- */
 const shuffle = (a) => {
@@ -107,21 +108,21 @@ function Wheel({ onSpin, disabled, angle, size }) {
   })
   const ticks = Array.from({ length: 48 }, (_, i) => {
     const a = (i * 7.5 * Math.PI) / 180, r1 = i % 4 ? 75.5 : 74
-    return <line key={i} x1={80 + r1 * Math.cos(a)} y1={80 + r1 * Math.sin(a)} x2={80 + 78 * Math.cos(a)} y2={80 + 78 * Math.sin(a)} stroke="#111111" strokeOpacity=".35" strokeWidth={i % 4 ? 0.8 : 1.6} />
+    return <line key={i} x1={80 + r1 * Math.cos(a)} y1={80 + r1 * Math.sin(a)} x2={80 + 78 * Math.cos(a)} y2={80 + 78 * Math.sin(a)} stroke="#1d2340" strokeOpacity=".35" strokeWidth={i % 4 ? 0.8 : 1.6} />
   })
   return (
     <div className="relative aspect-square shrink-0" style={{ width: `min(${size}px, 72vw)` }}>
       <svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true" className="drop-shadow-[0_18px_30px_rgba(0,0,0,.35)]">
-        <circle cx="80" cy="80" r="79" fill="#EBEBEB" />
+        <circle cx="80" cy="80" r="79" fill="#f3f1fa" />
         {ticks}
         <g style={{ transform: `rotate(${angle}deg)`, transformOrigin: '80px 80px', transition: 'transform 1.15s cubic-bezier(.15,.75,.25,1)' }}>
           {slices}
           {Array.from({ length: 12 }, (_, i) => <circle key={i} cx={80 + 62 * Math.cos(((i * 30 - 75) * Math.PI) / 180)} cy={80 + 62 * Math.sin(((i * 30 - 75) * Math.PI) / 180)} r="2.2" fill="#fff" fillOpacity=".75" />)}
         </g>
-        <path d="M80 2 L88 16 L72 16 Z" fill="#FFD500" stroke="#111111" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M80 2 L88 16 L72 16 Z" fill="#e6a33a" stroke="#1d2340" strokeWidth="1.2" strokeLinejoin="round" />
       </svg>
       <button type="button" onClick={onSpin} disabled={disabled} aria-label="Spin for a question"
-        className="focus-ring absolute left-1/2 top-1/2 flex h-[34%] w-[34%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFD500] font-brand text-[clamp(15px,2vw,20px)] font-semibold text-[#111111] shadow-[inset_0_0_0_4px_#EBEBEB,0_6px_14px_rgba(0,0,0,.3)] transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60">
+        className="focus-ring absolute left-1/2 top-1/2 flex h-[34%] w-[34%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#e6a33a] font-brand text-[clamp(15px,2vw,20px)] font-semibold text-[#1d2340] shadow-[inset_0_0_0_4px_#f3f1fa,0_6px_14px_rgba(0,0,0,.3)] transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60">
         Spin
       </button>
     </div>
@@ -132,7 +133,7 @@ function Ring({ left, total, label: what, board }) {
   const size = board ? 230 : 180
   const stroke = 11, rad = (size - stroke) / 2, len = 2 * Math.PI * rad
   const p = total ? 1 - left / total : 0
-  const colour = p > 0.8 ? '#FFD500' : p > 0.55 ? '#FFD500' : '#EBEBEB'
+  const colour = p > 0.8 ? '#e6a33a' : p > 0.55 ? '#e6a33a' : '#f3f1fa'
   return (
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
@@ -151,35 +152,35 @@ function Ring({ left, total, label: what, board }) {
 function Card({ t, board, compact, sec }) {
   const [ideas, setIdeas] = useState(false)
   return (
-    <div className={`relative w-full rounded-[18px] bg-[#EBEBEB] text-[#111111] shadow-[0_14px_30px_rgba(0,0,0,.25)] ${compact ? 'p-4' : board ? 'p-8 sm:p-10' : 'p-6 sm:p-8'}`}>
-      <div className="flex items-baseline justify-between gap-3 border-b-2 border-dashed border-[#111111]/15 pb-3">
-        <b className="text-[14px] font-extrabold text-[#424242]">{SECTIONS[sec].card}</b>
-        {t.category && <span className="text-[14px] font-bold text-[#111111]/55">{label(t.category)}</span>}
+    <div className={`relative w-full rounded-[18px] bg-[#f3f1fa] text-[#1d2340] shadow-[0_14px_30px_rgba(0,0,0,.25)] ${compact ? 'p-4' : board ? 'p-8 sm:p-10' : 'p-6 sm:p-8'}`}>
+      <div className="flex items-baseline justify-between gap-3 border-b-2 border-dashed border-[#1d2340]/15 pb-3">
+        <b className="text-[14px] font-extrabold text-[#7c5cc4]">{SECTIONS[sec].card}</b>
+        {t.category && <span className="text-[14px] font-bold text-[#1d2340]/55">{label(t.category)}</span>}
       </div>
-      <h3 className={`mt-4 text-[#111111] font-brand font-semibold leading-snug ${compact ? 'text-[17px]' : board ? 'text-[32px] sm:text-[40px]' : 'text-[22px] sm:text-[27px]'}`}>{t.title}</h3>
+      <h3 className={`mt-4 text-[#1d2340] font-brand font-semibold leading-snug ${compact ? 'text-[17px]' : board ? 'text-[32px] sm:text-[40px]' : 'text-[22px] sm:text-[27px]'}`}>{t.title}</h3>
       {t.bullets?.length > 0 && (
         <>
-          <p className={`mt-5 font-bold text-[#111111]/60 ${board ? 'text-[20px]' : 'text-[15px]'}`}>You should say:</p>
+          <p className={`mt-5 font-bold text-[#1d2340]/60 ${board ? 'text-[20px]' : 'text-[15px]'}`}>You should say:</p>
           <ul className={`mt-2 flex flex-col gap-2 ${board ? 'text-[24px]' : 'text-[17px]'}`}>
-            {t.bullets.map((b, i) => <li key={i} className="flex gap-3"><span className="mt-[0.55em] h-2 w-2 shrink-0 rounded-full bg-[#111111]" />{b}</li>)}
+            {t.bullets.map((b, i) => <li key={i} className="flex gap-3"><span className="mt-[0.55em] h-2 w-2 shrink-0 rounded-full bg-[#1d2340]" />{b}</li>)}
           </ul>
         </>
       )}
       {t.notes && <p className={`mt-4 ${board ? 'text-[22px]' : 'text-[16px]'}`}>{t.notes}</p>}
       {t.section === 'writing_t2' && t.model_answer && !board && (
-        <div className="mt-5 border-t-2 border-dashed border-[#111111]/15 pt-4">
+        <div className="mt-5 border-t-2 border-dashed border-[#1d2340]/15 pt-4">
           {ideas ? (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
-                <b className="text-[14px] text-[#111111]/60">Ideas and structure. Read them, then write your own essay.</b>
-                <button type="button" onClick={() => setIdeas(false)} className="focus-ring text-[13px] font-bold text-[#111111]/60 hover:text-[#111111]">Hide</button>
+                <b className="text-[14px] text-[#1d2340]/60">Ideas and structure. Read them, then write your own essay.</b>
+                <button type="button" onClick={() => setIdeas(false)} className="focus-ring text-[13px] font-bold text-[#1d2340]/60 hover:text-[#1d2340]">Hide</button>
               </div>
               <div className="max-h-72 overflow-y-auto rounded-[12px] bg-[#ffffff] p-4 text-[15px] leading-relaxed">
                 {t.model_answer.split('\n').filter((x) => x.trim()).map((x, i) => <p key={i} className={i ? 'mt-3' : 'font-semibold'}>{x}</p>)}
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setIdeas(true)} className="focus-ring h-10 rounded-[12px] border-2 border-[#111111] px-4 text-[14px] font-extrabold text-[#111111]">Show ideas for this essay</button>
+            <button type="button" onClick={() => setIdeas(true)} className="focus-ring h-10 rounded-[12px] border-2 border-[#1d2340] px-4 text-[14px] font-extrabold text-[#1d2340]">Show ideas for this essay</button>
           )}
         </div>
       )}
@@ -250,8 +251,8 @@ export default function SpeakingSpinner({ board = false }) {
   return (
     <div className="flex flex-col gap-5">
       {/* One dark stage, like the board in class: the choices on the left, the wheel or the question on the right. */}
-      <section className="relative overflow-hidden rounded-[28px] bg-[#111111] text-white">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(255,213,0,.14),transparent_45%)]" aria-hidden="true" />
+      <section className="relative overflow-hidden rounded-[28px] bg-[#1d2758] text-white">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(124,92,196,.55),transparent_50%),radial-gradient(circle_at_10%_100%,rgba(29,143,156,.35),transparent_45%)]" aria-hidden="true" />
         <div className={`relative grid gap-6 p-5 sm:p-8 ${showCard ? 'lg:grid-cols-[minmax(0,1fr)_auto]' : 'lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'}`}>
           {!showCard ? (
             <div className="flex flex-col gap-5">
@@ -264,10 +265,10 @@ export default function SpeakingSpinner({ board = false }) {
                 {ORDER.map((k) => (
                   <li key={k}>
                     <button type="button" disabled={busy} onClick={() => pickSec(k)} aria-pressed={sec === k}
-                      className={`focus-ring flex w-full max-w-[26rem] items-center gap-3 rounded-[14px] px-3 py-2.5 text-left disabled:opacity-50 ${sec === k ? 'bg-[#FFD500] text-[#111111]' : 'text-white/85 hover:bg-white/10'}`}>
-                      <span className={`h-3 w-3 shrink-0 rounded-full ${sec === k ? 'bg-[#111111]' : 'border-2 border-white/50'}`} />
+                      className={`focus-ring flex w-full max-w-[26rem] items-center gap-3 rounded-[14px] px-3 py-2.5 text-left disabled:opacity-50 ${sec === k ? 'bg-[#e6a33a] text-[#1d2340]' : 'text-white/85 hover:bg-white/10'}`}>
+                      <span className={`h-3 w-3 shrink-0 rounded-full ${sec === k ? 'bg-[#1d2340]' : 'border-2 border-white/50'}`} />
                       <b className="flex-1 text-[16px]">{SECTIONS[k].tab}</b>
-                      <span className={`text-[14px] font-bold ${sec === k ? 'text-[#111111]/60' : 'text-white/55'}`}>{counts[k]} {counts[k] === 1 ? SECTIONS[k].noun : `${SECTIONS[k].noun}s`}</span>
+                      <span className={`text-[14px] font-bold ${sec === k ? 'text-[#1d2340]/60' : 'text-white/55'}`}>{counts[k]} {counts[k] === 1 ? SECTIONS[k].noun : `${SECTIONS[k].noun}s`}</span>
                     </button>
                   </li>
                 ))}
@@ -275,7 +276,7 @@ export default function SpeakingSpinner({ board = false }) {
               <div className="flex flex-wrap items-end gap-4">
                 <label className="flex flex-col gap-1">
                   <span className="text-[13px] font-bold text-white/70">Topic</span>
-                  <select value={cat} disabled={busy} onChange={(e) => setCat(e.target.value)} style={{ backgroundColor: 'rgba(255,255,255,.12)', color: '#fff' }} className="focus-ring h-11 min-w-[14rem] rounded-[12px] border-0 px-3 text-[15px] font-bold [&>option]:text-[#111111]">
+                  <select value={cat} disabled={busy} onChange={(e) => setCat(e.target.value)} style={{ backgroundColor: 'rgba(255,255,255,.12)', color: '#fff' }} className="focus-ring h-11 min-w-[14rem] rounded-[12px] border-0 px-3 text-[15px] font-bold [&>option]:text-[#1d2340]">
                     <option value="all">Every topic ({inSec.length})</option>
                     {cats.map((c) => <option key={c} value={c}>{label(c)} ({inSec.filter((t) => t.category === c).length})</option>)}
                   </select>
@@ -285,7 +286,7 @@ export default function SpeakingSpinner({ board = false }) {
                     <span className="text-[13px] font-bold text-white/70">Time to speak</span>
                     <div className="flex h-11 rounded-[12px] bg-white/12 p-1">
                       {cfg.times.map((s) => (
-                        <button key={s} type="button" disabled={busy} onClick={() => setTime(s)} className={`focus-ring rounded-[9px] px-3.5 text-[15px] font-extrabold ${time === s ? 'bg-[#FFD500] text-[#111111]' : 'text-white/80 hover:text-white'}`}>{nice(s)}</button>
+                        <button key={s} type="button" disabled={busy} onClick={() => setTime(s)} className={`focus-ring rounded-[9px] px-3.5 text-[15px] font-extrabold ${time === s ? 'bg-[#e6a33a] text-[#1d2340]' : 'text-white/80 hover:text-white'}`}>{nice(s)}</button>
                       ))}
                     </div>
                   </div>
@@ -317,8 +318,8 @@ export default function SpeakingSpinner({ board = false }) {
             {showCard && phase === 'done' && (
               <div className="flex w-full flex-col gap-3">
                 {cfg.times.length > 0 && <p className="text-center font-brand text-[26px] font-semibold">Time is up</p>}
-                {sec === 'writing_t2' && !writing && !board && <button type="button" onClick={() => setWriting(true)} className="focus-ring h-12 rounded-[12px] bg-white px-5 text-[16px] font-extrabold text-[#111111]">Write your essay</button>}
-                <button type="button" onClick={() => { reset(); setTimeout(spin, 0) }} className="focus-ring h-12 rounded-[12px] bg-[#FFD500] px-5 text-[16px] font-extrabold text-[#111111]">Spin the next {cfg.noun}</button>
+                {sec === 'writing_t2' && !writing && !board && <button type="button" onClick={() => setWriting(true)} className="focus-ring h-12 rounded-[12px] bg-white px-5 text-[16px] font-extrabold text-[#1d2340]">Write your essay</button>}
+                <button type="button" onClick={() => { reset(); setTimeout(spin, 0) }} className="focus-ring h-12 rounded-[12px] bg-[#e6a33a] px-5 text-[16px] font-extrabold text-[#1d2340]">Spin the next {cfg.noun}</button>
                 {cfg.times.length > 0 && <button type="button" onClick={again} className="focus-ring h-11 rounded-[12px] border-2 border-white/60 px-5 text-[15px] font-extrabold text-white hover:bg-white/10">Do this one again</button>}
                 <button type="button" onClick={reset} className="focus-ring text-[14px] font-bold text-white/70 hover:text-white">Back to the wheel</button>
               </div>

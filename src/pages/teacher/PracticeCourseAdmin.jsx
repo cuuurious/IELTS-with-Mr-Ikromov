@@ -22,18 +22,14 @@ import { niceDate, ymd } from '../../lib/pcourse'
  *   Calendar  : days off. Sundays are always off. On a day off no new lesson opens and nobody loses anything.
  */
 
-const TABS = [
-  ['students', 'Students'],
-  ['map', 'Course map'],
-  ['progress', 'Progress'],
-  ['results', 'Results'],
-  ['extras', 'Extras'],
-  ['homework', 'Homework'],
-  ['points', 'Points'],
-  ['flags', 'Flags'],
-  ['stars', 'Stars'],
-  ['lessons', 'Lessons'],
-  ['calendar', 'Calendar'],
+// 30 Dec 2026 (Jasur: "too many things here"): eleven tabs became five
+// groups. Each group shows its pages as a second, lighter row of tabs.
+const GROUPS = [
+  { key: 'class', label: 'Progress', pages: [['progress', 'Progress'], ['results', 'Results'], ['map', 'Course map']] },
+  { key: 'homework', label: 'Homework', pages: [['homework', 'Homework'], ['extras', 'Extra tasks']] },
+  { key: 'rewards', label: 'Points and stars', pages: [['points', 'Points'], ['stars', 'Stars']] },
+  { key: 'flags', label: 'Cheating checks', pages: [['flags', 'Cheating checks']] },
+  { key: 'setup', label: 'Setup', pages: [['students', 'Students'], ['lessons', 'Lessons'], ['calendar', 'Days off']] },
 ]
 
 const card = 'rounded-[20px] border border-line bg-panel'
@@ -42,7 +38,7 @@ const btnMain = `${btn} bg-brass text-onbrass hover:brightness-105`
 const btnSoft = `${btn} bg-panel-2 text-paper ring-1 ring-inset ring-line hover:brightness-95`
 
 export default function PracticeCourseAdmin() {
-  const [tab, setTab] = useState('students')
+  const [tab, setTab] = useState('progress')
   const [course, setCourse] = useState(null)
   const [steps, setSteps] = useState([])
   const [error, setError] = useState('')
@@ -64,23 +60,42 @@ export default function PracticeCourseAdmin() {
     loadCourse()
   }, [loadCourse])
 
+  const group = GROUPS.find((g) => g.pages.some(([k]) => k === tab)) || GROUPS[0]
+
   if (course === null) return <p className="text-sm font-semibold text-mist">Loading…</p>
   if (course === false) return <p className="rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-line bg-panel p-1">
-        {TABS.map(([k, l]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setTab(k)}
-            aria-pressed={tab === k}
-            className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-sm font-extrabold transition ${tab === k ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}
-          >
-            {l}
-          </button>
-        ))}
+      <div className="flex flex-col gap-3">
+        <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-line bg-panel p-1">
+          {GROUPS.map((g) => (
+            <button
+              key={g.key}
+              type="button"
+              onClick={() => setTab(g.pages[0][0])}
+              aria-pressed={group.key === g.key}
+              className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-sm font-extrabold transition ${group.key === g.key ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {group.pages.length > 1 && (
+          <div className="flex gap-5 overflow-x-auto border-b border-line px-1">
+            {group.pages.map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTab(k)}
+                aria-pressed={tab === k}
+                className={`focus-ring -mb-px shrink-0 border-b-[3px] pb-2 pt-1 text-[14px] font-bold transition ${tab === k ? 'border-brass text-brass' : 'border-transparent text-mist hover:text-paper'}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {tab === 'students' && <StudentsTab course={course} />}
       {tab === 'map' && <IntensiveTeacherMap />}
