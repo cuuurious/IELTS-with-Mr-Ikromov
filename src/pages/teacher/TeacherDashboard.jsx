@@ -276,8 +276,8 @@ export default function TeacherDashboard() {
     {
       title: 'Communication',
       items: [
-        { key: 'group-chat', label: 'Group Chats', icon: IconGroupChat, subtitle: 'Talk to each class.' },
-        { key: 'chat', label: 'Chat', icon: IconChat, subtitle: 'One-to-one messages with students.' },
+        { key: 'group-chat', label: 'Group chats', icon: IconGroupChat, subtitle: 'Talk to each class.' },
+        { key: 'chat', label: 'Private chats', icon: IconChat, subtitle: 'One-to-one messages with students.' },
         // Texts parents when homework is missed (2026-10-19).
         { key: 'parent-sms', label: 'Parent SMS', icon: IconChat, subtitle: 'Text parents when homework is missed, or any time you choose.' },
       ],
@@ -289,8 +289,8 @@ export default function TeacherDashboard() {
         // New people's level test on /entry, no account (2026-11-11).
         { key: 'entry-tests', label: 'Entry tests', icon: IconStudents, subtitle: 'The level test new people take on /entry without an account: today’s code, results and who to call.' },
         { key: 'leaderboards', label: 'Leaderboards', icon: IconLeaderboard, subtitle: 'Ranked by homework handed in, then by completion rate.' },
-        { key: 'coins', label: 'Coins & Rewards', icon: IconCoins, subtitle: 'The rewards shop, video courses students unlock with coins, and what coins are worth.' },
-        { key: 'ai-grading', label: 'AI Grading', icon: IconAI },
+        { key: 'coins', label: 'Coins and rewards', icon: IconCoins, subtitle: 'The rewards shop, video courses students unlock with coins, and what coins are worth.' },
+        { key: 'ai-grading', label: 'AI grading', icon: IconAI },
         {
           key: 'approvals',
           label: 'Approvals',
@@ -319,7 +319,7 @@ export default function TeacherDashboard() {
         // src/components/HowToUseGuide.jsx) — kept here too so a teacher
         // can preview exactly what a new student sees, and grab the PDF
         // to distribute, without needing a student login.
-        { key: 'howto', label: 'How to Use (Student Guide)', icon: IconHelp },
+        { key: 'howto', label: 'How to use (student guide)', icon: IconHelp },
       ],
     },
   ]

@@ -50,7 +50,7 @@ async function ensureFonts() {
     link.id = id
     link.rel = 'stylesheet'
     link.href =
-      'https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Unbounded:wght@500;600;700&display=swap'
+      'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Unbounded:wght@500;600;700&display=swap'
     document.head.appendChild(link)
   }
   try {
@@ -58,8 +58,8 @@ async function ensureFonts() {
       Promise.all([
         document.fonts.load('700 20px Unbounded'),
         document.fonts.load('600 16px Unbounded'),
-        document.fonts.load('700 14px "Nunito Sans"'),
-        document.fonts.load('800 12px "Nunito Sans"'),
+        document.fonts.load('700 14px "Inter"'),
+        document.fonts.load('800 12px "Inter"'),
       ]),
       8000,
       'Loading fonts'
@@ -127,7 +127,7 @@ function buildHtml({ studentName, targetBand, skills, overall, photo, issued, te
   const note = estimated
     ? 'Listening and Reading bands are estimated from the raw percentage and are not an official result. Writing and Speaking bands are given by a human examiner.'
     : 'Band scale 0 to 9. The overall band score is the average of the four modules, rounded to the nearest half band.'
-  return `<div style="position:relative;width:794px;height:1123px;box-sizing:border-box;background:#fff;font-family:'Nunito Sans',Arial,sans-serif;color:#17213a;display:flex;flex-direction:column">
+  return `<div style="position:relative;width:794px;height:1123px;box-sizing:border-box;background:#fff;font-family:'Inter',Arial,sans-serif;color:#17213a;display:flex;flex-direction:column">
 <div style="background:linear-gradient(120deg,#22489a,#1a6a8a 70%,#13807c);color:#fff;padding:34px 52px 30px;display:flex;justify-content:space-between;align-items:center">
 <div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:12px;background:#fff;color:#22489a;display:flex;align-items:center;justify-content:center;${U}font-weight:700;font-size:17px">MI</div><div style="display:flex;flex-direction:column;gap:3px"><span style="${U}font-weight:600;font-size:16px">Mr.Ikromov's IELTS</span><span style="${lab}color:#dfe8fb;">Mock Test Centre</span></div></div>
 <div style="text-align:right"><div style="${U}font-weight:700;font-size:26px">Test Report Form</div><div style="${U}font-weight:600;font-size:14px;letter-spacing:.2em;color:#ffd27a;margin-top:6px">ACADEMIC</div></div></div>

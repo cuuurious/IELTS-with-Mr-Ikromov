@@ -212,6 +212,9 @@ function IconChevron({ className }) {
  * channel — mounting it twice crashed the site on 2026-09-23).
  */
 
+// Coloured icon tiles for the menu dropdowns, like Telegram's settings list.
+const MENU_TILES = ['#2456b0', '#1d8f9c', '#e6a33a', '#7c5cc4', '#d0567a', '#3a9d5d', '#e07a3f']
+
 const ICON_BUTTON_CLASS =
   'focus-ring flex items-center justify-center w-[42px] h-[42px] rounded-[14px] bg-panel-2 text-paper hover:bg-line transition-colors shrink-0'
 
@@ -409,22 +412,29 @@ export default function Layout({
                     <IconChevron className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
                   </button>
                   {open && (
-                    <div role="menu" className="absolute left-0 top-[calc(100%+8px)] z-50 min-w-[240px] rounded-[20px] border border-line bg-panel p-2 shadow-[0_24px_60px_-18px_rgba(20,22,45,0.4)]">
-                      {entry.items.map((item) => {
+                    <div role="menu" className="absolute left-0 top-[calc(100%+8px)] z-50 w-[300px] rounded-[20px] border border-line bg-panel p-2 shadow-[0_24px_60px_-18px_rgba(20,22,45,0.4)]">
+                      {entry.items.map((item, itemIndex) => {
                         const Icon = item.icon
                         const itemActive = item.key === activeTab
+                        // Telegram settings look: each item gets its own coloured tile.
+                        const tile = MENU_TILES[itemIndex % MENU_TILES.length]
                         return (
                           <button
                             key={item.key}
                             type="button"
                             role="menuitem"
                             onClick={() => goToTab(item.key)}
-                            className={`focus-ring flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-left text-[15px] font-bold ${
-                              itemActive ? 'bg-panel-2 text-paper' : 'text-paper-dim hover:bg-panel-2 hover:text-paper'
+                            className={`focus-ring flex w-full items-center gap-3 rounded-[14px] px-2 py-2 text-left ${
+                              itemActive ? 'bg-panel-2 text-paper' : 'text-paper hover:bg-panel-2'
                             }`}
                           >
-                            {Icon && <Icon className="h-[18px] w-[18px] shrink-0" />}
-                            {item.label}
+                            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] text-white shadow-sm" style={{ background: tile }}>
+                              {Icon && <Icon className="h-[18px] w-[18px]" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-[15px] font-bold leading-tight">{item.label}</span>
+                              {item.subtitle && <span className="mt-0.5 block truncate text-[12.5px] font-medium text-mist">{item.subtitle}</span>}
+                            </span>
                             {item.badge > 0 && (
                               <span className="ml-auto inline-flex min-w-[20px] items-center justify-center rounded-xl bg-urgent px-1.5 text-[11px] font-semibold leading-5 text-panel">
                                 {item.badge}

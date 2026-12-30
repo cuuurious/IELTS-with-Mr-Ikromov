@@ -2243,3 +2243,12 @@ html[data-theme='light'] .uk-backdrop::before { background-color: #2456b0; opaci
 .chat-pill { background: var(--cb-pill); color: var(--cb-pill-text); backdrop-filter: blur(6px); }
 .chat-send { background: var(--cb-send); color: #fff; }
 .chat-send:hover { filter: brightness(1.08); }
+
+/* 30 Dec 2026: tiny ALL-CAPS labels read robotic. Everywhere except the real-exam screens
+   they now show as short bold labels in normal case. */
+.uppercase:is(.text-\[9px\], .text-\[10px\], .text-\[11px\], .text-xs):not(.cd-exam *) {
+  text-transform: none;
+  letter-spacing: -0.005em;
+  font-size: 12.5px;
+  font-weight: 700;
+}

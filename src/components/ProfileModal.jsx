@@ -29,6 +29,9 @@ function Glyph({ name }) {
   const d = {
     edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></>,
     cam: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></>,
+    chat: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z" />,
+    at: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9" /></>,
+    block: <><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></>,
     gear: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></>,
   }[name]
   return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
@@ -42,6 +45,19 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
   // Tapping the photo opens it full-screen, like Telegram.
   const [viewingPhoto, setViewingPhoto] = useState(false)
   const [copied, setCopied] = useState(false)
+  // Someone else's profile: Block / Unblock (migration_202). null = blocking not available yet.
+  const [blocked, setBlocked] = useState(null)
+  const [blockBusy, setBlockBusy] = useState(false)
+  const [confirmBlock, setConfirmBlock] = useState(false)
+  // Did I block this person? Stays null (no Block button) until migration_202 is live.
+  useEffect(() => {
+    setBlocked(null); setConfirmBlock(false)
+    if (!userId || !viewerId || userId === viewerId) return undefined
+    let alive = true
+    supabase.from('user_blocks').select('blocked_id').eq('blocker_id', viewerId).eq('blocked_id', userId).maybeSingle()
+      .then(({ data, error: bErr }) => { if (alive) setBlocked(bErr ? null : Boolean(data)) })
+    return () => { alive = false }
+  }, [userId, viewerId])
   // Esc closes the full photo first, then the profile.
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') { if (viewingPhoto) setViewingPhoto(false); else onClose?.() } }
@@ -151,9 +167,35 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
   }
   if (profile?.created_at) rows.push([new Date(profile.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), 'Joined'])
 
+  const canBlock = !isSelf && !!viewerId && profile && profile.role !== 'teacher' && blocked !== null
   const actions = isSelf && onOpenSettings
     ? [['edit', 'Edit', 'account'], ['cam', photoBusy ? 'Uploading…' : profile?.avatar_url ? 'New photo' : 'Set photo', 'photo'], ['gear', 'Settings', 'home']]
-    : []
+    : !isSelf && viewerId && profile
+      ? [['chat', 'Message', 'message'], ['at', copied ? 'Copied' : 'Share', 'share'], ...(canBlock ? [['block', blocked ? 'Unblock' : 'Block', 'block']] : [])]
+      : []
+  const openMessage = () => {
+    // Same deep link the bell and the ranking use; the dashboard opens the chat.
+    const link = `private-chat:${userId}`
+    window.__pendingNav = link
+    window.dispatchEvent(new CustomEvent('notification-navigate', { detail: { link } }))
+    if (!/^\/app\/?$/.test(window.location.pathname)) window.location.assign(`/app?nav=${encodeURIComponent(link)}`)
+    onClose?.()
+  }
+  const toggleBlock = async () => {
+    if (!blocked && !confirmBlock) { setConfirmBlock(true); return }
+    setBlockBusy(true); setConfirmBlock(false)
+    const { error: bErr } = await supabase.rpc(blocked ? 'unblock_user' : 'block_user', { p_user: userId })
+    setBlockBusy(false)
+    if (bErr) setPhotoError(bErr.message || 'Could not change the block.')
+    else setBlocked(!blocked)
+  }
+  const runAction = (pane) => {
+    if (pane === 'photo') photoInput.current?.click()
+    else if (pane === 'message') openMessage()
+    else if (pane === 'share') copyUsername()
+    else if (pane === 'block') toggleBlock()
+    else onOpenSettings?.(pane)
+  }
 
   const hasPhoto = !loading && Boolean(profile?.avatar_url)
   const groupLine = canSeePrivate && groups.length === 1 && /^\d+$/.test(groups[0]) ? ` in group ${groups[0]}` : ''
@@ -198,15 +240,26 @@ export default function ProfileModal({ userId, viewerId, viewerRole, onClose, on
 
         {/* ACTIONS under the header, like Telegram's row of buttons. */}
         {actions.length > 0 && (
-          <div className="mt-2.5 grid grid-cols-3 gap-2">
+          <div className="mt-2.5 grid gap-2" style={{ gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))` }}>
             {actions.map(([icon, label, pane]) => (
-              <button key={icon} type="button" disabled={pane === 'photo' && photoBusy} onClick={() => (pane === 'photo' ? photoInput.current?.click() : onOpenSettings(pane))}
-                className="focus-ring flex flex-col items-center gap-1 rounded-[14px] bg-panel py-3 text-[13px] font-bold text-brass transition hover:bg-panel/70 disabled:opacity-60">
+              <button key={icon} type="button" disabled={(pane === 'photo' && photoBusy) || (pane === 'block' && blockBusy)} onClick={() => runAction(pane)}
+                className={`focus-ring flex flex-col items-center gap-1 rounded-[14px] bg-panel py-3 text-[13px] font-bold transition hover:bg-panel/70 disabled:opacity-60 ${pane === 'block' && !blocked ? 'text-coral' : 'text-brass'}`}>
                 <Glyph name={icon} />{label}
               </button>
             ))}
           </div>
         )}
+        {confirmBlock && (
+          <div role="alert" className="mt-2.5 rounded-[14px] bg-panel p-4">
+            <p className="text-[15px] font-bold">Block {name}?</p>
+            <p className="mt-1 text-[13px] text-mist">You will not be able to message each other privately. Group chats stay the same, and you can unblock any time.</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={toggleBlock} className="focus-ring flex-1 rounded-[12px] bg-coral py-2 text-[14px] font-bold text-white">Block</button>
+              <button type="button" onClick={() => setConfirmBlock(false)} className="focus-ring flex-1 rounded-[12px] bg-panel-2 py-2 text-[14px] font-bold">Cancel</button>
+            </div>
+          </div>
+        )}
+        {!isSelf && blocked && !confirmBlock && <p className="mt-2.5 px-3 text-[13px] text-mist">You blocked {name}. Private messages are off until you unblock.</p>}
 
         {/* INFO */}
         {loading && <p className="px-3 py-4 text-sm text-mist">Loading profile…</p>}

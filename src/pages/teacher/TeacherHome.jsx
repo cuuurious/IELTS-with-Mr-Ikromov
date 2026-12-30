@@ -731,57 +731,56 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
             ))}
           </div>
         )}
-        {feedTab?.rows.length ? (
-          <ul className="-mr-2 grid max-h-[78vh] grid-cols-1 overflow-y-auto pr-2 lg:grid-cols-2 lg:gap-x-8 2xl:grid-cols-3">
-            {feedTab.rows.slice(0, 120).map((s) => {
-              if (s.where) {
+        {feedTab?.rows.length ? (() => {
+          // One row per student (30 Dec 2026): their name once, then every
+          // part they finished as a small chip with its mark, newest first.
+          const people = []
+          const byKey = new Map()
+          for (const s of feedTab.rows.slice(0, 200)) {
+            const key = s.person?.id || s.person?.full_name || s.id
+            let p = byKey.get(key)
+            if (!p) { p = { key, person: s.person, items: [], latest: s.at || s.submitted_at, group: s.group }; byKey.set(key, p); people.push(p) }
+            p.items.push(s)
+          }
+          return (
+            <ul className="-mr-2 flex max-h-[78vh] flex-col gap-2 overflow-y-auto pr-2">
+              {people.map((p) => {
+                const first = p.items[0]
+                const where = first.where || groupDisplayName(p.group?.name)
                 return (
-                  <li key={s.id} className="border-t border-line">
-                    <div className="flex w-full items-center gap-3 px-1.5 py-2.5">
-                      <Avatar person={s.person} size="h-9 w-9" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-[15px]">
-                          <span className="font-medium">{s.person?.full_name || 'A student'}</span>
-                          <span className="text-mist"> finished </span>
-                          {s.what}
+                  <li key={p.key} className="grid gap-x-5 gap-y-2.5 rounded-[18px] bg-panel-2/60 px-4 py-3.5 md:grid-cols-[250px_minmax(0,1fr)]">
+                    <button type="button" onClick={() => p.group && onOpenGroup(p.group.id)} disabled={!p.group}
+                      className="focus-ring flex min-w-0 items-center gap-3 rounded-xl text-left disabled:cursor-default">
+                      <Avatar person={p.person} size="h-10 w-10" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-[15px] font-bold">{p.person?.full_name || 'A student'}</span>
+                        <span className="truncate text-[13px] text-mist">
+                          {p.items.length} {p.items.length === 1 ? 'part' : 'parts'} · {timeAgo(p.latest, now)}
                         </span>
-                        <span className="flex items-center gap-1.5 text-[13px] text-mist">
-                          <i className={`h-2 w-2 shrink-0 rounded-full bg-${s.tone}`} />
-                          {s.where}, {timeAgo(s.at, now)}
-                        </span>
+                        {where && <span className="truncate text-[12.5px] text-mist">{where}</span>}
                       </span>
-                      {s.mark && <b className={`shrink-0 font-brand text-[14px] text-${s.tone}`}>{s.mark}</b>}
+                    </button>
+                    <div className="flex flex-wrap content-center gap-1.5">
+                      {p.items.map((s) => {
+                        const label = s.where ? s.what : (s.hw?.title || 'Homework')
+                        const mark = s.where ? s.mark : (s.ai_status === 'done' ? 'AI checked' : 'Handed in')
+                        const tone = s.where ? s.tone : (s.ai_status === 'done' ? 'listening' : 'mist')
+                        return (
+                          <span key={s.id} title={`${label}, ${timeAgo(s.at || s.submitted_at, now)}`}
+                            className="inline-flex max-w-full items-center gap-2 rounded-[11px] bg-panel px-2.5 py-1.5 text-[13px]">
+                            {!s.where && s.hw && (() => { const sk = skillOfHomework(s.hw); return sk ? <SkillIcon skill={sk.key} className={`h-3.5 w-3.5 shrink-0 ${sk.key === 'general' ? '' : sk.text}`} /> : null })()}
+                            <span className="max-w-[170px] truncate font-medium">{label}</span>
+                            {mark && <b className={`shrink-0 font-brand text-[12.5px] text-${tone}`}>{mark}</b>}
+                          </span>
+                        )
+                      })}
                     </div>
                   </li>
                 )
-              }
-              const skill = s.hw ? skillOfHomework(s.hw) : null
-              return (
-                <li key={s.id} className="border-t border-line">
-                  <button
-                    type="button"
-                    onClick={() => s.group && onOpenGroup(s.group.id)}
-                    className="focus-ring flex w-full items-center gap-3 rounded-xl px-1.5 py-2.5 text-left hover:bg-panel-2"
-                  >
-                    <Avatar person={s.person} size="h-9 w-9" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px]">
-                        <span className="font-medium">{s.person?.full_name || 'A student'}</span>
-                        <span className="text-mist"> handed in </span>
-                        {s.hw?.title || 'homework'}
-                      </span>
-                      <span className="flex items-center gap-1.5 text-[13px] text-mist">
-                        {skill && <SkillIcon skill={skill.key} className={`h-3.5 w-3.5 ${skill.key === 'general' ? '' : skill.text}`} />}
-                        {groupDisplayName(s.group?.name)} · {timeAgo(s.submitted_at, now)}
-                        {s.ai_status === 'done' && <span className="ml-1 rounded-md bg-listening-tint px-1.5 text-[12px] font-medium text-listening">AI checked</span>}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
+              })}
+            </ul>
+          )
+        })() : (
           <p className="text-sm text-mist">Hand-ins will appear here as students send their work.</p>
         )}
       </Card>

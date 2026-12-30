@@ -1091,7 +1091,7 @@ export default function Chat({
 
     if (sendError) {
       console.error(sendError)
-      setError(sendError.message)
+      setError(sendError.code === '42501' ? 'You cannot message this person: one of you has blocked the other.' : sendError.message)
       setText(content)
       setMessages((prev) => prev.filter((m) => m.id !== tempId))
     } else {
@@ -1248,7 +1248,7 @@ export default function Chat({
       return true
     } catch (err) {
       console.error(err)
-      setError(err.message || 'Could not send the file.')
+      setError(err?.code === '42501' ? 'You cannot message this person: one of you has blocked the other.' : err.message || 'Could not send the file.')
       return false
     } finally {
       setUploading(false)

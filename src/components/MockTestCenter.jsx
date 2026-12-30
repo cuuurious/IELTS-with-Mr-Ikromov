@@ -59,11 +59,15 @@ import StudentSpeakingBooking from './booking/StudentSpeakingBooking'
  */
 
 const SECTIONS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'take-test', label: 'Take a Test' },
-  { key: 'speaking', label: 'Speaking Exam' },
-  { key: 'examiners', label: 'Message Examiners' },
+  { key: 'overview', label: 'Overview', icon: <><path d="M3 12h4l3-8 4 16 3-8h4" /></> },
+  { key: 'take-test', label: 'Take a test', icon: <><path d="M9 3h6l1 3H8z" /><rect x="5" y="5" width="14" height="16" rx="2" /><path d="m9 13 2 2 4-4" /></> },
+  { key: 'speaking', label: 'Speaking exam', icon: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></> },
+  { key: 'examiners', label: 'Examiners', icon: <><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z" /></> },
 ]
+const SKILL_LOOK = {
+  Reading: { tint: 'rgba(29,143,156,.16)', ink: '#169a8f' },
+  Listening: { tint: 'rgba(36,86,176,.18)', ink: '#3b74d9' },
+}
 
 function pct(score, max) {
   if (!max) return 0
@@ -586,11 +590,11 @@ export default function MockTestCenter({ onExit }) {
         <div className="flex items-center gap-3 min-w-0">
           <img src="/mrikromov.jpg" alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#e6a33a] font-semibold">
+            <p className="text-[13px] font-bold text-[#ffd27a]">
               Mock Test Center
             </p>
-            <p className="font-brand text-base font-semibold text-onband truncate">
-              Candidate: {profile?.full_name || profile?.username}
+            <p className="font-brand text-[17px] font-semibold text-onband truncate">
+              {profile?.full_name || profile?.username}
             </p>
           </div>
         </div>
@@ -600,28 +604,32 @@ export default function MockTestCenter({ onExit }) {
           <button
             type="button"
             onClick={onExit}
-            className="focus-ring shrink-0 rounded-xl bg-[#e6a33a] px-4 py-2 text-sm font-bold text-[#17213a] shadow-sm transition hover:brightness-105"
+            className="focus-ring shrink-0 rounded-[14px] bg-[#e6a33a] px-4 py-2.5 text-[14px] font-bold text-[#17213a] shadow-sm transition hover:brightness-105"
           >
             ← Exit to dashboard
           </button>
         </div>
       </header>
 
-      <nav className="shrink-0 border-b border-line bg-panel-2 px-4 sm:px-6 flex gap-1 overflow-x-auto">
-        {SECTIONS.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            onClick={() => setSection(s.key)}
-            className={`focus-ring shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              section === s.key
-                ? 'border-brass text-brass'
-                : 'border-transparent text-mist hover:text-paper'
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
+      <nav className="shrink-0 border-b border-line bg-panel-2 px-3 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto rounded-[16px] bg-panel p-1">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => setSection(s.key)}
+              aria-current={section === s.key ? 'page' : undefined}
+              className={`focus-ring flex shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-4 py-2.5 text-[14px] font-bold transition-colors ${
+                section === s.key
+                  ? 'bg-[#e6a33a] text-[#17213a] shadow-sm'
+                  : 'text-mist hover:bg-panel-2 hover:text-paper'
+              }`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{s.icon}</svg>
+              {s.label}
+            </button>
+          ))}
+        </div>
       </nav>
 
       <main className="flex-1 overflow-y-auto">
@@ -635,8 +643,8 @@ export default function MockTestCenter({ onExit }) {
               <div className="rounded-[20px] border border-line bg-panel p-5">
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium text-mist">Your results</p>
-                    <p className="text-lg font-semibold text-paper">
+                    <p className="text-[13px] font-bold text-mist">Your results</p>
+                    <p className="text-[22px] font-extrabold tracking-tight text-paper">
                       {resultBands.overall != null ? `Overall band ${formatBand(resultBands.overall)}` : 'No bands released yet'}
                     </p>
                   </div>
@@ -684,16 +692,18 @@ export default function MockTestCenter({ onExit }) {
                 <ScoreCard
                   label="Reading"
                   stats={stats.reading}
+                  onStart={() => setSection('take-test')}
                 />
                 <ScoreCard
                   label="Listening"
                   stats={stats.listening}
+                  onStart={() => setSection('take-test')}
                 />
               </div>
 
               {attemptsWithModule.length > 0 && (
                 <div className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-mist font-mono mb-3">
+                  <p className="mb-3 text-[17px] font-extrabold text-paper">
                     Your attempts
                   </p>
                   <div className="space-y-2.5">
@@ -777,7 +787,7 @@ export default function MockTestCenter({ onExit }) {
 
               {hasAnyHistory && (
                 <div className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-mist font-mono mb-3">
+                  <p className="mb-3 text-[17px] font-extrabold text-paper">
                     Score history
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -789,14 +799,19 @@ export default function MockTestCenter({ onExit }) {
                 </div>
               )}
 
-              <div className="rounded-2xl border border-line bg-panel p-5 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-mist font-mono">
+              <div className="rounded-[20px] border border-line bg-panel p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#e6a33a]/15 text-[#e6a33a]" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+                  </span>
+                  <div className="min-w-0">
+                  <p className="text-[17px] font-extrabold text-paper">
                     Score report
                   </p>
                   <p className="text-sm text-mist mt-1">
                     Download your results as a report form (PDF), or save it as an image to share.
                   </p>
+                  </div>
                 </div>
                 <div className="text-right shrink-0">
                   <div className="flex flex-wrap justify-end gap-2">
@@ -804,7 +819,7 @@ export default function MockTestCenter({ onExit }) {
                       type="button"
                       onClick={() => handleDownloadReport('png')}
                       disabled={reportGenerating}
-                      className="focus-ring rounded-xl border border-line text-sm font-semibold px-4 py-2 hover:bg-panel-2 transition-colors disabled:opacity-50"
+                      className="focus-ring rounded-[14px] border border-line text-sm font-bold px-4 py-2.5 hover:bg-panel-2 transition-colors disabled:opacity-50"
                     >
                       Save as image
                     </button>
@@ -812,7 +827,7 @@ export default function MockTestCenter({ onExit }) {
                       type="button"
                       onClick={() => handleDownloadReport('pdf')}
                       disabled={reportGenerating}
-                      className="focus-ring rounded-xl bg-brass text-onbrass text-sm font-semibold px-4 py-2 shadow-sm hover:bg-brass-dim transition-colors disabled:opacity-50"
+                      className="focus-ring rounded-[14px] bg-[#e6a33a] text-[#17213a] text-sm font-bold px-4 py-2.5 shadow-sm hover:bg-brass-dim transition-colors disabled:opacity-50"
                     >
                       {reportGenerating ? 'Generating…' : 'Download score report'}
                     </button>
@@ -822,7 +837,7 @@ export default function MockTestCenter({ onExit }) {
               </div>
 
               <div className="rounded-2xl border border-line bg-panel p-5">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-mist font-mono">
+                <p className="text-[17px] font-extrabold text-paper">
                   Target band
                 </p>
                 <div className="grid grid-cols-5 gap-1.5 mt-2.5 max-w-md">
@@ -1215,10 +1230,18 @@ function PartScores({ rows }) {
   )
 }
 
-function ScoreCard({ label, stats }) {
+function ScoreCard({ label, stats, onStart }) {
+  const look = SKILL_LOOK[label] || SKILL_LOOK.Reading
   return (
-    <div className="rounded-2xl border border-line bg-panel p-5">
-      <p className="text-[10px] uppercase tracking-[0.18em] text-mist font-mono">{label}</p>
+    <div className="rounded-[20px] border border-line bg-panel p-5">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-[12px]" style={{ background: look.tint, color: look.ink }} aria-hidden="true">
+          {label === 'Listening'
+            ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" /></svg>
+            : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></svg>}
+        </span>
+        <p className="text-[17px] font-extrabold text-paper">{label}</p>
+      </div>
       {stats ? (
         <div className="mt-2 flex items-end gap-6">
           <div>
@@ -1235,7 +1258,14 @@ function ScoreCard({ label, stats }) {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-mist mt-2">No attempts yet.</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[14px] text-mist">You have not taken a {label} mock yet.</p>
+          {onStart && (
+            <button type="button" onClick={onStart} className="focus-ring rounded-[12px] px-3.5 py-2 text-[13px] font-bold" style={{ background: look.tint, color: look.ink }}>
+              Take a {label} test
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

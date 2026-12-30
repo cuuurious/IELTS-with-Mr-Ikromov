@@ -130,7 +130,7 @@ export function WordLookupArea({ source, enabled = true, children, className = '
             role="dialog"
             aria-label={`Meaning of ${card.word}`}
             className="fixed z-[10050] w-[320px] overflow-hidden rounded-[20px] border border-line bg-panel text-paper shadow-[0_18px_40px_rgba(15,22,38,0.25)]"
-            style={{ left: card.x, top: card.y, fontFamily: 'Nunito, system-ui, sans-serif' }}
+            style={{ left: card.x, top: card.y, fontFamily: 'inherit' }}
           >
             <div className="flex items-center gap-2 bg-[linear-gradient(135deg,#2456b0,#1a9bb5)] px-4 py-3 text-white">
               <span className="font-brand text-[18px] font-semibold">{card.word}</span>
