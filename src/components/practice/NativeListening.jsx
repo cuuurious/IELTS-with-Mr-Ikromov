@@ -246,10 +246,66 @@ export default function NativeListening({ content, answers, onChange, review = n
   }, [])
   useEffect(() => {
     if (review && audioRef.current) audioRef.current.pause()
+    if (review) forget()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review])
+
+  // 1 Jan 2027 (Jasur): a student who leaves in the middle and comes back goes on from the same second
+  // (3 seconds earlier), not from the start. Kept on this device for 6 hours.
+  const placeKey = content.audio ? `mri-listen-at:${content.audio}` : ''
+  const saved = useMemo(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(placeKey) || 'null')
+      return v && Date.now() - v.when < 6 * 3600 * 1000 && v.at > 5 ? v.at : 0
+    } catch {
+      return 0
+    }
+  }, [placeKey])
+  const forget = () => {
+    try {
+      if (placeKey) localStorage.removeItem(placeKey)
+    } catch {
+      /* private mode */
+    }
+  }
+  useEffect(() => {
+    const a = audioRef.current
+    if (!a || !placeKey || review) return undefined
+    let last = 0
+    const keep = () => {
+      if (a.paused || Date.now() - last < 2000) return
+      last = Date.now()
+      try {
+        localStorage.setItem(placeKey, JSON.stringify({ at: a.currentTime, when: Date.now() }))
+      } catch {
+        /* private mode */
+      }
+    }
+    a.addEventListener('timeupdate', keep)
+    a.addEventListener('ended', forget)
+    return () => {
+      a.removeEventListener('timeupdate', keep)
+      a.removeEventListener('ended', forget)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeKey, review])
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
   const play = () => {
     setStarted(true)
-    audioRef.current
+    const a = audioRef.current
+    if (a && saved) {
+      const go = () => {
+        try {
+          a.currentTime = Math.max(0, saved - 3)
+        } catch {
+          /* not seekable yet */
+        }
+      }
+      if (a.readyState >= 1) go()
+      else a.addEventListener('loadedmetadata', go, { once: true })
+    }
+    a
       ?.play()
       .then(() => setAudioState('Audio is playing'))
       .catch(() => setAudioState('The audio could not start. Press Play again.'))
@@ -283,7 +339,7 @@ export default function NativeListening({ content, answers, onChange, review = n
         <span className="nl-audio-ic" aria-hidden="true">🎧</span>
         <div className="nl-audio-txt">
           <b>{content.title || 'Listening'}</b>
-          <span>{review ? 'Review: listen again and look at your answers.' : audioState || (started ? 'Audio is playing' : 'Press Play when you are ready. The audio plays once.')}</span>
+          <span>{review ? 'Review: listen again and look at your answers.' : audioState || (started ? 'Audio is playing' : saved ? `Welcome back. Press Play to go on from ${mmss(Math.max(0, saved - 3))}.` : 'Press Play when you are ready. The audio plays once.')}</span>
         </div>
         {content.audio && !review && !started && (
           <button type="button" className="nl-play" onClick={play}>
