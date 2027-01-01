@@ -3,15 +3,16 @@ import { supabase } from './supabaseClient'
 /**
  * Class-screen slideshows (teacher only). One self-contained HTML file per lesson:
  * private bucket "fcourse", path lesson-NN/deck-class.html (names starting "deck" are teacher-only by the storage rule).
- * The file is fetched with the teacher's login and opened in its own browser tab from a blob: address, so that
- * keys, full screen (F) and the teacher window (W) all work. Keep the site tab open while teaching:
- * the teacher window is opened from the same blob address.
+ * The file is fetched with the teacher's login and shown INSIDE the site (Jasur, 1 Jan 2027: "i want it to be opened
+ * inside the website"): a full-page layer with a Back bar on top and the deck in a frame below it, loaded from a
+ * blob: address of this site. The deck's own keys still work there: arrows, F (full screen, allowed on the frame) and
+ * W (the teacher window, which opens from the same blob address and talks to the frame).
  */
 export const classDeckPath = (n) => `lesson-${String(n).padStart(2, '0')}/deck-class.html`
 
 /*
  * The deck remembers its last slide in localStorage under "cs:" + its <title>, and because the blob page shares
- * this site's origin, that memory is shared by every group. Keep it for a reopen during the same lesson (tab
+ * this site's origin, that memory is shared by every group. Keep it for a reopen during the same lesson (deck
  * closed by mistake), but start from slide 1 when the lesson was last opened more than 3 hours ago, so the next
  * group does not start on the previous group's last slide.
  */
@@ -25,24 +26,75 @@ function forgetOldPlace(n, html) {
   } catch { /* storage blocked: the deck simply resumes where it was */ }
 }
 
+let open = null // the layer on screen now, if any
+
+function closeDeck() {
+  if (!open) return
+  const { layer, url, overflow } = open
+  open = null
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  layer.remove()
+  document.body.style.overflow = overflow
+  // Give a teacher window a moment to notice, then free the file.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function button(text, onClick, main) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = text
+  b.onclick = onClick
+  b.style.cssText = `height:40px;padding:0 16px;border:0;border-radius:12px;font:800 15px/1 Inter,system-ui,sans-serif;cursor:pointer;flex:none;${
+    main ? 'background:#ffffff;color:#17213a' : 'background:rgba(255,255,255,.16);color:#ffffff'}`
+  return b
+}
+
+function showDeck(n, url) {
+  closeDeck()
+  const layer = document.createElement('div')
+  layer.setAttribute('role', 'dialog')
+  layer.setAttribute('aria-label', `Lesson ${n} class screen`)
+  layer.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#0f1a33'
+
+  const bar = document.createElement('div')
+  bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:8px 12px;background:linear-gradient(90deg,#2456b0,#1f8f95);color:#fff;flex:none'
+  const back = button('← Back to the site', closeDeck, true)
+  const title = document.createElement('div')
+  title.style.cssText = 'flex:1;min-width:0;font:800 16px/1.2 Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+  title.textContent = `Lesson ${n}: class screen`
+  const hint = document.createElement('div')
+  hint.style.cssText = 'font:600 13px/1.2 Inter,system-ui,sans-serif;opacity:.85;white-space:nowrap'
+  hint.textContent = 'Arrows move the slides. W opens the teacher window.'
+  if (window.innerWidth < 760) hint.style.display = 'none'
+
+  const frame = document.createElement('iframe')
+  frame.title = `Lesson ${n} class screen`
+  frame.src = url
+  frame.allow = 'fullscreen; autoplay'
+  frame.allowFullscreen = true
+  frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff'
+  frame.onload = () => { try { frame.contentWindow.focus() } catch { frame.focus() } }
+
+  const full = button('Full screen', () => { (frame.requestFullscreen?.() || Promise.resolve()).catch(() => {}); frame.focus() })
+  bar.append(back, title, hint, full)
+  layer.append(bar, frame)
+
+  open = { layer, url, overflow: document.body.style.overflow }
+  document.body.style.overflow = 'hidden'
+  document.body.appendChild(layer)
+}
+
 export async function openClassDeck(n) {
-  // Open the tab first (inside the click), fill it afterwards, so the pop-up blocker lets it through.
-  const w = window.open('about:blank', '_blank')
-  // Pop-up blocked: stop here. Opening the deck in this tab instead would throw the site away, and the
-  // blob address (and with it the teacher window and refresh) dies with the page that made it.
-  if (!w) return { ok: false, message: 'the browser blocked the new tab. Allow pop-ups for this site and press the button again' }
-  w.document.title = `Lesson ${n} class screen…`
   try {
     const { data, error } = await supabase.storage.from('fcourse').download(classDeckPath(n))
     if (error || !data) throw new Error(error?.message || 'file not found')
     const html = await data.text()
     forgetOldPlace(n, html)
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
-    if (!w.closed) w.location.href = url
-    else return { ok: false, message: 'the new tab was closed before the deck loaded' }
+    showDeck(n, URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })))
     return { ok: true }
   } catch (e) {
-    if (w && !w.closed) w.close()
     return { ok: false, message: e?.message || 'try again' }
   }
 }
+
+export { closeDeck as closeClassDeck }

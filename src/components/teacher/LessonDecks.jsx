@@ -132,9 +132,9 @@ export default function LessonDecks({ groupId }) {
   const [viewer, setViewer] = useState(null)
   const open = async (n, kind) => {
     setBusy(`${n}:${kind}`); setMsg('')
-    if (kind === 'class' && have?.[`${n}:classhtml`]) { // the HTML class screen opens in its own tab (keys F, W, M work there)
+    if (kind === 'class' && have?.[`${n}:classhtml`]) { // the HTML class screen opens inside the site (keys F, W, M work there)
       const r = await openClassDeck(n)
-      setMsg(r.ok ? `Lesson ${n} opened in a new tab. Press F for full screen, W for the teacher window. Keep this tab open while you teach.` : `Could not open lesson ${n}: ${r.message}`)
+      setMsg(r.ok ? '' : `Could not open lesson ${n}: ${r.message}`)
       setBusy('')
       return
     }

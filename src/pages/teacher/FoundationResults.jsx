@@ -1136,9 +1136,9 @@ function Decks({ sched, groupName }) {
   }, [month])
   const open = async (n, kind, html) => {
     setBusy(`${n}:${kind}`); setMsg('')
-    if (kind === 'class' && (html || have?.[`${n}:classfmt`] === 'html')) { // HTML class screen: its own tab
+    if (kind === 'class' && (html || have?.[`${n}:classfmt`] === 'html')) { // HTML class screen: shown inside the site
       const r = await openClassDeck(n)
-      setMsg(r.ok ? `Lesson ${n} opened in a new tab. Press F for full screen, W for the teacher window. Keep this tab open while you teach.` : `Could not open lesson ${n}: ${r.message}`)
+      setMsg(r.ok ? '' : `Could not open lesson ${n}: ${r.message}`)
       setBusy('')
       return
     }
