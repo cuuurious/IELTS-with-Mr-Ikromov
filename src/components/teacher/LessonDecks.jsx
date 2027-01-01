@@ -175,7 +175,6 @@ export default function LessonDecks({ groupId }) {
           </div>
           <div className="flex flex-wrap gap-3 rounded-[20px] bg-[#13244d] p-3">
             {deckBtn(pick, 'class', 'Class deck', true)}
-            {deckBtn(pick, 'workbook', 'Workbook deck', false)}
           </div>
           {msg && <p className="text-[14px] font-extrabold text-paper">{msg}</p>}
         </section>

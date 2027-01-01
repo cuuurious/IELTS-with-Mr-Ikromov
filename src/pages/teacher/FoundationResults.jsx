@@ -1154,14 +1154,13 @@ function Decks({ sched, groupName }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm font-semibold text-mist">Teacher only. A Class screen opens in a new browser tab (F = full screen, W = teacher window, M = slide menu; keep this tab open while you teach). Other decks open right here in the PowerPoint viewer; press Full screen to show them to the class. If a video inside a slide does not play, press Download and open it in PowerPoint.</p>
+      <p className="text-sm font-semibold text-mist">Teacher only. The class screen opens right here on top of the page: F = full screen, W = teacher window, M = slide menu, and Back to the site closes it.</p>
       {today.length > 0 && (
         <div className="grid gap-2">
           {today.map((d) => (
             <div key={d.group} className="flex flex-wrap items-center gap-3 rounded-[20px] border-2 border-saffron bg-panel px-4 py-3">
               <span className="font-brand text-[15px] font-semibold text-paper">Today · group {d.group} · Lesson {d.lesson}</span>
               <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'class', d.html)} className="h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron disabled:opacity-60">{busy === `${d.lesson}:class` ? 'Preparing…' : d.html ? 'Class screen' : 'Class deck'}</button>
-              <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'workbook')} className="h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold disabled:opacity-60">{busy === `${d.lesson}:workbook` ? 'Preparing…' : 'Workbook deck'}</button>
             </div>
           ))}
         </div>
@@ -1174,7 +1173,6 @@ function Decks({ sched, groupName }) {
           <div key={n} className="flex flex-wrap items-center gap-3 rounded-[20px] border border-line bg-panel px-4 py-3">
             <span className="w-24 font-brand text-[15px] font-semibold text-paper">Lesson {n}</span>
             <Btn n={n} kind="class" label="Class deck" />
-            <Btn n={n} kind="workbook" label="Workbook deck" />
           </div>
         ))}
       </div>
