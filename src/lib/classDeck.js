@@ -30,8 +30,9 @@ let open = null // the layer on screen now, if any
 
 function closeDeck() {
   if (!open) return
-  const { layer, url, overflow } = open
+  const { layer, url, overflow, onKey } = open
   open = null
+  document.removeEventListener('keydown', onKey, true)
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
   layer.remove()
   document.body.style.overflow = overflow
@@ -64,7 +65,7 @@ function showDeck(n, url) {
   title.textContent = `Lesson ${n}: class screen`
   const hint = document.createElement('div')
   hint.style.cssText = 'font:600 13px/1.2 Inter,system-ui,sans-serif;opacity:.85;white-space:nowrap'
-  hint.textContent = 'Arrows move the slides. W opens the teacher window.'
+  hint.textContent = 'Arrows move the slides. W opens the teacher window. Esc goes back.'
   if (window.innerWidth < 760) hint.style.display = 'none'
 
   const frame = document.createElement('iframe')
@@ -73,13 +74,32 @@ function showDeck(n, url) {
   frame.allow = 'fullscreen; autoplay'
   frame.allowFullscreen = true
   frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff'
-  frame.onload = () => { try { frame.contentWindow.focus() } catch { frame.focus() } }
+  frame.onload = () => {
+    try {
+      frame.contentWindow.focus()
+      // Escape inside the deck goes back to the site, unless the deck has its own menu, blank screen or picture open
+      // (Escape closes those first, as before). In full screen the browser uses Escape to leave full screen.
+      frame.contentWindow.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || document.fullscreenElement) return
+        const d = frame.contentDocument
+        const busy = ['menu', 'blank', 'ov'].some((id) => {
+          const el = d?.getElementById(id)
+          if (!el) return false
+          const s = frame.contentWindow.getComputedStyle(el)
+          return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && el.getClientRects().length > 0
+        })
+        if (!busy) closeDeck()
+      }, true)
+    } catch { frame.focus() }
+  }
 
   const full = button('Full screen', () => { (frame.requestFullscreen?.() || Promise.resolve()).catch(() => {}); frame.focus() })
   bar.append(back, title, hint, full)
   layer.append(bar, frame)
 
-  open = { layer, url, overflow: document.body.style.overflow }
+  const onKey = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) closeDeck() }
+  document.addEventListener('keydown', onKey, true)
+  open = { layer, url, overflow: document.body.style.overflow, onKey }
   document.body.style.overflow = 'hidden'
   document.body.appendChild(layer)
 }
