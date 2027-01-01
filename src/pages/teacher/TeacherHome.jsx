@@ -1,3 +1,4 @@
+import PracticeChecksToReview from '../../components/teacher/PracticeChecksToReview'
 import CoursesPracticeToday from '../../components/teacher/CoursesPracticeToday'
 import { useLatestWork } from '../../components/teacher/latestWork'
 import { useEffect, useMemo, useState } from 'react'
@@ -611,6 +612,9 @@ export default function TeacherHome({ profile, pendingCount = 0, onNavigate, onO
 
       {/* 30 Dec: courses and practice first; homework tracking stays below. */}
       <CoursesPracticeToday onNavigate={onNavigate} />
+
+      {/* 1 Jan 2027: Practice Bank AI checks that wait for the teacher (shown only when there are some). */}
+      <PracticeChecksToReview />
 
       {/* 30 Dec (Jasur): the group tiles moved to the Foundation window; the boxes above take their place. Course Plans (today's lessons) left the menu. */}
 

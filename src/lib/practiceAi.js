@@ -42,8 +42,9 @@ export function toFeedback(result, { task, words }) {
 }
 
 // Mark one Writing page. Resolves to { ai, left } or { error, left?, noStars? }.
-export async function checkWriting({ url, ctx, text }) {
-  const body = { kind: ctx.task, source: sourceId(url), prompt: ctx.question, text }
+export async function checkWriting({ url, ctx, text, process = null }) {
+  // process: how the essay was written (writingGuard.js); a flagged check waits for the teacher (held)
+  const body = { kind: ctx.task, source: sourceId(url), prompt: ctx.question, text, process }
   if (ctx.image) body.image_url = ctx.image
   if (ctx.sample) body.sample = ctx.sample
   let data = null
@@ -61,7 +62,7 @@ export async function checkWriting({ url, ctx, text }) {
     /* no internet */
   }
   const left = Number.isFinite(Number(data?.stars_left)) ? Number(data.stars_left) : undefined
-  if (data?.ok) return { ai: toFeedback(data.result, { task: ctx.task, words: countWords(text) }), left }
+  if (data?.ok) return { ai: toFeedback(data.result, { task: ctx.task, words: countWords(text) }), left, held: Boolean(data.held) }
   if (data?.error === 'no_stars') return { error: `You have used all your stars for today. New stars come at ${starsBackAt(data.resets_at)}.`, left: 0, noStars: true }
   if (data?.error === 'ai_failed') return { error: 'The check did not finish and your star was given back. Try again in a minute.', left }
   if (data?.error === 'bad_input') return { error: data.message || 'This text cannot be checked.', left }
@@ -70,8 +71,8 @@ export async function checkWriting({ url, ctx, text }) {
 
 // Mark one Speaking part from the Practice Bank (30 Dec): the recordings are already in storage.
 // Resolves to { result, left } or { error, left?, noStars? }.
-export async function checkSpeakingPart({ source, part, answers }) {
-  const body = { kind: 'speaking', part, source, prompt: answers.map((a) => a.q).join(' | ').slice(0, 2900), answers }
+export async function checkSpeakingPart({ source, part, answers, process }) {
+  const body = { kind: 'speaking', part, source, prompt: answers.map((a) => a.q).join(' | ').slice(0, 2900), answers, process }
   let data = null
   try {
     const res = await supabase.functions.invoke('practice-ai-check', { body })
@@ -87,7 +88,7 @@ export async function checkSpeakingPart({ source, part, answers }) {
     /* no internet */
   }
   const left = Number.isFinite(Number(data?.stars_left)) ? Number(data.stars_left) : undefined
-  if (data?.ok) return { result: data.result, left }
+  if (data?.ok) return { result: data.result, left, held: Boolean(data.held) }
   if (data?.error === 'no_stars') return { error: `You have used all your stars for today. New stars come at ${starsBackAt(data.resets_at)}.`, left: 0, noStars: true }
   if (data?.error === 'ai_failed') return { error: data.message || 'The check did not finish and your star was given back. Try again in a minute.', left }
   if (data?.error === 'bad_input') return { error: data.message || 'This part cannot be checked.', left }

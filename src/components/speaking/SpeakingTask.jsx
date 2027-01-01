@@ -133,6 +133,10 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   const [attempt, setAttempt] = useState(null) // latest handed-in attempt (results)
   const [analyser, setAnalyser] = useState(null)
   const wakeRef = useRef(null)
+  // 2027-01-01 (Jasur, students used AI): Intensive and Practice Bank tests note leaving the page and starting again.
+  const watched = Boolean(course && !own) || Boolean(bank)
+  const startsKey = `mri-sp-starts:${course?.key || bank?.source || task.id}`
+  const proc = useRef({ leaves: 0, away: 0, starts: 0, gone: 0 })
   const startRef = useRef(null)
 
   const streamRef = useRef(null)
@@ -508,6 +512,32 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, idx])
 
+  // Leaving the page (another tab, another app, another window) while the test runs.
+  useEffect(() => {
+    if (!watched || stage !== 'run') return undefined
+    const p = proc.current
+    const gone = () => {
+      if (p.gone) return
+      p.gone = Date.now()
+      p.leaves += 1
+    }
+    const back = () => {
+      if (!p.gone) return
+      p.away += (Date.now() - p.gone) / 1000
+      p.gone = 0
+    }
+    const vis = () => (document.visibilityState === 'hidden' ? gone() : back())
+    document.addEventListener('visibilitychange', vis)
+    window.addEventListener('blur', gone)
+    window.addEventListener('focus', back)
+    return () => {
+      back()
+      document.removeEventListener('visibilitychange', vis)
+      window.removeEventListener('blur', gone)
+      window.removeEventListener('focus', back)
+    }
+  }, [watched, stage])
+
   const begin = async () => {
     setError('')
     try {
@@ -543,6 +573,16 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       /* ignore */
     }
     stoppedRef.current = false
+    if (watched) {
+      let starts = 1
+      try {
+        starts = (Number(localStorage.getItem(startsKey)) || 0) + 1
+        localStorage.setItem(startsKey, String(starts))
+      } catch {
+        /* private mode */
+      }
+      proc.current = { leaves: 0, away: 0, starts, gone: 0 }
+    }
     setTakes({})
     setNotes({})
     goTo(0)
@@ -621,7 +661,9 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         answers.push({ key: s.key, part: s.part, q: s.q, url: supabase.storage.from('submissions').getPublicUrl(path).data.publicUrl, secs: Math.round(t.secs) })
       }
       if (!answers.length) throw new Error('Nothing was recorded. Check the microphone and take the test again.')
-      const results = { speaking: { setId: set.id, set_number: set.number, part, answers, notes } }
+      const { leaves, away, starts } = proc.current
+      const process = watched ? { leaves, away: Math.round(away), starts } : undefined
+      const results = { speaking: { setId: set.id, set_number: set.number, part, answers, notes, process } }
       if (bank) {
         // One AI check (one star) per part, one after another; the feedback joins them.
         const parts = [...new Set(answers.map((a) => Number(a.part) || 1))].sort()
@@ -631,14 +673,16 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
         setStage('feedback')
         const done = []
         let firstError = ''
+        let held = false
         for (const p of parts) {
-          const r = await checkSpeakingPart({ source: `${bank.source}#part${p}`, part: p, answers: answers.filter((a) => (Number(a.part) || 1) === p) })
+          const r = await checkSpeakingPart({ source: `${bank.source}#part${p}`, part: p, answers: answers.filter((a) => (Number(a.part) || 1) === p), process })
           if (r.result) done.push(r.result)
+          if (r.held) held = true
           else if (!firstError) firstError = r.error
           if (r.noStars) break
         }
         const ai = joinSpeakingResults(done)
-        const note = done.length < parts.length ? (firstError || 'Some parts could not be marked.') : ''
+        const note = done.length < parts.length ? (firstError || 'Some parts could not be marked.') : held ? 'Your teacher listens to this test before its points count in the ranking.' : ''
         setAttempt((a) => ({ ...a, band: ai?.overall_band ?? null, results: { ...a.results, ai: ai ? { ...ai, note } : { status: 'error', error: firstError || 'Marking failed.' } } }))
         onChanged?.()
         return
@@ -753,7 +797,8 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                   ...(listenOnly ? [<>If you did not understand, press <b className="text-paper">Ask me again</b>. You can do it once for each question.</>] : []),
                   <>Answer like in the real test, then press <b className="text-paper">I’ve finished</b>. {part === 'part3' ? 'Give your opinion, a reason and an example.' : part === 'part2' ? 'Use your notes.' : partInfo?.label === 'Parts 2 & 3' ? 'Part 3: give your opinion, a reason and an example.' : 'Part 1: 2–4 sentences with a reason.'}</>,
                   ...(part === 'full' || part === 'part2' ? ['Part 2: one minute to make notes, then speak for up to two minutes.'] : []),
-                  ...(own ? ['You can’t record an answer twice, so think, then speak. Try to finish the test in one go.'] : []),
+                  ...(own || watched ? ['You can’t record an answer twice, so think, then speak. Try to finish the test in one go.'] : []),
+                  ...(watched ? ['Stay on this page until the end. Your teacher sees if you leave it during the test.'] : []),
                   'Find a quiet place and use headphones if you can.',
                 ].map((t, i) => (
                   <li key={i} className="flex gap-2.5">
@@ -907,7 +952,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                     {stage === 'saving' ? (own ? 'Marking your answers… up to two minutes' : 'Handing in…') : 'Hand in for marking'}
                   </button>
                 )}
-                {!own ? (
+                {watched ? null : !own ? (
                   <button type="button" onClick={() => { setTakes({}); setAgain({}); setStage('intro') }} disabled={stage === 'saving'} className="focus-ring h-12 rounded-[14px] bg-panel-2 px-5 text-[14px] font-extrabold text-paper hover:brightness-95 disabled:opacity-50">
                     Start again
                   </button>
@@ -925,7 +970,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
               {attempt.results?.ai?.status === 'error' && !bank && (
                 <button type="button" onClick={markAgain} className="focus-ring h-11 self-start rounded-[14px] bg-speaking px-5 text-sm font-extrabold text-white">Mark it again</button>
               )}
-              <SpeakingFeedback set={set} results={attempt.results} onAgain={mock ? null : own ? () => reopen(true) : () => { setTakes({}); setAgain({}); setStage('intro') }} />
+              <SpeakingFeedback set={set} results={attempt.results} onAgain={mock || bank ? null : own ? () => reopen(true) : () => { setTakes({}); setAgain({}); setStage('intro') }} />
               <p className="text-center text-[12px] font-semibold text-mist">
                 {bank ? (attempt.results?.ai?.status === 'processing' ? 'Marking each part… about a minute a part. Keep this page open.' : attempt.results?.ai?.note || attempt.results?.ai?.error || 'Practice Bank: one star for each part. Your points are added to the ranking.') : own ? (attempt.passed ? 'Passed. The ideas and useful language of this part are open on the lesson page.' : 'Not passed yet. You need band 6.0, so take the test again when you are ready.') : attempt.attempt_no === 1 ? 'Handed in. Your first try counts.' : 'Handed in as a retake. Your first try still counts.'}
               </p>

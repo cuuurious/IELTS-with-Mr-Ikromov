@@ -50,6 +50,12 @@ export const FLAG_REASON = {
   large_paste: 'Large paste',
   copied_essay: 'Similar essay',
   many_devices: 'Many devices',
+  paste_tries: 'Tried to paste',
+  text_jumps: 'Text not typed',
+  left_page: 'Left the test',
+  restarted: 'Started again',
+  ai_writing: 'Looks like AI',
+  ai_speaking: 'Sounds read out',
 }
 export function flagText(f, name) {
   const d = f.detail || {}
@@ -58,6 +64,11 @@ export function flagText(f, name) {
   if (f.reason === 'large_paste') return `${d.letters} letters were pasted into the essay.`
   if (f.reason === 'copied_essay') return `${d.percent}% of the phrases are also in ${name}’s essay.`
   if (f.reason === 'many_devices') return `Work came from ${d.devices} devices in 7 days.`
+  if (f.reason === 'paste_tries') return `Tried to paste text into the essay ${d.tries} times (pasting is blocked).`
+  if (f.reason === 'text_jumps') return `${d.chunks} pieces of text (${d.letters || 'many'} letters) appeared at once instead of being typed.`
+  if (f.reason === 'left_page') return `Left the test ${d.times || 0} time${Number(d.times) === 1 ? '' : 's'}, away for ${Math.round(Number(d.seconds || 0) / 60 * 10) / 10} min.`
+  if (f.reason === 'restarted') return `Started the Speaking test ${d.starts} times, so the questions were heard before.`
+  if (f.reason === 'ai_writing' || f.reason === 'ai_speaking') return `The AI marker (${d.confidence} confidence): ${d.signs || 'no details'}`
   return ''
 }
 

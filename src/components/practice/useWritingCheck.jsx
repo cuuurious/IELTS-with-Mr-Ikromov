@@ -19,8 +19,29 @@ const seenBefore = (url) => {
  * Gives the page's player its top-bar button, status line and feedback screen.
  * Homework is marked by its own route in HtmlTask and costs no stars.
  */
-export default function useWritingCheck({ url, html, content = null }) {
+// 2027-01-01 (Jasur): an exam clock like the real test, Task 1 20 minutes, Task 2 40. It starts when the task is
+// first opened and keeps running if the page is closed and opened again (3 hours later it starts afresh).
+const clockKey = (url) => `mri-wclock:${sourceId(url)}`
+function clockStart(url) {
+  try {
+    const old = Number(localStorage.getItem(clockKey(url)))
+    if (old && Date.now() - old < 3 * 3600 * 1000) return old
+    const now = Date.now()
+    localStorage.setItem(clockKey(url), String(now))
+    return now
+  } catch {
+    return Date.now()
+  }
+}
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+export default function useWritingCheck({ url, html, content = null, guard = null }) {
   const on = isWritingUrl(url)
+  const limit = /task1|\/t1|Task ?1/i.test(url || '') ? 20 * 60 : 40 * 60
+  const [started] = useState(() => (on ? clockStart(url) : 0))
+  const [now, setNow] = useState(() => Date.now())
+  const [pasteNote, setPasteNote] = useState(false)
+  const [held, setHeld] = useState(false)
   const [stars, setStars] = useState(null)
   const [text, setText] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -46,16 +67,23 @@ export default function useWritingCheck({ url, html, content = null }) {
       .then(({ count }) => live && count > 0 && lockRef.current === 'fresh' && setLock('seen'))
     // migration_200: the server knows if the sample was shown on another device or before the browser was cleared.
     supabase.rpc('practice_sample_status', { p_source: sourceId(url) }).then(({ data }) => live && data?.seen && lockRef.current === 'fresh' && setLock('seen'), () => {})
+    const clock = window.setInterval(() => setNow(Date.now()), 1000)
     const onMessage = (e) => hear.current(e.data)
     window.addEventListener('message', onMessage)
     return () => {
       live = false
+      window.clearInterval(clock)
       window.removeEventListener('message', onMessage)
     }
   }, [on])
 
   // What the page says: from the old page's frame, or straight from the site's own screen.
   const hear = useRef((d) => {
+      if (d?.type === 'mri-paste-blocked') {
+        setPasteNote(true)
+        window.setTimeout(() => setPasteNote(false), 6000)
+        return
+      }
       // After the first submit the text is frozen: changes made while reading the sample are not marked.
       if (lockRef.current !== 'fresh') {
         if (d?.type === 'ielts-essay-submitted') setSubmitted(true)
@@ -82,6 +110,9 @@ export default function useWritingCheck({ url, html, content = null }) {
   if (!on) return { on: false, hear: hear.current }
 
   const words = countWords(text)
+  const left = Math.max(0, limit - Math.floor((now - started) / 1000))
+  const timeUp = lock === 'fresh' && !submitted && left <= 0
+  if (timeUp) guard?.current?.lock()
   const marking = state?.ai?.status === 'processing'
   const run = async () => {
     if (busy.current) return
@@ -90,7 +121,8 @@ export default function useWritingCheck({ url, html, content = null }) {
     const essay = text
     setState({ text: essay, ai: { status: 'processing', task: ctx.task } })
     setOpen(true)
-    const res = await checkWriting({ url, ctx, text: essay })
+    const res = await checkWriting({ url, ctx, text: essay, process: guard?.current?.stats() || null })
+    if (res.held) setHeld(true)
     setState(res.ai ? { text: essay, ai: res.ai } : { text: essay, error: res.error })
     if (res.left !== undefined) setStars((s) => (s ? { ...s, left: res.left } : s))
     busy.current = false
@@ -98,12 +130,16 @@ export default function useWritingCheck({ url, html, content = null }) {
 
   const status = open
     ? 'AI feedback on your writing'
+    : pasteNote
+      ? 'Pasting is turned off. Type your own answer, like in the real IELTS. Your teacher sees how each essay was written.'
+      : timeUp
+      ? 'Time is up. Press Submit in the page to hand in what you wrote.'
     : lock === 'seen'
       ? 'You have seen the sample answer for this task, so this one is practice only: no AI band or star. Pick a new task for a band.'
       : !stars
       ? `${words} words. Press Submit in the page when you finish.`
       : !submitted
-        ? `${words} words. Careful: after Submit you see the sample answer and your essay is locked. Only this essay gets an AI band and a star. ${starLabel(stars)}.`
+        ? `${mmss(left)} left · ${words} words. Careful: after Submit you see the sample answer and your essay is locked. Only this essay gets an AI band and a star. ${starLabel(stars)}.`
         : stars.left > 0
           ? `Submitted. A check costs 1 star. ${starLabel(stars)}.`
           : 'Submitted. You have no stars left today.'
@@ -125,7 +161,10 @@ export default function useWritingCheck({ url, html, content = null }) {
       {state?.error ? (
         <section className="rounded-[20px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{state.error}</section>
       ) : (
-        <WritingFeedback results={{ texts: [{ text: state?.text || '' }], ai: state?.ai }} practice />
+        <>
+          {held && <section className="rounded-[20px] bg-panel-2 px-4 py-3 text-sm font-bold text-paper">Your teacher looks at this essay before its points count in the ranking.</section>}
+          <WritingFeedback results={{ texts: [{ text: state?.text || '' }], ai: state?.ai }} practice />
+        </>
       )}
     </div>
   ) : null

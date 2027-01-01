@@ -17,6 +17,7 @@ export default function WritingPractice({ url, title, kicker = 'Practice', onClo
   const { profile } = useAuth()
   const { state, port } = usePort(url)
   const back = useRef(null)
+  const guard = useRef(null) // 2027-01-01: no pasting, how the essay was written (writingGuard.js)
   useEffect(() => {
     if (state !== 'off') return undefined // the site's own screen, or still deciding
     let live = true
@@ -27,6 +28,6 @@ export default function WritingPractice({ url, title, kicker = 'Practice', onClo
       live = false
     }
   }, [url, state])
-  const w = useWritingCheck({ url, html, content: port })
-  return <PageFrame title={title} kicker={kicker} html={html} bodyBack={back} body={port ? <PortedPage content={port} studentId={profile?.id} onMessage={w.hear} back={back} /> : null} error={error} onClose={onClose} badge={w.badge} status={w.status} action={w.action} cover={w.cover} onCloseCover={w.closeCover} />
+  const w = useWritingCheck({ url, html, content: port, guard })
+  return <PageFrame title={title} kicker={kicker} html={html} bodyBack={back} body={port ? <PortedPage content={port} studentId={profile?.id} onMessage={w.hear} back={back} guard={guard} /> : null} error={error} onClose={onClose} badge={w.badge} status={w.status} action={w.action} cover={w.cover} onCloseCover={w.closeCover} />
 }

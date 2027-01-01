@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SITE_PROJECT_URL } from '../../lib/nativePages'
 import { BASE_CSS, portEnv, siteIsDark } from './portEnv'
 import { openPortStore } from './portStore'
+import { guardBoxes } from '../../lib/writingGuard'
 
 /*
  * The site's own screen for pages with a script of their own (2026-12-29): Writing Task 1 and 2, the Writing
@@ -10,6 +11,7 @@ import { openPortStore } from './portStore'
  *
  *   back    a ref: back.current() closes the page's own Workshop or pop-up and says true when there was one
  *   locked  the work was just handed in: nothing is saved until the student types again
+ *   guard   a ref: Writing Task 1 / 2 only, the writing guard (no pasting, how the essay was written; writingGuard.js)
  */
 const ENGINES = import.meta.glob('./ports/*.js')
 
@@ -50,7 +52,7 @@ function phoneTabs(root, body) {
   show(false)
 }
 
-export default function PortedPage({ content, studentId, draftId = null, onMessage, locked = false, back = null }) {
+export default function PortedPage({ content, studentId, draftId = null, onMessage, locked = false, back = null, guard = null }) {
   const host = useRef(null)
   const say = useRef(onMessage)
   say.current = onMessage
@@ -71,6 +73,7 @@ export default function PortedPage({ content, studentId, draftId = null, onMessa
     let sizes = null
     let watch = null
     let textTimer = 0
+    let guarded = null
     setFailed(false)
     const post = (d) => live && say.current?.(d)
 
@@ -134,6 +137,10 @@ export default function PortedPage({ content, studentId, draftId = null, onMessa
         }
       }
       if (content.type === 'task1' && window.innerWidth < 760) phoneTabs(root, body)
+      if (guard && /^task[12]$/.test(content.type)) {
+        guarded = guardBoxes(root, { onBlocked: () => post({ type: 'mri-paste-blocked' }) })
+        guard.current = guarded
+      }
       if (content.type === 'task2-lessons') {
         // "12 / 40 done": the lesson's own count is its score.
         const count = root.getElementById('pnum')
@@ -172,6 +179,8 @@ export default function PortedPage({ content, studentId, draftId = null, onMessa
       window.clearTimeout(textTimer)
       sizes?.disconnect()
       watch?.disconnect()
+      guarded?.stop()
+      if (guard) guard.current = null
       root.querySelectorAll('video,audio').forEach((m) => m.pause())
       page?.stop()
       store.current?.close()
@@ -179,7 +188,7 @@ export default function PortedPage({ content, studentId, draftId = null, onMessa
       if (back) back.current = null
       root.innerHTML = ''
     }
-  }, [content, studentId, draftId, back])
+  }, [content, studentId, draftId, back, guard])
 
   if (failed) return <p className="p-6 text-sm font-semibold text-coral">This page could not open. Check your internet connection, close it and open it again.</p>
   return <div ref={host} className="h-full" />

@@ -308,6 +308,7 @@ $('#ers_W [data-ac=back]').onclick=wclose;
 $('#ers_W [data-ac=edit]').onclick=function(){$('#ers_W').classList.remove('on')};
 $('#ers_W [data-ac=again]').onclick=function(){
  WX={part:0,rem:null,iv:null,open:true,started:false,fin:false};ss('w_started','0');ss('fin_W','0');ss('rem_W','');
+ ['pc_p1','pc_p2','pc_t1','pc_t2','pc_j1','pc_j2','pc_jl1','pc_jl2','pc_lv','pc_aw'].forEach(function(k){ss(k,'0')});
  [w1,w2].forEach(function(t){t.value='';t.disabled=false});ss('w1','');ss('w2','');$('#esub_W').disabled=false;$('#t_write').classList.remove('done');
  $$('#ers_W .mdl').forEach(function(m){m.style.display='none'});$('#ers_W').classList.remove('on');$('#wsth').textContent='Ready to write?';$('#wgo').textContent='Start the test';$('#wstp').textContent='The timer starts when you press Start. Task 1 needs at least 150 words and Task 2 at least 250 words.';
  WX.rem=3600;wfmt();wupd();wsetPart(0);$('#eov_W').classList.add('on');progress()};
@@ -434,8 +435,24 @@ if(AU[0])AU[0].addEventListener('play',function(){if(!+(sg('pc_l0')||0))ss('pc_l
 var own='';
 [[w1,'pc_p1'],[w2,'pc_p2']].forEach(function(x){
   function keep(){own=x[0].value.slice(x[0].selectionStart,x[0].selectionEnd)}
-  x[0].addEventListener('copy',keep);x[0].addEventListener('cut',keep);
-  x[0].addEventListener('paste',function(e){var t='';try{t=e.clipboardData.getData('text')}catch(z){}if(t&&t.trim()!==own.trim())ss(x[1],String(+(sg(x[1])||0)+t.length))})});
+  x[0].addEventListener('copy',keep);x[0].addEventListener('cut',keep)});
+/* 2027-01-01 (Jasur): students pasted AI essays. Pasting and dropping text into the test is blocked (moving
+   their own words inside the essay still works), and the site counts what a teacher needs to judge the work:
+   paste tries, chunks of 30+ letters that appear in one go (dictation, auto-typers) and leaving the test. */
+var PA={w1:['pc_t1','pc_j1','pc_jl1'],w2:['pc_t2','pc_j2','pc_jl2']};
+function bump(k,n){ss(k,String(+(sg(k)||0)+(n||1)))}
+function noPaste(box,e,t){if(t&&own&&t.trim()===own.trim())return;e.preventDefault();bump(PA[box.id][0]);
+ modalOpen('<h2>Pasting is turned off</h2><p>In this test you type your own answer, like in the real IELTS. Text copied from somewhere else cannot go in.</p><p>Your teacher sees how each essay was written.</p>')}
+[w1,w2].forEach(function(b){var len=b.value.length;
+ b.addEventListener('paste',function(e){var t='';try{t=e.clipboardData.getData('text')}catch(z){}noPaste(b,e,t)},true);
+ b.addEventListener('drop',function(e){var t='';try{t=e.dataTransfer.getData('text')}catch(z){}noPaste(b,e,t)},true);
+ b.addEventListener('beforeinput',function(e){if(/^insertFrom(Paste|Drop)/.test(e.inputType||'')){var t=e.data||'';try{t=t||e.dataTransfer.getData('text')}catch(z){}noPaste(b,e,t)}});
+ b.addEventListener('input',function(e){var d=b.value.length-len;len=b.value.length;if(WX.iv&&d>=30&&!/^(insertFrom(Paste|Drop)|history)/.test(e.inputType||'')){bump(PA[b.id][1]);bump(PA[b.id][2],d)}})});
+var away=0;
+function gone(){if(!WX.open||!WX.iv||away)return;away=Date.now();bump('pc_lv')}
+function back(){if(!away)return;bump('pc_aw',Math.round((Date.now()-away)/1000));away=0}
+document.addEventListener('visibilitychange',function(e){var d=e.target||{};if(d.visibilityState==='hidden')gone();else back()});
+window.addEventListener('blur',gone);window.addEventListener('focus',back);
 var submit0=submit;
 submit=function(t){
   if(busy[t]||FIN[t])return;busy[t]=true;
@@ -449,7 +466,7 @@ submit=function(t){
   go()};
 function sendW(after){
   if(busy.W)return;busy.W=true;wtimer(false);
-  function go(){sending();ask('writing',{t1:w1.value,t2:w2.value,info:{paste1:+(sg('pc_p1')||0),paste2:+(sg('pc_p2')||0),minutes:Math.round((3600-Math.max(WX.rem||0,0))/60),late:WX.rem!==null&&WX.rem<=0}},function(u){
+  function go(){sending();ask('writing',{t1:w1.value,t2:w2.value,info:{paste1:+(sg('pc_p1')||0),paste2:+(sg('pc_p2')||0),tries1:+(sg('pc_t1')||0),tries2:+(sg('pc_t2')||0),jumps1:+(sg('pc_j1')||0),jumps2:+(sg('pc_j2')||0),jumpl1:+(sg('pc_jl1')||0),jumpl2:+(sg('pc_jl2')||0),leaves:+(sg('pc_lv')||0),away:+(sg('pc_aw')||0),minutes:Math.round((3600-Math.max(WX.rem||0,0))/60),late:WX.rem!==null&&WX.rem<=0}},function(u){
     if(u.m1)$('#m1').innerHTML=u.m1;if(u.m2)$('#m2').innerHTML=u.m2;
     busy.W=false;closeModal();after()},function(m){busy.W=false;failed(m,function(){busy.W=true;go()})})}
   go()}

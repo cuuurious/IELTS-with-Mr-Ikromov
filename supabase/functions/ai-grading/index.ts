@@ -397,6 +397,43 @@ const WRITING_TASK_SCHEMA = {
   additionalProperties: false,
 }
 
+/*
+ * 2027-01-01 (Jasur: students use AI in Writing and Speaking). For the Intensive course and the Practice Bank the
+ * marker also gives a private note for the teacher: does this look written by AI / read from a script? The note is
+ * taken out of the student's feedback and saved where only teachers see it. It never changes the band.
+ */
+const INTEGRITY_SCHEMA = {
+  type: 'object',
+  properties: {
+    suspicious: { type: 'boolean' },
+    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+    signs: { type: 'string' },
+  },
+  required: ['suspicious', 'confidence', 'signs'],
+  additionalProperties: false,
+}
+const withIntegrity = (schema) => ({ ...schema, properties: { ...schema.properties, integrity: INTEGRITY_SCHEMA }, required: [...schema.required, 'integrity'] })
+const WRITING_INTEGRITY_NOTE = [
+  '',
+  'integrity (for the teacher only, the student never sees it, and it must NOT change any band): was this text probably produced by an AI tool such as ChatGPT rather than written by the student?',
+  'Strong signs, especially together: polished band 8-9 language with no learner errors at all from a student at this level; typical AI phrasing ("In today\u2019s fast-paced world", "delve into", "a myriad of", "plays a pivotal role", "In conclusion, while ... it is crucial to"); a perfectly even template where every paragraph has the same shape; generic ideas with no personal or local detail; American and British spelling mixed; formatting left from a chatbot (headings, bold, bullet points, "Title:").',
+  'Many honest learners write well. Set suspicious true only when several strong signs come together, and never because the essay is simply good. confidence: how sure you are. signs: one or two short sentences naming the signs you saw, quoting the text (empty when suspicious is false).',
+].join('\n')
+const SPEAKING_INTEGRITY_NOTE = [
+  '',
+  'integrity (for the teacher only, the student never sees it, and it must NOT change any band): do the answers sound read aloud from a prepared or AI-written script rather than spoken on the spot?',
+  'Strong signs, especially together: written-style language (long complex sentences, "Furthermore", "In conclusion", "a myriad of", "plays a pivotal role") in Part 1 or Part 3 answers; perfectly organised answers with no hesitation, fillers, restarts or self-corrections at all; vocabulary far above the grammar the student controls elsewhere; every answer the same polished shape. The transcript tool removes some fillers, so a clean transcript alone is not enough.',
+  'Set suspicious true only when several strong signs come together. confidence: how sure you are. signs: one or two short sentences naming the signs, quoting the transcript (empty when suspicious is false).',
+].join('\n')
+// The note, taken out of the result (so it is not sent to the student or saved in their feedback).
+function takeIntegrity(result) {
+  const it = result?.integrity
+  if (result) delete result.integrity
+  if (!it || typeof it !== 'object') return null
+  const confidence = ['low', 'medium', 'high'].includes(it.confidence) ? it.confidence : 'low'
+  return { suspicious: Boolean(it.suspicious) && confidence !== 'low', confidence, signs: String(it.signs || '').slice(0, 600) }
+}
+
 function buildWritingTaskPrompt(criteriaText, { task, question, taskType, sample, essay, words, hasImage }) {
   const isT1 = task === 'task1'
   return [
@@ -1122,6 +1159,7 @@ Deno.serve(async (req) => {
      * Called through the practice-ai-check function (same body, plus action).
      */
     if (action === 'practice_check') {
+      let note = null
       const kind = ['task1', 'task2', 'speaking'].includes(payload?.kind) ? payload.kind : null
       const part = kind === 'speaking' ? Math.min(3, Math.max(1, Number(payload?.part) || 1)) : null
       const source = String(payload?.source || '').slice(0, 200)
@@ -1172,11 +1210,11 @@ Deno.serve(async (req) => {
           transcript = transcripts.map((t) => t.text).join('\n')
           const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'speaking').maybeSingle()
           const criteriaText = crit?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA
-          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, partAnswers, transcripts)
+          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, partAnswers, transcripts) + SPEAKING_INTEGRITY_NOTE
           const evaluation = await callOpenAiResponses(openaiKey, {
             model: TEXT_MODEL,
             input: [{ role: 'user', content: [{ type: 'input_text', text: promptText }] }],
-            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: SPEAKING_TASK_SCHEMA } },
+            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: withIntegrity(SPEAKING_TASK_SCHEMA) } },
           })
           result = parseJsonLoose(extractOutputText(evaluation))
         } else if (kind === 'speaking') {
@@ -1197,30 +1235,34 @@ Deno.serve(async (req) => {
           const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'speaking').maybeSingle()
           const criteriaText = crit?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA
           const answers = [{ key: 'a1', part, q: prompt || `Part ${part} question`, secs: Number(payload?.secs) || 0 }]
-          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, answers, [{ key: 'a1', text: transcript || '' }])
+          const promptText = buildSpeakingTaskPrompt(criteriaText, { part: `part${part}` }, answers, [{ key: 'a1', text: transcript || '' }]) + SPEAKING_INTEGRITY_NOTE
           const evaluation = await callOpenAiResponses(openaiKey, {
             model: TEXT_MODEL,
             input: [{ role: 'user', content: [{ type: 'input_text', text: promptText }] }],
-            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: SPEAKING_TASK_SCHEMA } },
+            text: { format: { type: 'json_schema', name: 'speaking_task_evaluation', strict: true, schema: withIntegrity(SPEAKING_TASK_SCHEMA) } },
           })
           result = parseJsonLoose(extractOutputText(evaluation))
         } else {
           const { data: crit } = await admin.from('grading_criteria').select('criteria_text').eq('skill', 'writing').maybeSingle()
           const criteriaText = crit?.criteria_text?.trim() || DEFAULT_WRITING_CRITERIA
-          const content = [{ type: 'input_text', text: buildWritingTaskPrompt(criteriaText, { task: kind, question: prompt, taskType: String(payload?.taskType || '').slice(0, 120), sample, essay: text, words, hasImage: Boolean(image) }) }]
+          const content = [{ type: 'input_text', text: buildWritingTaskPrompt(criteriaText, { task: kind, question: prompt, taskType: String(payload?.taskType || '').slice(0, 120), sample, essay: text, words, hasImage: Boolean(image) }) + WRITING_INTEGRITY_NOTE }]
           if (image) content.push({ type: 'input_image', image_url: image, detail: 'high' })
           const evaluation = await callOpenAiResponses(openaiKey, {
             model: TEXT_MODEL,
             input: [{ role: 'user', content }],
-            text: { format: { type: 'json_schema', name: 'writing_task_evaluation', strict: true, schema: WRITING_TASK_SCHEMA } },
+            text: { format: { type: 'json_schema', name: 'writing_task_evaluation', strict: true, schema: withIntegrity(WRITING_TASK_SCHEMA) } },
           })
           result = parseJsonLoose(extractOutputText(evaluation))
         }
+        note = takeIntegrity(result)
         const band = Math.max(0, Math.min(9, Math.round(Number(result.overall_band) * 2) / 2))
         const out = { ...result, band: Number.isFinite(band) ? band : null, overall_band: Number.isFinite(band) ? band : null, words: kind === 'speaking' ? undefined : words, transcript: transcript ?? undefined }
         await admin.rpc('practice_ai_finish', { p_id: checkId, p_band: out.band, p_result: out })
+        // How the work was done (sent by the page) and the AI note: a flagged check waits for the teacher.
+        const process = payload?.process && typeof payload.process === 'object' && JSON.stringify(payload.process).length < 2000 ? payload.process : null
+        const { data: flags } = await admin.rpc('practice_ai_integrity', { p_id: checkId, p_process: process, p_note: note, p_answer: kind === 'speaking' ? transcript || '' : text })
         const s = await stars()
-        return jsonResponse({ ok: true, stars_left: s.left, result: out })
+        return jsonResponse({ ok: true, stars_left: s.left, result: out, held: Array.isArray(flags) && flags.length > 0 })
       } catch (err) {
         await admin.rpc('practice_ai_refund', { p_id: checkId }).catch(() => {})
         const s = await stars().catch(() => ({}))
@@ -1441,7 +1483,7 @@ Deno.serve(async (req) => {
     if (action === 'pcourse_writing' || action === 'pcourse_speaking') {
       const { data: row, error: rowError } = await admin
         .from('pcourse_results')
-        .select('id, student_id, step_id, part, results')
+        .select('id, student_id, step_id, part, attempt_no, results')
         .eq('id', payload?.resultId)
         .maybeSingle()
       if (rowError) throw rowError
@@ -1490,7 +1532,7 @@ Deno.serve(async (req) => {
                 essay,
                 words,
                 hasImage: Boolean(image),
-              }),
+              }) + WRITING_INTEGRITY_NOTE,
             },
           ]
           if (image) content.push({ type: 'input_image', image_url: image, detail: 'high' })
@@ -1521,7 +1563,7 @@ Deno.serve(async (req) => {
             }
             throw new Error(problems.length ? `The recordings could not be sent for marking: ${problems[0].slice(0, 200)}` : 'No speech was heard in the recordings. Check the microphone and try again.')
           }
-          content = [{ type: 'input_text', text: buildSpeakingTaskPrompt(criteria?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA, { ...speaking, part: 'Parts 2 and 3' }, answers, transcripts) }]
+          content = [{ type: 'input_text', text: buildSpeakingTaskPrompt(criteria?.criteria_text?.trim() || DEFAULT_SPEAKING_CRITERIA, { ...speaking, part: 'Parts 2 and 3' }, answers, transcripts) + SPEAKING_INTEGRITY_NOTE }]
           extra = { transcripts }
         }
 
@@ -1533,15 +1575,23 @@ Deno.serve(async (req) => {
               type: 'json_schema',
               name: writing ? 'writing_task_evaluation' : 'speaking_task_evaluation',
               strict: true,
-              schema: writing ? WRITING_TASK_SCHEMA : SPEAKING_TASK_SCHEMA,
+              schema: withIntegrity(writing ? WRITING_TASK_SCHEMA : SPEAKING_TASK_SCHEMA),
             },
           },
         })
         const result = parseJsonLoose(extractOutputText(evaluation))
+        const note = takeIntegrity(result)
         const raw = Math.max(0, Math.min(9, Math.round(Number(result.overall_band) * 2) / 2))
         const band = Number.isFinite(raw) ? raw : null
         const ai = { status: 'done', graded_at: new Date().toISOString(), ...extra, ...result, overall_band: band }
         await save(band, ai)
+        // The private note goes to the teacher's "Things to check" (first tries only, like the other hints).
+        if (note?.suspicious && row.attempt_no === 1) {
+          await admin
+            .from('pcourse_flags')
+            .upsert({ student_id: row.student_id, step_id: row.step_id, part: row.part, reason: writing ? 'ai_writing' : 'ai_speaking', detail: { confidence: note.confidence, signs: note.signs } }, { onConflict: 'student_id,step_id,part,reason', ignoreDuplicates: true })
+            .then(({ error }) => error && console.error('ai note', error.message))
+        }
         return jsonResponse({ ai })
       } catch (err) {
         const message = err?.message || 'Marking failed.'

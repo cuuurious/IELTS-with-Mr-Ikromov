@@ -232,7 +232,7 @@ export function FlagsTab({ course, steps }) {
   const load = useCallback(() => {
     supabase
       .from('pcourse_flags')
-      .select('id, student_id, step_id, part, reason, other_student, detail, status, created_at')
+      .select('id, student_id, step_id, part, reason, other_student, detail, status, holds, created_at')
       .order('created_at', { ascending: false })
       .limit(1000)
       .then(({ data, error }) => {
@@ -256,7 +256,8 @@ export function FlagsTab({ course, steps }) {
   return (
     <section className={`${card} p-4 sm:p-5`}>
       <h2 className="text-[18px] font-extrabold text-paper">Things to check</h2>
-      <p className="mt-1 text-sm font-semibold text-paper-dim">These are hints, not proof. Nothing is taken from a student. Clear a flag when all is fine, or confirm it and decide yourself what to do.</p>
+      <p className="mt-1 text-sm font-semibold text-paper-dim">These are hints, not proof. Clear a flag when all is fine, or confirm it when it was cheating.</p>
+      <p className="mt-1 text-sm font-semibold text-paper-dim">Since 1 January a Writing or Speaking hint also holds that part’s points until you decide: <b className="text-paper">Clear</b> gives the points, <b className="text-paper">Confirm</b> keeps them away. Older hints hold nothing.</p>
       <div className="mt-3 flex gap-1.5 overflow-x-auto">
         {[['new', 'New'], ['confirmed', 'Confirmed'], ['cleared', 'Cleared'], ['all', 'All']].map(([k, l]) => (
           <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={show === k ? btnMain : btnSoft}>{l} ({k === 'all' ? rows.length : rows.filter((f) => f.status === k).length})</button>
@@ -269,7 +270,7 @@ export function FlagsTab({ course, steps }) {
           <li key={f.id} className="rounded-[16px] border border-line p-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-[220px] flex-1">
-                <p className="text-[15px] font-extrabold text-paper">{name(f.student_id)} <span className="rounded-[10px] bg-vocab-tint px-2 py-0.5 text-xs font-extrabold text-vocab">{FLAG_REASON[f.reason]}</span></p>
+                <p className="text-[15px] font-extrabold text-paper">{name(f.student_id)} <span className="rounded-[10px] bg-vocab-tint px-2 py-0.5 text-xs font-extrabold text-vocab">{FLAG_REASON[f.reason] || f.reason}</span>{f.holds && f.status === 'new' && <span className="ml-1.5 rounded-[10px] bg-saffron/25 px-2 py-0.5 text-xs font-extrabold text-paper">Points wait for you</span>}{f.holds && f.status === 'confirmed' && <span className="ml-1.5 rounded-[10px] bg-urgent-tint px-2 py-0.5 text-xs font-extrabold text-coral">No points</span>}</p>
                 <p className="text-sm font-semibold text-paper-dim">{stepOf[f.step_id]?.title} · {RESULT_LABEL[f.part] || f.part}. {flagText(f, name(f.other_student))}</p>
               </div>
               <button type="button" className={btnSoft} aria-expanded={openId === f.id} onClick={() => setOpenId(openId === f.id ? null : f.id)}>{openId === f.id ? 'Hide' : 'See the work'}</button>
