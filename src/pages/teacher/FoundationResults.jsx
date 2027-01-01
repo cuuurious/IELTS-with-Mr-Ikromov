@@ -7,6 +7,7 @@ import {
 import { groupColour } from '../../lib/groupLook'
 import AcceptAnswers from '../../components/foundation/AcceptAnswers'
 import { deckViewerUrl, DeckViewer } from '../../components/teacher/LessonDecks'
+import { openClassDeck } from '../../lib/classDeck'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
 import GroupWorkspace from './GroupWorkspace'
 
@@ -1098,7 +1099,11 @@ function Decks({ sched, groupName }) {
   const [today, setToday] = useState([])
   useEffect(() => {
     const run = (sched || []).filter((s) => s.started_at)
-    Promise.all(run.map((s) => courseState(s.group_id).then((st) => ({ group: groupName(s.group_id), lesson: st?.lesson_now || 1 }), () => null))).then((l) => {
+    Promise.all(run.map((s) => courseState(s.group_id).then(async (st) => {
+      const lesson = st?.lesson_now || 1
+      const files = await supabase.storage.from('fcourse').list(`lesson-${String(lesson).padStart(2, '0')}`, { limit: 100 }).then(({ data }) => data || [], () => [])
+      return { group: groupName(s.group_id), lesson, html: files.some((f) => f.name === 'deck-class.html') }
+    }, () => null))).then((l) => {
       const ok = l.filter(Boolean)
       setToday(ok)
       if (ok[0]) setMonth(monthOf(ok[0].lesson))
@@ -1120,16 +1125,23 @@ function Decks({ sched, groupName }) {
       const h = {}
       all.forEach(([n, files]) =>
         files.forEach((f) => {
-          const m = /^deck-(class|workbook)\.pptx$/.exec(f.name)
-          if (m) h[`${n}:${m[1]}`] = Math.round(((f.metadata?.size || 0) / 1048576) * 10) / 10
+          const m = /^deck-(class|workbook)\.(pptx|html)$/.exec(f.name)
+          if (m && (m[2] === 'html' || h[`${n}:${m[1]}`] === undefined)) h[`${n}:${m[1]}`] = Math.round(((f.metadata?.size || 0) / 1048576) * 10) / 10
+          if (m && m[2] === 'html') h[`${n}:classfmt`] = 'html'
         }),
       )
       setHave(h)
     })
     return () => { off = true }
   }, [month])
-  const open = async (n, kind) => {
+  const open = async (n, kind, html) => {
     setBusy(`${n}:${kind}`); setMsg('')
+    if (kind === 'class' && (html || have?.[`${n}:classfmt`] === 'html')) { // HTML class screen: its own tab
+      const r = await openClassDeck(n)
+      setMsg(r.ok ? `Lesson ${n} opened in a new tab. Press F for full screen, W for the teacher window. Keep this tab open while you teach.` : `Could not open lesson ${n}: ${r.message}`)
+      setBusy('')
+      return
+    }
     try { setViewer({ n, kind, url: await deckViewerUrl(n, kind), title: `Lesson ${n}, ${kind === 'class' ? 'class deck' : 'Workbook deck'}` }) } catch (e) { setMsg(`Could not open the deck of lesson ${n}: ${e.message}`) }
     setBusy('')
   }
@@ -1142,13 +1154,13 @@ function Decks({ sched, groupName }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm font-semibold text-mist">Teacher only. A deck opens right here in the PowerPoint viewer; press Full screen to show it to the class. If a video inside a slide does not play, press Download and open it in PowerPoint.</p>
+      <p className="text-sm font-semibold text-mist">Teacher only. A Class screen opens in a new browser tab (F = full screen, W = teacher window, M = slide menu; keep this tab open while you teach). Other decks open right here in the PowerPoint viewer; press Full screen to show them to the class. If a video inside a slide does not play, press Download and open it in PowerPoint.</p>
       {today.length > 0 && (
         <div className="grid gap-2">
           {today.map((d) => (
             <div key={d.group} className="flex flex-wrap items-center gap-3 rounded-[20px] border-2 border-saffron bg-panel px-4 py-3">
               <span className="font-brand text-[15px] font-semibold text-paper">Today · group {d.group} · Lesson {d.lesson}</span>
-              <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'class')} className="h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron disabled:opacity-60">{busy === `${d.lesson}:class` ? 'Preparing…' : 'Class deck'}</button>
+              <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'class', d.html)} className="h-10 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron disabled:opacity-60">{busy === `${d.lesson}:class` ? 'Preparing…' : d.html ? 'Class screen' : 'Class deck'}</button>
               <button type="button" disabled={!!busy} onClick={() => open(d.lesson, 'workbook')} className="h-10 rounded-[14px] border border-line px-4 text-sm font-extrabold disabled:opacity-60">{busy === `${d.lesson}:workbook` ? 'Preparing…' : 'Workbook deck'}</button>
             </div>
           ))}

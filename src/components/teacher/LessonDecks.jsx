@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { openClassDeck } from '../../lib/classDeck'
 import { courseState } from '../../lib/fcourse'
 
 /*
@@ -122,7 +123,7 @@ export default function LessonDecks({ groupId }) {
       .then((all) => {
         if (off) return
         const h = {}
-        all.forEach(([n, files]) => files.forEach((f) => { const m = /^deck-(class|workbook)\.pptx$/.exec(f.name); if (m) h[`${n}:${m[1]}`] = true }))
+        all.forEach(([n, files]) => files.forEach((f) => { const m = /^deck-(class|workbook)\.(pptx|html)$/.exec(f.name); if (m) { h[`${n}:${m[1]}`] = true; if (m[2] === 'html') h[`${n}:classhtml`] = true } }))
         setHave(h)
       })
     return () => { off = true }
@@ -131,6 +132,12 @@ export default function LessonDecks({ groupId }) {
   const [viewer, setViewer] = useState(null)
   const open = async (n, kind) => {
     setBusy(`${n}:${kind}`); setMsg('')
+    if (kind === 'class' && have?.[`${n}:classhtml`]) { // the HTML class screen opens in its own tab (keys F, W, M work there)
+      const r = await openClassDeck(n)
+      setMsg(r.ok ? `Lesson ${n} opened in a new tab. Press F for full screen, W for the teacher window. Keep this tab open while you teach.` : `Could not open lesson ${n}: ${r.message}`)
+      setBusy('')
+      return
+    }
     try { setViewer({ n, kind, url: await deckViewerUrl(n, kind), title: `Lesson ${n}, ${kind === 'class' ? 'class deck' : 'Workbook deck'}` }) } catch (e) { setMsg(`Could not open lesson ${n}: ${e.message}`) }
     setBusy('')
   }
