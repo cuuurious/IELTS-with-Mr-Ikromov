@@ -184,7 +184,7 @@ function resetT(t){
  $$('#exam_'+t+' .qp').forEach(function(p){p.classList.remove('has','ok','bad')});
  $('#esub_'+t).disabled=false;if(t==='R')$('#etb_R').style.display='';
  $('#t_'+(t==='L'?'listen':'read')).classList.remove('done');
- if(t==='L'){$$('audio').forEach(function(a){a.pause();a.currentTime=0});EX.L.idx=0;$('#eov_L').classList.add('on');$('#eov_L .bx').innerHTML=playBox()}
+ if(t==='L'){$$('audio').forEach(function(a){a.pause();a.currentTime=0});EX.L.idx=0;EX.L.at=0;ss('au_L','');$('#eov_L').classList.add('on');$('#eov_L .bx').innerHTML=playBox()}
  pal();progress();refreshLaunch();
 }
 function refreshLaunch(){
@@ -237,18 +237,22 @@ $$('.exam .pp').forEach(function(pp){
 });
 /* ---------- listening audio engine ---------- */
 var AU=$$('#exam_L audio'),pcOn=false;
-function playBox(){return '<div class="hp">🎧</div><p>You will be listening to an audio recording during this test. You will not be permitted to pause or rewind the audio while answering the questions.</p><p>To continue, click Play.</p><label><input type="checkbox" id="prac"> Practice mode: show audio controls (pause, replay, speed)</label><button class="btn" id="playgo">▶ Play</button>'}
+/* 1 Jan 2027 (Jasur): a student who leaves the Listening test and comes back goes on from the same part and second
+   (3 seconds earlier), not from the start of Part 1. au_L = "part:second", saved with the rest of the lesson. */
+(function(){var v=(sg('au_L')||'').split(':');if(!FIN.L&&v.length===2&&+v[0]>=0){EX.L.idx=Math.min(+v[0],4);EX.L.at=+v[1]||0}})();
+var auSaved=0;function saveAu(i,s){ss('au_L',i+':'+Math.floor(s||0))}
+function playBox(){var i=EX.L.idx||0,f=function(x){x=Math.floor(x||0);return (x/60|0)+':'+('0'+x%60).slice(-2)};var back=i>3?'<p><b>The recording has finished.</b> Press Play to check your answers.</p>':(i||EX.L.at)&&!FIN.L?'<p><b>Welcome back.</b> The recording goes on from Part '+(i+1)+', '+f(Math.max(0,(EX.L.at||0)-3))+'.</p>':'';return '<div class="hp">🎧</div>'+back+'<p>You will be listening to an audio recording during this test. You will not be permitted to pause or rewind the audio while answering the questions.</p><p>To continue, click Play.</p><label><input type="checkbox" id="prac"> Practice mode: show audio controls (pause, replay, speed)</label><button class="btn" id="playgo">▶ Play</button>'}
 function bindPlay(){var b=$('#playgo');if(!b)return;b.onclick=function(){
   pcOn=$('#prac')&&$('#prac').checked;$('#pcbar').classList.toggle('on',pcOn);
-  $('#eov_L').classList.remove('on');var i=EX.L.idx||0;if(i>3){setPart('L',3);finalMin();return}setPart('L',i);AU[i].playbackRate=1;var pr=AU[i].play();if(pr&&pr.catch)pr.catch(function(){});$('#eas').textContent='Audio · Part '+(i+1)+' of 4 · playing'}}
+  $('#eov_L').classList.remove('on');var i=EX.L.idx||0;if(i>3){setPart('L',3);finalMin();return}setPart('L',i);AU[i].playbackRate=1;var at=Math.max(0,(EX.L.at||0)-3);EX.L.at=0;if(at){var go=function(){try{AU[i].currentTime=at}catch(e){}};if(AU[i].readyState>=1)go();else AU[i].addEventListener('loadedmetadata',go,{once:true})}var pr=AU[i].play();if(pr&&pr.catch)pr.catch(function(){});$('#eas').textContent='Audio · Part '+(i+1)+' of 4 · playing'}}
 $('#eov_L .bx').innerHTML=playBox();bindPlay();
 var obs=new MutationObserver(bindPlay);obs.observe($('#eov_L .bx'),{childList:true});
 AU.forEach(function(a,i){
  a.addEventListener('ended',function(){
-  if(i<3){EX.L.idx=i+1;if(EX.L.open)setPart('L',i+1);AU[i+1].play()}
-  else{EX.L.idx=4;finalMin()}
+  if(i<3){EX.L.idx=i+1;saveAu(i+1,0);if(EX.L.open)setPart('L',i+1);AU[i+1].play()}
+  else{EX.L.idx=4;saveAu(4,0);finalMin()}
  });
- a.addEventListener('timeupdate',function(){var el=$('#eas');if(!el||EX.L.idx!==i)return;var f=function(x){x=Math.floor(x||0);return (x/60|0)+':'+('0'+x%60).slice(-2)};el.textContent='Audio · Part '+(i+1)+' of 4 · '+f(a.currentTime)+' / '+f(a.duration);var rg=$('#pcr');if(pcOn&&a.duration)rg.value=a.currentTime/a.duration*1000});
+ a.addEventListener('timeupdate',function(){if(EX.L.idx===i&&!a.paused&&Date.now()-auSaved>2000){auSaved=Date.now();saveAu(i,a.currentTime)}var el=$('#eas');if(!el||EX.L.idx!==i)return;var f=function(x){x=Math.floor(x||0);return (x/60|0)+':'+('0'+x%60).slice(-2)};el.textContent='Audio · Part '+(i+1)+' of 4 · '+f(a.currentTime)+' / '+f(a.duration);var rg=$('#pcr');if(pcOn&&a.duration)rg.value=a.currentTime/a.duration*1000});
 });
 function finalMin(){
  var t=EX.L.left||120,el=$('#eas');clearInterval(EX.L.fi);
