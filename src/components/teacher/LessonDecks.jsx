@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { openClassDeck } from '../../lib/classDeck'
+import { classDeckHtml, openClassDeck } from '../../lib/classDeck'
 import { courseState } from '../../lib/fcourse'
 
 /*
@@ -94,6 +94,50 @@ function Road({ now, pick, onPick }) {
   )
 }
 
+/*
+ * The lesson's real first slide in the big box (Jasur, 1 Jan 2027: "make the first slide of the lesson in that big
+ * square"). The deck runs in a sandboxed frame with its own origin: it cannot read the site's storage, so it always
+ * shows slide 1, and it cannot be clicked. The whole box is one button that opens the deck.
+ */
+function DeckCover({ n, onOpen, busy, children }) {
+  const [url, setUrl] = useState('')
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    let off = false
+    let made = ''
+    setUrl('')
+    setShown(false)
+    classDeckHtml(n).then(
+      (html) => {
+        if (off) return
+        // Hide the deck's own bars in the small picture.
+        const quiet = '<style>#bar,#nav,#sws{display:none!important}</style>'
+        made = URL.createObjectURL(new Blob([html.replace(/<\/head>/i, `${quiet}</head>`)], { type: 'text/html;charset=utf-8' }))
+        setUrl(made)
+      },
+      () => {}
+    )
+    return () => {
+      off = true
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [n])
+  return (
+    <button type="button" onClick={onOpen} disabled={busy} aria-label={`Open the lesson ${n} class deck`}
+      className="focus-ring group relative block aspect-video w-full overflow-hidden rounded-[28px] bg-[#13244d] text-left text-white shadow-[0_18px_40px_rgba(19,36,77,.28)]">
+      {children}
+      {url && (
+        <iframe key={url} src={url} title={`Lesson ${n}, first slide`} sandbox="allow-scripts" tabIndex={-1} aria-hidden="true" onLoad={() => setShown(true)}
+          className={`pointer-events-none absolute inset-0 h-full w-full border-0 transition-opacity duration-500 ${shown ? 'opacity-100' : 'opacity-0'}`} />
+      )}
+      <span className="pointer-events-none absolute inset-0 rounded-[28px] ring-0 ring-saffron transition-[box-shadow] group-hover:ring-4" aria-hidden="true" />
+      <span className="pointer-events-none absolute bottom-4 right-4 rounded-[12px] bg-[#13244d]/85 px-4 py-2 text-[15px] font-extrabold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        {busy ? 'Opening…' : 'Press to show it to the class'}
+      </span>
+    </button>
+  )
+}
+
 export default function LessonDecks({ groupId }) {
   const [now, setNow] = useState(null) // the group's lesson today, 0 when its course has not started
   const [pick, setPick] = useState(1)
@@ -158,7 +202,8 @@ export default function LessonDecks({ groupId }) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* The chosen lesson as the first slide of its deck, the way the class will see it on the board. */}
         <section aria-label={`Lesson ${pick}`} className="flex flex-col gap-4">
-          <div className="relative aspect-video w-full overflow-hidden rounded-[28px] bg-[#13244d] text-white shadow-[0_18px_40px_rgba(19,36,77,.28)]">
+          {have?.[`${pick}:classhtml`] ? (
+            <DeckCover n={pick} onOpen={() => open(pick, 'class')} busy={Boolean(busy)}>
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(29,143,156,.55),transparent_45%),radial-gradient(circle_at_10%_100%,rgba(36,86,176,.9),transparent_55%)]" aria-hidden="true" />
             <svg className="absolute bottom-0 left-0 w-full text-white/10" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 L0 38 Q60 10 120 30 T240 26 T400 18 L400 60 Z" fill="currentColor" /></svg>
             <div className="relative flex h-full flex-col justify-between p-6 sm:p-9">
@@ -172,7 +217,24 @@ export default function LessonDecks({ groupId }) {
                 <p className="mt-2 text-[15px] font-semibold text-white/70">of 36</p>
               </div>
             </div>
-          </div>
+            </DeckCover>
+          ) : (
+            <div className="relative aspect-video w-full overflow-hidden rounded-[28px] bg-[#13244d] text-white shadow-[0_18px_40px_rgba(19,36,77,.28)]">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(29,143,156,.55),transparent_45%),radial-gradient(circle_at_10%_100%,rgba(36,86,176,.9),transparent_55%)]" aria-hidden="true" />
+            <svg className="absolute bottom-0 left-0 w-full text-white/10" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 L0 38 Q60 10 120 30 T240 26 T400 18 L400 60 Z" fill="currentColor" /></svg>
+            <div className="relative flex h-full flex-col justify-between p-6 sm:p-9">
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-[15px] font-bold text-white/80">IELTS Foundation, month {month}</span>
+                {status(pick) && <span className={`rounded-[10px] px-3 py-1 text-[14px] font-extrabold ${pick === now ? 'bg-saffron text-onsaffron' : 'bg-white/15 text-white'}`}>{status(pick)}</span>}
+              </div>
+              <div>
+                <p className="text-[18px] font-bold text-white/75">Lesson</p>
+                <b className="block font-brand text-[clamp(64px,11vw,132px)] font-semibold leading-[0.9] tracking-tight">{pick}</b>
+                <p className="mt-2 text-[15px] font-semibold text-white/70">of 36</p>
+              </div>
+            </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-3 rounded-[20px] bg-[#13244d] p-3">
             {deckBtn(pick, 'class', 'Class deck', true)}
           </div>

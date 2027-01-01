@@ -84,11 +84,24 @@ function showDeck(n, url) {
   document.body.appendChild(layer)
 }
 
+// Each deck is downloaded once per visit: the big cover on the Class screen and the deck itself share it,
+// so the deck opens at once after its cover has shown (1 Jan 2027).
+const cache = new Map()
+export function classDeckHtml(n) {
+  if (!cache.has(n)) {
+    const p = supabase.storage.from('fcourse').download(classDeckPath(n)).then(({ data, error }) => {
+      if (error || !data) throw new Error(error?.message || 'file not found')
+      return data.text()
+    })
+    p.catch(() => cache.delete(n))
+    cache.set(n, p)
+  }
+  return cache.get(n)
+}
+
 export async function openClassDeck(n) {
   try {
-    const { data, error } = await supabase.storage.from('fcourse').download(classDeckPath(n))
-    if (error || !data) throw new Error(error?.message || 'file not found')
-    const html = await data.text()
+    const html = await classDeckHtml(n)
     forgetOldPlace(n, html)
     showDeck(n, URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })))
     return { ok: true }

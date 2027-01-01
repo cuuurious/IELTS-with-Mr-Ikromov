@@ -95,6 +95,35 @@ function Level({ analyser, on }) {
   )
 }
 
+// 1 Jan 2027: some microphones record pure silence (muted, wrong microphone chosen, or another app holds it).
+// After 5 seconds of an answer with no sound at all, tell the student at once instead of after hand-in.
+function NoSound({ analyser, on }) {
+  const [quiet, setQuiet] = useState(false)
+  useEffect(() => {
+    setQuiet(false)
+    if (!analyser || !on) return undefined
+    const data = new Uint8Array(analyser.fftSize)
+    const started = Date.now()
+    let heard = false
+    let raf
+    const tick = () => {
+      analyser.getByteTimeDomainData(data)
+      for (let i = 0; i < data.length && !heard; i += 1) if (Math.abs(data[i] - 128) > 3) heard = true
+      if (heard) return setQuiet(false)
+      if (Date.now() - started > 5000) setQuiet(true)
+      raf = requestAnimationFrame(tick)
+      return undefined
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [analyser, on])
+  if (!quiet) return null
+  return (
+    <p role="alert" className="rounded-[12px] bg-coral/15 px-3 py-2 text-[13px] font-extrabold text-coral">
+      Your microphone sends no sound. Check it is not muted (the mic key on the laptop or the headset), close Telegram, Zoom or other call apps, then leave the test and start again.
+    </p>
+  )
+}
 // The examiner "speaking" — soft moving bars, no robot face.
 function Voice({ on }) {
   return (
@@ -903,6 +932,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                     <span className="text-[12px] font-bold text-mist">/ {fmtTime(step.limit)}</span>
                     <span className="ml-auto"><Level analyser={analyser} on={recKey === step.key} /></span>
                   </div>
+                  <NoSound analyser={analyser} on={recKey === step.key} />
                   <div className="h-1.5 overflow-hidden rounded bg-panel-2">
                     <div className={`h-full rounded ${step.long && elapsed < 60 ? 'bg-saffron' : 'bg-speaking'}`} style={{ width: `${Math.min(100, (elapsed / step.limit) * 100)}%` }} />
                   </div>
