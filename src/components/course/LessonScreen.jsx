@@ -18,19 +18,15 @@ import lessonStyle from './lessonStyle.css?raw'
 const PARTS_CSS = '#p_speak>*:not(.banner):not(.pcsp){display:none!important}#p_speak .pcsp{display:block!important}@media(max-width:700px){.exam .elogo{max-width:none!important;flex:0 0 auto;margin-right:4px}#pcbar{flex-wrap:wrap}#pcbar button{white-space:nowrap}}'
 const ONE_PART_CSS = `${['start', 'listen', 'read', 'write', 'speak', 'ans'].map((k) => `#t_${k}`).join(',')},[data-go],#pt,:has(>#pb){display:none!important}`
 
-/* Fonts work only from the document itself. They get names of their own, so the site's text does not change. */
-const FONTS = 'lesson-fonts'
-const ownFonts = (text) => text.replace(/\bMuseoModerno\b/g, 'LessonMuseo').replace(/\bManrope\b/g, 'LessonManrope')
-function placeFonts(css) {
-  const faces = css.match(/@font-face\s*\{[^}]*\}/g) || []
-  if (!document.getElementById(FONTS) && faces.length) {
-    const el = document.createElement('style')
-    el.id = FONTS
-    el.textContent = faces.join('\n')
-    document.head.appendChild(el)
-  }
-  return css.replace(/@font-face\s*\{[^}]*\}/g, '')
-}
+/*
+ * The lessons were made with MuseoModerno (headings) and Manrope (text). Since 1 Jan 2027 they use the site's own
+ * Inter, like every other page, so the lesson's own font files are no longer loaded. The exam screens keep Arial
+ * and the reading passages keep their serif face: those are named directly in the styles and stay as they are.
+ */
+const SITE_FONT = "Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif"
+const ownFonts = (text) => text
+  .replace(/(["']?)\b(MuseoModerno|Manrope)\b\1(\s*,\s*(MuseoModerno|Manrope|system-ui|sans-serif))*/g, SITE_FONT)
+const placeFonts = (css) => css.replace(/@font-face\s*\{[^}]*\}/g, '')
 
 /* The text a student selected inside the lesson (browsers hide it from the outside in different ways). */
 function selectionIn(root) {

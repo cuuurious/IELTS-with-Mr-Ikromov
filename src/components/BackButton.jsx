@@ -10,7 +10,8 @@ export default function BackButton({ onClick, children = 'Back', onDark = false,
       onClick={onClick}
       {...rest}
       className={`focus-ring inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-[14px] px-4 text-[15px] font-extrabold shadow-md transition hover:-translate-y-0.5 ${
-        onDark ? 'bg-white text-[#17213a] hover:bg-[#fff0c4]' : 'bg-[#2456b0] text-white hover:bg-[#1d3f8f]'
+        // #ffffff on purpose: dark mode turns every .bg-white into a dark panel, which hid the dark text (1 Jan 2027).
+        onDark ? 'bg-[#ffffff] text-[#17213a] hover:bg-[#fff0c4]' : 'bg-[#2456b0] text-white hover:bg-[#1d3f8f]'
       } ${className}`}
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
