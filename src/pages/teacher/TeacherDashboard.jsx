@@ -269,7 +269,7 @@ export default function TeacherDashboard() {
         { key: 'bank', label: 'Practice Bank', icon: IconHomework, subtitle: 'Your interactive Reading, Listening and Writing pages by book: preview them and give them as homework.' },
         // 30 Dec (Jasur): Review, Course Plans, Word Lists and Materials Library are off the menu.
         // Their screens stay in the code, so nothing that links to them breaks.
-        { key: 'class', label: 'Class screen', icon: IconGroups, subtitle: 'For the board in class: a warm-up question, the group race, common mistakes and a quick quiz.' },
+        { key: 'class', label: 'Class screen', icon: IconGroups, subtitle: 'For the board in class: the Speaking spinner and each lesson’s class deck.' },
       ],
     },
     {
