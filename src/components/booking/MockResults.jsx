@@ -17,18 +17,14 @@ const pct = (a) => (a.max_score ? Math.round((a.score / a.max_score) * 100) : 0)
 const bandOf = (a) => (a ? Number(a.band ?? estimateBandFromPercent(pct(a))) : null)
 const SKILLS = ['listening', 'reading', 'writing', 'speaking']
 const NAME = { listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking' }
-const TINT = {
-  listening: 'bg-listening-tint text-listening',
-  reading: 'bg-reading-tint text-reading',
-  writing: 'bg-writing-tint text-writing',
-  speaking: 'bg-speaking-tint text-speaking',
-}
+const INK = { listening: 'text-listening', reading: 'text-reading', writing: 'text-writing', speaking: 'text-speaking' }
 
-export default function MockResults({ selfId, attempts, writingReviews, slots, onReview, onEssay, onSpeaking, onRegister }) {
+/* Every full mock of this student with its released bands. `fresh` changes when the page should read them again. */
+export function useMockRows({ selfId, attempts, writingReviews, slots, fresh }) {
   const [data, setData] = useState(null)
-  const [open, setOpen] = useState(null)
 
   useEffect(() => {
+    if (!selfId) return
     let cancelled = false
     ;(async () => {
       const [full, sets, books] = await Promise.all([
@@ -53,7 +49,7 @@ export default function MockResults({ selfId, attempts, writingReviews, slots, o
     return () => {
       cancelled = true
     }
-  }, [selfId])
+  }, [selfId, fresh])
 
   const { rows, loose, looseWriting } = useMemo(() => {
     if (!data) return { rows: [], loose: [], looseWriting: [] }
@@ -75,7 +71,7 @@ export default function MockResults({ selfId, attempts, writingReviews, slots, o
       const shown = SKILLS.filter((k) => (k === 'speaking' ? book?.speaking_slot_id : parts.includes(k)))
       const all = SKILLS.every((k) => bands[k] != null)
       return {
-        id: f.id, done: f.stage === 'done', title: data.title[f.set_id] || 'Full mock', date: f.started_at, bands, shown, late: book?.late_minutes || 0,
+        id: f.id, setId: f.set_id, done: f.stage === 'done', title: data.title[f.set_id] || 'Full mock', date: f.started_at, bands, shown, late: book?.late_minutes || 0,
         overall: all ? roundOverallBand(SKILLS.reduce((s, k) => s + bands[k], 0) / 4) : null,
         waiting: shown.filter((k) => bands[k] == null), listening: at[f.listening_attempt_id], reading: at[f.reading_attempt_id], review, slot,
       }
@@ -90,13 +86,30 @@ export default function MockResults({ selfId, attempts, writingReviews, slots, o
     }
   }, [data, attempts, writingReviews, slots])
 
-  if (!data) return <p className="py-6 text-center text-sm text-mist">Loading your mocks…</p>
+  const bandBySet = useMemo(() => {
+    const best = {}
+    rows.forEach((r) => {
+      if (r.overall != null && !(best[r.setId] >= r.overall)) best[r.setId] = r.overall
+    })
+    return Object.fromEntries(Object.entries(best).map(([k, v]) => [k, formatBand(v)]))
+  }, [rows])
+
+  return { ready: Boolean(data), failed: data?.failed, rows, loose, looseWriting, bandBySet }
+}
+
+const GRID = 'grid grid-cols-5 items-center gap-x-1 gap-y-3 sm:grid-cols-[minmax(0,1fr)_repeat(4,76px)_84px_96px]'
+
+export default function MockResults({ mocks, onReview, onEssay, onSpeaking, onRegister }) {
+  const [open, setOpen] = useState(null)
+  const { rows, loose, looseWriting } = mocks
+
+  if (!mocks.ready) return <p className="py-6 text-center text-sm text-mist">Loading your mocks…</p>
 
   return (
     <>
       <section className={CARD}>
         <h2 className="mb-3 font-brand text-[18px] font-semibold text-paper">My mocks</h2>
-        {data.failed ? (
+        {mocks.failed ? (
           <p className="text-sm font-semibold text-coral">Could not load your mocks. Please refresh the page.</p>
         ) : rows.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-panel-2 px-4 py-4">
@@ -104,44 +117,52 @@ export default function MockResults({ selfId, attempts, writingReviews, slots, o
             <button type="button" onClick={onRegister} className={SMALL}>Go to my mock</button>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div>
+            <div className={`${GRID} hidden pb-2.5 text-center text-sm font-semibold text-mist sm:grid`} aria-hidden="true">
+              <span />
+              {SKILLS.map((k) => <span key={k}>{NAME[k]}</span>)}
+              <span>Overall</span>
+              <span />
+            </div>
             {rows.map((r) => (
-              <article key={r.id} className="rounded-[14px] bg-panel-2 p-4">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 className="text-[16px] font-extrabold text-paper">{r.title}</h3>
-                  <p className="text-[13px] font-semibold text-mist">{shortDayOf(r.date)}</p>
-                  {r.status && <span className={`ml-auto rounded-xl px-2.5 py-1 text-xs font-extrabold ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span>}
+              <article key={r.id} className="border-t border-line py-4">
+                <div className={GRID}>
+                  <div className="col-span-5 flex min-w-0 items-center gap-3.5 sm:col-span-1">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-panel-2 font-brand text-[17px] font-semibold text-paper" aria-hidden="true">{r.title.match(/(\d+)\s*$/)?.[1] || 'M'}</span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-[16px] font-extrabold text-paper">{r.title}</h3>
+                      <p className="text-sm font-semibold text-mist">{shortDayOf(r.date)}{r.late > 0 && <span className="text-coral">, {r.late} min late</span>}</p>
+                    </div>
+                    {r.status && <span className={`rounded-xl px-2.5 py-1 text-xs font-extrabold ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span>}
+                  </div>
+                  {!r.status && (
+                    <>
+                      {SKILLS.map((k) => (
+                        <p key={k} className="text-center">
+                          <span className="block text-xs font-semibold text-mist sm:hidden">{NAME[k]}</span>
+                          <span className={`text-[17px] font-extrabold ${r.bands[k] == null ? 'text-mist' : INK[k]}`}>{r.bands[k] == null ? '–' : formatBand(r.bands[k])}</span>
+                        </p>
+                      ))}
+                      <p className="text-center">
+                        <span className="block text-xs font-semibold text-mist sm:hidden">Overall</span>
+                        <span className="font-brand text-[18px] font-semibold text-paper sm:text-[20px]">{r.overall == null ? '–' : formatBand(r.overall)}</span>
+                      </p>
+                      <div className="col-span-5 sm:col-span-1 sm:text-right">
+                        {r.waiting.length < r.shown.length && (
+                          <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className={`${SMALL} w-full justify-center sm:w-auto`}>
+                            {open === r.id ? 'Close' : 'Answers'}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
-                {r.status === 'rejected' && <p className="mt-1 text-[13px] font-semibold text-coral">The money for this receipt did not arrive. If you did pay, write to your examiner.</p>}
+                {r.status === 'rejected' && <p className="mt-2 text-sm font-semibold text-coral">The money for this receipt did not arrive. If you did pay, write to your examiner.</p>}
                 {!r.status && (
                   <>
-                    <dl className="mt-3 flex flex-wrap gap-2">
-                      {r.shown.map((k) => (
-                        <div key={k} className={`min-w-[78px] flex-1 rounded-xl px-2 py-2.5 text-center ${TINT[k]}`}>
-                          <dt className="text-xs font-extrabold">{NAME[k]}</dt>
-                          <dd className="font-brand text-[20px] font-semibold text-paper">{r.bands[k] == null ? '…' : formatBand(r.bands[k])}</dd>
-                        </div>
-                      ))}
-                      {r.overall != null && (
-                        <div className="min-w-[78px] flex-1 rounded-xl bg-brass px-2 py-2.5 text-center text-onbrass">
-                          <dt className="text-xs font-extrabold">Overall</dt>
-                          <dd className="font-brand text-[20px] font-semibold">{formatBand(r.overall)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <p className="min-w-0 flex-1 text-[13px] font-semibold text-mist">
-                        {r.waiting.length ? `${r.waiting.map((k) => NAME[k]).join(', ')}: waiting for your teacher.` : ''}
-                        {r.late > 0 && <span className="text-coral"> You started {r.late} min late.</span>}
-                      </p>
-                      {r.waiting.length < r.shown.length && (
-                        <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className={SMALL}>
-                          {open === r.id ? 'Close' : 'Answers and feedback'}
-                        </button>
-                      )}
-                    </div>
+                    {r.waiting.length > 0 && <p className="mt-2 text-sm font-semibold text-mist sm:pl-[62px]">{r.waiting.map((k) => NAME[k]).join(', ')}: waiting for your teacher.</p>}
                     {open === r.id && (
-                      <div className="mt-4 flex flex-col gap-3">
+                      <div className="mt-4 flex flex-col gap-3 rounded-[18px] bg-panel-2 p-3">
                         {r.listening && <AttemptDetail a={r.listening} onReview={onReview} />}
                         {r.reading && <AttemptDetail a={r.reading} onReview={onReview} />}
                         {r.review?.released_at && <WritingDetail review={r.review} onEssay={onEssay} />}

@@ -12,7 +12,9 @@ import { downloadScoreReport } from '../../lib/generateScoreReport'
 import { guessMimeType } from '../../lib/mime'
 import ConfirmModal from '../../components/ConfirmModal'
 import FrozenAttemptReview from '../../components/FrozenAttemptReview'
-import ThemeToggle from '../../components/ThemeToggle'
+import MockToday from '../../components/booking/MockToday'
+import { MockHeader } from '../../components/booking/MockShell'
+import { shortDayOf, whenOf } from '../../lib/mockBooking'
 import LiveMocksPanel from './LiveMocksPanel'
 import QuestionGroupsPanel, { autoGroupSection } from './QuestionGroupsPanel'
 import { useSessionState } from '../../lib/sessionState'
@@ -63,21 +65,21 @@ import StudentTrend, { SKILL_LINES, Sparkline, trendPoints } from '../../compone
  */
 
 const SECTIONS = [
-  // Registration (migration 210): open times, bookings, receipts, late list.
-  { key: 'booking', label: 'Registration' },
-  { key: 'progress', label: 'Student Progress' },
-  // Live Mocks (2026-09-29, migration_62) — pause/resume, extra time,
-  // end/skip a section, void & retake, delete sittings. See LiveMocksPanel.jsx.
-  { key: 'live', label: 'Live Mocks' },
-  { key: 'students', label: 'Students' },
-  { key: 'speaking', label: 'Speaking' },
-  { key: 'content', label: 'Content' },
+  { key: 'today', label: 'Today', note: 'What needs you today' },
+  // Bookings (migration 210): open times, bookings, receipts, late list.
+  { key: 'booking', label: 'Bookings', note: 'Exam times, tickets and receipts' },
+  // Live (2026-09-29, migration_62): pause/resume, extra time, end/skip a
+  // section, void & retake, delete sittings. See LiveMocksPanel.jsx.
+  { key: 'live', label: 'Live', note: 'Who is in an exam now' },
+  { key: 'students', label: 'Students', note: 'Bands and progress' },
+  { key: 'speaking', label: 'Speaking', note: 'Every Speaking exam' },
+  { key: 'content', label: 'Tests', note: 'The mocks students take' },
 ]
 
-// "Requests & codes" and "Results" were tabs until 2 January 2027. Their work
-// now sits in a closed box: codes inside Registration, releasing results on top
-// of Student Progress. Old links and a remembered old tab still land there.
-const MOVED_SECTIONS = { access: 'booking', results: 'progress', analytics: 'booking' }
+// Names of older tabs (2 January 2027). Codes sit in a closed box inside
+// Bookings, releasing results and the progress page are inside Students.
+// Old links and a remembered old tab still land in the right place.
+const MOVED_SECTIONS = { access: 'booking', results: 'students', progress: 'students', analytics: 'today' }
 
 function FoldBox({ title, note, count, open, onToggle, children }) {
   return (
@@ -367,15 +369,7 @@ function studentLabel(student) {
   return student?.full_name || student?.username || 'Student'
 }
 
-function formatSlotTime(iso) {
-  return new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+const formatSlotTime = whenOf
 
 // Lingrow-parity content table filtering — scoped 2026-09-26
 // (mock-test-site-concept.md's "Lingrow-parity expansion", item 3:
@@ -634,11 +628,12 @@ function printAccessCodeSlips(slips) {
 export default function TeacherMockCenter({ onExit, initialSection }) {
   const { profile } = useAuth()
   // Which tab you're on is remembered across a refresh (lib/sessionState.js).
-  const [section, setSection] = useSessionState(`ielts:${profile?.id}:teacherMock:section`, 'progress')
+  const [section, setSection] = useSessionState(`ielts:${profile?.id}:teacherMock:section`, 'today')
   // Results to release (2026-11-23): "Release students who finished everything".
   const [needSpeaking, setNeedSpeaking] = useState(true)
   // Home's "Waiting for you" links open straight onto the right tab.
   const [openBox, setOpenBox] = useState('') // '' | 'access' | 'results'
+  const [bookingStart, setBookingStart] = useState('') // where Bookings opens: '' | 'times' | 'receipts' | 'overdue'
   useEffect(() => {
     const wanted = initialSection || section
     if (MOVED_SECTIONS[wanted]) {
@@ -691,7 +686,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   const [expandedEssays, setExpandedEssays] = useState({})
 
   const [search, setSearch] = useState('')
-  const [studentsView, setStudentsView] = useState('grouped') // 'grouped' | 'mixed'
+  const [studentsView, setStudentsView] = useState('one') // 'one' | 'grouped' | 'mixed'
   // 2026-10-14 Mock Center upgrade: Results / Student Progress filters.
   const [resultsFilter, setResultsFilter] = useState('scored') // 'scored' | 'empty' | 'all'
   const [resultsSkill, setResultsSkill] = useState('')
@@ -743,7 +738,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
    * explicitly at the app level instead of assuming the database will
    * do it.
    */
-  const [contentTab, setContentTab] = useSessionState(`ielts:${profile?.id}:teacherMock:contentTab`, 'writing') // 'writing' | 'reading' | 'listening' | 'full-mocks'
+  const [contentTab, setContentTab] = useSessionState(`ielts:${profile?.id}:teacherMock:contentTab`, 'full-mocks') // 'writing' | 'reading' | 'listening' | 'full-mocks'
 
   // Lingrow-parity filter bar (search / status / sort), shared across the
   // Writing/Reading/Listening exam-list views below — see
@@ -1844,7 +1839,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
       firstSectionRef.current = false
       return
     }
-    if (section === 'progress' || section === 'students') {
+    if (section === 'today' || section === 'students') {
       setDataVersion((v) => v + 1)
     }
   }, [section])
@@ -2046,7 +2041,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   const badgeFor = (key) =>
     key === 'live'
       ? liveCount || 0
-      : key === 'progress'
+      : key === 'students'
       ? allPendingItems.filter((it) => !it.empty).length
       : key === 'booking'
       ? pendingMockRequests.length
@@ -2468,6 +2463,9 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   const upcomingSpeaking = allSpeakingSlots
     .filter((s) => s.status === 'scheduled')
     .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))
+
+  // Oldest first: the essay that has waited longest opens from Today.
+  const unmarkedEssays = writingReviews.filter((w) => w.submitted_at && w.examiner_band == null).sort((a, b) => new Date(a.submitted_at) - new Date(b.submitted_at))
 
   const pastSpeaking = allSpeakingSlots
     .filter((s) => s.status !== 'scheduled')
@@ -3518,7 +3516,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
           .join(', ')
         throw new Error(
           `${names} already used all ${targetSet.max_attempts} sitting(s) allowed for "${targetSet.title}". ` +
-            'Raise the limit on the Full Mock, or delete an old sitting in Live Mocks first.'
+            'Raise the limit on the Full Mock, or delete an old sitting in Live first.'
         )
       }
     }
@@ -3911,84 +3909,46 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   return (
     <div className="fixed inset-0 z-[9998] flex flex-col bg-ink text-paper">
 
-      {/* Own chrome, deliberately not the regular Teaching/Communication/
-          Insights sidebar — nothing about groups, leaderboards or
-          homework belongs in this window at all. */}
-      <header className="registan-band shrink-0 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Same brand photo + online dot as the main sidebar's header
-              (src="/mrikromov.jpg") — not the signed-in profile's own
-              avatar_url. This box is the site's identity, same as it is
-              everywhere else in the app, not a per-account picture. */}
-          <div className="relative shrink-0">
-            <img
-              src="/mrikromov.jpg"
-              alt="IELTS with Mr Ikromov"
-              className="h-10 w-10 rounded-[0.85rem] object-cover object-center border border-line"
-            />
-            <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-xl bg-sage border-2 border-panel" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-[#e6a33a] font-semibold">
-              Mock Center
-            </p>
-            <p className="font-brand text-lg font-semibold text-onband truncate leading-tight">
-              {profile?.full_name || profile?.username}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={onExit}
-            className="focus-ring shrink-0 rounded-xl bg-[#e6a33a] px-4 py-2 text-sm font-bold text-[#17213a] shadow-sm transition hover:brightness-105"
-          >
-            ← Exit to dashboard
-          </button>
-        </div>
-      </header>
-
-      {/* Was a flat underline-tab row (border-b-2 on the active label) —
-          Jasur: "these sections layout is too flat and not visually
-          attractive". Switched to the same rounded segmented-control
-          look this file already uses elsewhere (the Students tab's "By
-          group"/"All mixed" toggle) instead of inventing a new style:
-          a pill track with a solid brass-filled pill for whichever
-          section is active. */}
-      <nav className="shrink-0 border-b border-line bg-panel-2 px-4 sm:px-6 py-3 overflow-x-auto">
-        <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel p-1">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setSection(s.key)}
-              className={`focus-ring shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-                section === s.key
-                  ? 'bg-brass text-onbrass shadow-sm'
-                  : 'text-paper-dim hover:text-paper'
-              }`}
-            >
-              {s.label}
-              {badgeFor(s.key) > 0 && (
-                <span
-                  className={`ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-xl px-1.5 text-[10px] font-bold ${
-                    section === s.key ? 'bg-onbrass/20 text-onbrass' : s.key === 'live' ? 'bg-sage/20 text-sage' : 'bg-coral/15 text-coral'
-                  }`}
-                >
-                  {badgeFor(s.key)}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </nav>
+      {/* Its own full-screen window: nothing about groups, leaderboards or homework belongs here. */}
+      <MockHeader
+        title="Mock Center"
+        note={SECTIONS.find((s) => s.key === section)?.note}
+        onExit={onExit}
+        tabs={SECTIONS.map((s) => ({ ...s, count: badgeFor(s.key) }))}
+        active={section}
+        onTab={(key) => {
+          setBookingStart('')
+          setSection(key)
+        }}
+      />
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 xl:px-8 space-y-6">
+        <div className="mx-auto max-w-[1304px] space-y-5 px-4 py-6 sm:px-6 sm:py-7 xl:px-8">
 
-          {section === 'booking' && <MockBookingAdmin teacher selfId={profile?.id} />}
+          {!loading && section === 'today' && (
+            <MockToday
+              names={Object.fromEntries(students.map((s) => [s.id, studentLabel(s)]))}
+              speaking={upcomingSpeaking.map((s) => ({ ...s, studentName: studentLabel(students.find((x) => x.id === s.student_id)), examinerName: studentLabel(examinersById[s.examiner_id]) }))}
+              requests={pendingMockRequests.length}
+              release={allPendingItems.filter((it) => !it.empty).length}
+              essays={unmarkedEssays}
+              onRequests={() => {
+                setOpenBox('access')
+                setSection('booking')
+              }}
+              onRelease={() => {
+                setOpenBox('results')
+                setSection('students')
+              }}
+              onEssays={() => openMarking('writing', unmarkedEssays[0].id)}
+              onGo={(key, start = '') => {
+                setBookingStart(start)
+                setSection(key)
+              }}
+            />
+          )}
+
+          {section === 'booking' && <MockBookingAdmin teacher selfId={profile?.id} start={bookingStart} />}
 
           {/* OLD REQUESTS AND CODES: the way in before registration, still needed while it is closed. */}
           {!loading && section === 'booking' && (
@@ -4398,10 +4358,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                             </div>
                             <p className="text-xs text-mist mt-0.5 truncate">
                               {set?.title || 'Unknown set'} ·{' '}
-                              {scheduledDate.toLocaleString(undefined, {
-                                dateStyle: 'medium',
-                                timeStyle: 'short',
-                              })}
+                              {whenOf(scheduledDate)}
                               {session.codes_sent_at &&
                                 typeof session.codes_issued_count === 'number' && (
                                   <> · {session.codes_issued_count} code
@@ -4432,7 +4389,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
           )}
 
           {/* RESULTS TO RELEASE: nothing reaches a student before it is released here. */}
-          {!loading && section === 'progress' && (
+          {!loading && section === 'students' && (
             <FoldBox
               title="Results to release"
               note="Students see their bands only after you release them here."
@@ -4503,8 +4460,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
             return (
               <div className="flex flex-col gap-4">
                 <p className="text-sm text-mist max-w-2xl">
-                  Nothing reaches a student until you release it here. Reading/Listening are scored automatically
-                  (you can change the band first); Writing/Speaking appear once an examiner has marked them.
+                  Reading and Listening are marked by the site, and you can change the band first. Writing and Speaking come here once they are marked.
                 </p>
 
                 {/* summary */}
@@ -4527,7 +4483,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                     <span className="flex-1 min-w-[14rem]">
                       <b className="text-paper">{emptyItems.length} incomplete result{emptyItems.length === 1 ? '' : 's'}</b> — 0 correct or
                       handed in within {INCOMPLETE_MINUTES} minutes, usually a section that was ended early, skipped or left. They don't
-                      count in Student Progress.
+                      count in Students.
                     </span>
                     <button type="button" onClick={() => setResultsFilter('empty')} className="focus-ring rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-paper hover:border-brass">
                       Review them
@@ -4660,7 +4616,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                               <span className="max-w-[220px] truncate rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.title}</span>
                               {it.date && (
                                 <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">
-                                  {new Date(it.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                  {whenOf(it.date)}
                                 </span>
                               )}
                               {it.minutes != null && <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.minutes} min</span>}
@@ -4749,84 +4705,49 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
               STUDENT PROGRESS — unchanged shape, no search/grouping.
               Now with a Speaking column and a per-review essay toggle.
              ====================================================== */}
-          {!loading && section === 'progress' && (
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="text-sm text-mist max-w-lg">
-                  Reading/listening scores from Mock Exams, writing mock bands once a writing
-                  examiner has marked them, and speaking bands once a speaking examiner has
-                  marked a completed session — one row per student.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => downloadStudentProgressCsv(studentBandSummary)}
-                  disabled={studentBandSummary.length === 0}
-                  title="Downloads every row below as a spreadsheet-ready CSV"
-                  className="focus-ring shrink-0 rounded-xl border border-line bg-panel-2 text-paper text-sm font-semibold px-4 py-2 shadow-sm hover:border-brass/40 hover:text-brass transition-colors disabled:opacity-40"
-                >
-                  <Icon name="download" className="h-4 w-4" /> Export CSV
-                </button>
+          {!loading && section === 'students' && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex gap-1 rounded-[16px] border border-line bg-panel p-1" role="group" aria-label="How to show the students">
+                {[['one', 'One student'], ['grouped', 'By group'], ['mixed', 'All together']].map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={studentsView === k} onClick={() => setStudentsView(k)} className={`focus-ring h-10 rounded-[12px] px-3.5 text-sm font-extrabold sm:px-4 ${studentsView === k ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}>{l}</button>
+                ))}
               </div>
+              <button
+                type="button"
+                onClick={() => downloadStudentProgressCsv(studentBandSummary)}
+                disabled={studentBandSummary.length === 0}
+                title="Downloads every row below as a spreadsheet-ready CSV"
+                className="focus-ring shrink-0 inline-flex h-11 items-center gap-2 rounded-[14px] border border-line bg-panel px-4 text-sm font-extrabold text-paper hover:border-brass disabled:opacity-40"
+              >
+                <Icon name="download" className="h-4 w-4" /> Save as a table
+              </button>
+            </div>
+          )}
 
-              {/* ==================================================
-                  SUMMARY TILES — Reading/Listening bands are an
-                  ESTIMATE from the raw percentage (same conversion the
-                  score report already uses); Writing/Speaking are the
-                  real examiner-given band, averaged. "Vs target"
-                  only counts students who have at least one band AND a
-                  target set.
-                 ================================================== */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Sat a mock</p>
-                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                    {progressSummary.total - progressSummary.notStarted}
-                    <span className="text-sm text-mist"> / {progressSummary.total}</span>
-                  </p>
-                  <p className="text-xs text-paper-dim mt-0.5">
-                    {progressSummary.notStarted} haven't yet
-                  </p>
-                </div>
-                {/* The class's overall estimated band — each student's own
-                    overall (an average of whichever of the 4 modules THEY
-                    have data for) averaged across everyone who has at
-                    least one. Given its own highlighted tile since it's
-                    the headline number, distinct from each single-module
-                    tile beside it. */}
-                <div className="rounded-[20px] border border-brass/30 bg-[color-mix(in_srgb,var(--color-brass)_10%,var(--color-panel))] px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-brass">Overall</p>
-                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                    {progressSummary.overallAvg != null ? formatBand(progressSummary.overallAvg) : '—'}
-                  </p>
-                  <p className="text-xs text-paper-dim mt-0.5">
-                    {progressSummary.overallCount} of {progressSummary.total} rated
-                  </p>
-                </div>
-                {progressSummary.modules.map((m) => (
-                  <div key={m.key} className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                    <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">{m.label}</p>
-                    <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                      {m.avgBand != null ? formatBand(m.avgBand) : '—'}
-                    </p>
-                    <p className="text-xs text-paper-dim mt-0.5">{m.attemptedPct}% attempted</p>
+          {!loading && section === 'students' && studentsView === 'one' && (
+            <div className="flex flex-col gap-5">
+
+              {/* One line of numbers. Reading and Listening bands are an estimate from
+                  the raw percentage; Writing and Speaking are the examiner's bands. */}
+              <dl className="grid grid-cols-3 gap-y-4 rounded-[24px] border border-line bg-panel px-2 py-5 sm:grid-cols-6 sm:divide-x sm:divide-line">
+                {[
+                  ['Took a mock', `${progressSummary.total - progressSummary.notStarted} of ${progressSummary.total}`, 'text-paper'],
+                  ['Overall', progressSummary.overallAvg != null ? formatBand(progressSummary.overallAvg) : '–', 'text-brass'],
+                  ...progressSummary.modules.map((m) => [m.label, m.avgBand != null ? formatBand(m.avgBand) : '–', { reading: 'text-reading', listening: 'text-listening', writing: 'text-writing', speaking: 'text-speaking' }[m.key] || 'text-paper']),
+                ].map(([label, value, tone]) => (
+                  <div key={label} className="flex flex-col-reverse px-2 text-center">
+                    <dt className="mt-1 text-sm font-semibold text-mist">{label}</dt>
+                    <dd className={`whitespace-nowrap font-brand text-[20px] font-semibold sm:text-[24px] ${tone}`}>{value}</dd>
                   </div>
                 ))}
-                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Vs target</p>
-                  <div className="flex flex-col gap-0.5 mt-1.5">
-                    <span className="text-sage text-sm font-semibold">{progressSummary.above} above</span>
-                    <span className="text-brass text-sm font-semibold">{progressSummary.at} at target</span>
-                    <span className="text-coral text-sm font-semibold">{progressSummary.below} below</span>
-                  </div>
-                </div>
-              </div>
+              </dl>
 
               {needsAttention.length > 0 && (
-                <div className="rounded-[20px] border border-coral/30 bg-coral/5 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-coral font-mono mb-2">
-                    A band or more below target · {needsAttention.length}
-                  </p>
-                  <div className="grid gap-x-6 sm:grid-cols-2">
+                <details className="rounded-[20px] bg-urgent-tint px-5 py-4">
+                  <summary className="focus-ring cursor-pointer rounded text-[15px] font-extrabold text-coral">
+                    {needsAttention.length} {needsAttention.length === 1 ? 'student is' : 'students are'} a band or more below target
+                  </summary>
+                  <div className="mt-3 grid gap-x-6 sm:grid-cols-2">
                     {needsAttention.slice(0, 10).map(({ student, reason }) => (
                       <button
                         key={student.id}
@@ -4842,7 +4763,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                   {needsAttention.length > 10 && (
                     <p className="text-xs text-mist mt-2">+{needsAttention.length - 10} more — sort the list below by band to see them all</p>
                   )}
-                </div>
+                </details>
               )}
 
               {/* Group chips + search (redesign 2026-11-02) */}
@@ -4994,7 +4915,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                                   <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-3 border-t border-line py-2 text-sm first:border-t-0">
                                     <span className="min-w-0 truncate font-bold text-paper">{p.title || s.label}</span>
                                     <span className={`text-xs font-extrabold ${s.text}`}>
-                                      {s.label} · {new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                                      {s.label} · {shortDayOf(p.at)}
                                     </span>
                                     <span className={`text-right font-brand text-[15px] font-semibold ${s.text}`}>{formatBand(p.band)}</span>
                                   </li>
@@ -5027,7 +4948,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
               STUDENTS — searchable, grouped-or-mixed view of the same
               per-student data. Student Progress above is left alone.
              ====================================================== */}
-          {!loading && section === 'students' && (
+          {!loading && section === 'students' && studentsView !== 'one' && (
             <div className="flex flex-col gap-5">
               <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
                 <input
@@ -5038,27 +4959,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                   aria-label="Search students"
                   className="focus-ring h-[46px] w-full rounded-[14px] border border-line bg-panel px-4 text-sm font-semibold text-paper placeholder:text-mist sm:max-w-sm"
                 />
-
-                <div className="flex items-center gap-1 rounded-xl border border-line bg-panel p-1 self-start">
-                  <button
-                    type="button"
-                    onClick={() => setStudentsView('grouped')}
-                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      studentsView === 'grouped' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
-                    }`}
-                  >
-                    By group
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentsView('mixed')}
-                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      studentsView === 'mixed' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
-                    }`}
-                  >
-                    All mixed
-                  </button>
-                </div>
               </div>
 
               {studentsView === 'mixed' ? (
@@ -5187,19 +5087,19 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
              ====================================================== */}
           {!loading && section === 'speaking' && (
             <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-y-4 rounded-[24px] border border-line bg-panel px-2 py-5 sm:grid-cols-4 sm:divide-x sm:divide-line">
                 {[
-                  { n: upcomingSpeaking.length, l: 'booked, coming up', c: 'bg-speaking-tint text-speaking' },
-                  { n: pastSpeaking.filter((s) => s.status === 'completed').length, l: 'done', c: 'bg-reading-tint text-reading' },
-                  { n: pastSpeaking.filter((s) => s.status === 'completed' && s.examiner_band == null).length, l: 'waiting for a band', c: 'bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] text-amber' },
-                  { n: pastSpeaking.filter((s) => s.status === 'no_show').length, l: 'no-shows', c: 'bg-urgent-tint text-coral' },
-                ].map((t) => (
-                  <div key={t.l} className={`rounded-[20px] px-5 py-4 ${t.c}`}>
-                    <div className="font-brand text-[30px] font-semibold leading-none">{t.n}</div>
-                    <div className="mt-1.5 text-[13px] font-extrabold text-paper-dim">{t.l}</div>
+                  [upcomingSpeaking.length, 'Coming up', 'text-speaking'],
+                  [pastSpeaking.filter((s) => s.status === 'completed').length, 'Done', 'text-reading'],
+                  [pastSpeaking.filter((s) => s.status === 'completed' && s.examiner_band == null).length, 'Without a band', 'text-writing'],
+                  [pastSpeaking.filter((s) => s.status === 'no_show').length, 'Did not come', 'text-coral'],
+                ].map(([n, label, tone]) => (
+                  <div key={label} className="flex flex-col-reverse px-2 text-center">
+                    <dt className="mt-1 text-sm font-semibold text-mist">{label}</dt>
+                    <dd className={`font-brand text-[24px] font-semibold ${n ? tone : 'text-mist'}`}>{n}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>
 
               {examinerWorkload.length > 0 && (
                 <div>
@@ -5324,7 +5224,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                     setContentFilterQuery('')
                     setContentFilterStatus('all')
                   }}
-                  className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-xl px-2.5 py-2 sm:px-4 text-sm font-medium transition-colors ${
                     contentTab === 'writing' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
                   }`}
                 >
@@ -5339,7 +5239,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                     setContentFilterStatus('all')
                     backToRlExams()
                   }}
-                  className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-xl px-2.5 py-2 sm:px-4 text-sm font-medium transition-colors ${
                     contentTab === 'reading' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
                   }`}
                 >
@@ -5353,7 +5253,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                     setContentFilterStatus('all')
                     backToRlExams()
                   }}
-                  className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-xl px-2.5 py-2 sm:px-4 text-sm font-medium transition-colors ${
                     contentTab === 'listening' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
                   }`}
                 >
@@ -5367,7 +5267,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                     setContentFilterQuery('')
                     setContentFilterStatus('all')
                   }}
-                  className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`order-first whitespace-nowrap rounded-xl px-2.5 py-2 sm:px-4 text-sm font-medium transition-colors ${
                     contentTab === 'full-mocks' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
                   }`}
                 >
@@ -5991,14 +5891,11 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                  ====================================================== */}
               {contentTab === 'full-mocks' && (
                 <div className="flex flex-col gap-5">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm text-mist max-w-lg">
-                      What students actually sit: Listening, Reading and Writing in that order,
-                      like the real test. The quickest way: <b className="text-paper">New full mock from files</b> —
-                      drop your Listening and Reading test pages and the Writing tasks, and the
-                      site builds everything in one go.
+                      Add your Listening and Reading pages and the Writing tasks, and the site builds the mock.
                     </p>
-                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                    <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
                       <button
                         type="button"
                         onClick={() => setFromFilesOpen(true)}
@@ -6502,7 +6399,7 @@ function BandTrendCard({ label, history }) {
       {history.length === 0 && <p className="text-xs text-mist mt-2">No graded results yet.</p>}
       {history.length === 1 && (
         <p className="text-xs text-mist mt-2">
-          One result so far ({new Date(first.date).toLocaleDateString()}) — needs another to show a trend.
+          One result so far, {shortDayOf(first.date)}
         </p>
       )}
       {history.length >= 2 && (
@@ -6511,14 +6408,14 @@ function BandTrendCard({ label, history }) {
             <BandSparkline points={history} />
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-mist">
-            <span>{new Date(first.date).toLocaleDateString()}</span>
+            <span>{shortDayOf(first.date)}</span>
             {delta !== null && delta !== 0 && (
               <span className={delta > 0 ? 'font-semibold text-sage' : 'font-semibold text-coral'}>
                 {delta > 0 ? '+' : ''}
                 {formatBand(delta).replace('-', '−')} since first
               </span>
             )}
-            <span>{new Date(latest.date).toLocaleDateString()}</span>
+            <span>{shortDayOf(latest.date)}</span>
           </div>
         </>
       )}
@@ -6539,7 +6436,7 @@ function AttemptMistakeRow({ a, isOpen, bd, onToggle, onReview, onDelete }) {
         <span className="text-paper">{a.examTitle}</span>
         <span className="text-paper-dim font-mono text-xs">
           {a.score}/{a.max_score} ({pct(a.score, a.max_score)}%) ·{' '}
-          {new Date(a.submitted_at).toLocaleDateString()}
+          {shortDayOf(a.submitted_at)}
         </span>
       </div>
 
@@ -6684,25 +6581,25 @@ function StudentProfileModal({ row, onClose, onMessage, expandedEssays, onToggle
           listening: latestReleasedListening
             ? {
                 band: bandFor(latestReleasedListening),
-                note: `${pct(latestReleasedListening.score, latestReleasedListening.max_score)}% · ${new Date(latestReleasedListening.submitted_at).toLocaleDateString()}`,
+                note: `${pct(latestReleasedListening.score, latestReleasedListening.max_score)}% · ${shortDayOf(latestReleasedListening.submitted_at)}`,
               }
             : null,
           reading: latestReleasedReading
             ? {
                 band: bandFor(latestReleasedReading),
-                note: `${pct(latestReleasedReading.score, latestReleasedReading.max_score)}% · ${new Date(latestReleasedReading.submitted_at).toLocaleDateString()}`,
+                note: `${pct(latestReleasedReading.score, latestReleasedReading.max_score)}% · ${shortDayOf(latestReleasedReading.submitted_at)}`,
               }
             : null,
           writing: latestReleasedWriting
             ? {
                 band: latestReleasedWriting.examiner_band,
-                note: `Reviewed ${new Date(latestReleasedWriting.examiner_reviewed_at).toLocaleDateString()}`,
+                note: `Reviewed ${shortDayOf(latestReleasedWriting.examiner_reviewed_at)}`,
               }
             : null,
           speaking: latestReleasedSpeaking
             ? {
                 band: latestReleasedSpeaking.examiner_band,
-                note: `Speaking exam ${new Date(latestReleasedSpeaking.scheduled_at).toLocaleDateString()}`,
+                note: `Speaking exam ${shortDayOf(latestReleasedSpeaking.scheduled_at)}`,
               }
             : null,
         },

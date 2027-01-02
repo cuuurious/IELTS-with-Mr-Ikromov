@@ -14,14 +14,14 @@ import { dayKeyOf, shortDayOf, whenOf } from '../lib/mockBooking'
 import { downloadSpeakingSlotIcs } from '../lib/calendarEvent'
 import { estimateBandFromPercent, roundOverallBand, formatBand } from '../lib/ieltsBands'
 import { downloadScoreReport } from '../lib/generateScoreReport'
-import ThemeToggle from './ThemeToggle'
 import FrozenAttemptReview from './FrozenAttemptReview'
 import WritingReviewModal from './writing/WritingReviewModal'
 import SpeakingComments from './SpeakingComments'
 import ResultCoach from './ResultCoach'
 import { readSession, useSessionState, writeSession } from '../lib/sessionState'
 import StudentSpeakingBooking from './booking/StudentSpeakingBooking'
-import MockResults, { CriteriaChips } from './booking/MockResults'
+import { MockHeader } from './booking/MockShell'
+import MockResults, { CriteriaChips, useMockRows } from './booking/MockResults'
 
 /*
  * ================================================================
@@ -60,10 +60,10 @@ import MockResults, { CriteriaChips } from './booking/MockResults'
 // 2 January 2027: "My mock" (registration, ticket, start) comes first; every
 // band and every piece of feedback is on one Results page.
 const SECTIONS = [
-  { key: 'take-test', label: 'My mock', icon: <><path d="M9 3h6l1 3H8z" /><rect x="5" y="5" width="14" height="16" rx="2" /><path d="m9 13 2 2 4-4" /></> },
-  { key: 'overview', label: 'Results', icon: <><path d="M3 12h4l3-8 4 16 3-8h4" /></> },
-  { key: 'speaking', label: 'Speaking', icon: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></> },
-  { key: 'examiners', label: 'Examiners', icon: <><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z" /></> },
+  { key: 'take-test', label: 'My mock', note: 'Book and take your exam' },
+  { key: 'overview', label: 'Results', note: 'Your bands and mistakes' },
+  { key: 'speaking', label: 'Speaking', note: 'Your times and feedback' },
+  { key: 'examiners', label: 'Examiners', note: 'Write to your examiner' },
 ]
 function pct(score, max) {
   if (!max) return 0
@@ -393,6 +393,8 @@ export default function MockTestCenter({ onExit }) {
     return { listening: listeningHistory, reading: readingHistory, writing: writingHistory, speaking: speakingHistory }
   }, [attemptsWithModule, writingReviews, slots])
 
+  const mocks = useMockRows({ selfId: profile?.id, attempts: attemptsWithModule, writingReviews, slots, fresh: section })
+
   const hasAnyHistory =
     bandHistory.listening.length + bandHistory.reading.length + bandHistory.writing.length + bandHistory.speaking.length > 0
 
@@ -442,25 +444,25 @@ export default function MockTestCenter({ onExit }) {
           listening: latestAttemptByModule.listening
             ? {
                 band: resultBands.listening,
-                note: `${pct(latestAttemptByModule.listening.score, latestAttemptByModule.listening.max_score)}% · ${new Date(latestAttemptByModule.listening.submitted_at).toLocaleDateString()}`,
+                note: `${pct(latestAttemptByModule.listening.score, latestAttemptByModule.listening.max_score)}% · ${shortDayOf(latestAttemptByModule.listening.submitted_at)}`,
               }
             : null,
           reading: latestAttemptByModule.reading
             ? {
                 band: resultBands.reading,
-                note: `${pct(latestAttemptByModule.reading.score, latestAttemptByModule.reading.max_score)}% · ${new Date(latestAttemptByModule.reading.submitted_at).toLocaleDateString()}`,
+                note: `${pct(latestAttemptByModule.reading.score, latestAttemptByModule.reading.max_score)}% · ${shortDayOf(latestAttemptByModule.reading.submitted_at)}`,
               }
             : null,
           writing: latestWritingReview
             ? {
                 band: latestWritingReview.examiner_band,
-                note: `Reviewed ${new Date(latestWritingReview.examiner_reviewed_at).toLocaleDateString()}`,
+                note: `Reviewed ${shortDayOf(latestWritingReview.examiner_reviewed_at)}`,
               }
             : null,
           speaking: latestSpeakingSlot
             ? {
                 band: latestSpeakingSlot.examiner_band,
-                note: `Speaking exam ${new Date(latestSpeakingSlot.scheduled_at).toLocaleDateString()}`,
+                note: `Speaking exam ${shortDayOf(latestSpeakingSlot.scheduled_at)}`,
               }
             : null,
         },
@@ -511,101 +513,39 @@ export default function MockTestCenter({ onExit }) {
   return (
     <div className="fixed inset-0 z-[9998] flex flex-col bg-ink text-paper">
 
-      {/* EXAM-CENTER CHROME — deliberately distinct from the regular
-          app header (candidate-ID styling, a hard exit instead of a
-          sidebar) so this reads as its own environment. */}
-      <header className="registan-band shrink-0 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <img src="/mrikromov.jpg" alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
-          <div className="min-w-0">
-            <p className="text-[13px] font-bold text-[#ffd27a]">
-              Mock Test Center
-            </p>
-            <p className="font-brand text-[17px] font-semibold text-onband truncate">
-              {profile?.full_name || profile?.username}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={onExit}
-            className="focus-ring shrink-0 rounded-[14px] bg-[#e6a33a] px-4 py-2.5 text-[14px] font-bold text-[#17213a] shadow-sm transition hover:brightness-105"
-          >
-            ← Exit<span className="hidden sm:inline"> to dashboard</span>
-          </button>
-        </div>
-      </header>
-
-      <nav className="shrink-0 border-b border-line bg-panel-2 px-3 py-2.5 sm:px-6">
-        <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto rounded-[16px] bg-panel p-1">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setSection(s.key)}
-              aria-current={section === s.key ? 'page' : undefined}
-              className={`focus-ring flex shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-2.5 py-2.5 text-[13px] sm:px-4 sm:text-[14px] font-bold transition-colors ${
-                section === s.key
-                  ? 'bg-[#e6a33a] text-[#17213a] shadow-sm'
-                  : 'text-mist hover:bg-panel-2 hover:text-paper'
-              }`}
-            >
-              <svg className="hidden sm:block" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{s.icon}</svg>
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <MockHeader title="Mocks" note={SECTIONS.find((s) => s.key === section)?.note} onExit={onExit} tabs={SECTIONS} active={section} onTab={setSection} />
 
       <main className="flex-1 overflow-y-auto">
-        <div className={`${section === 'take-test' ? 'max-w-6xl' : 'max-w-5xl'} mx-auto px-4 sm:px-6 py-6 space-y-6`}>
+        <div className="mx-auto max-w-[1288px] space-y-6 px-4 pt-6 sm:px-6 sm:pt-7 xl:px-8 [&>*:last-child]:pb-6">
 
           {loading && <p className="text-sm text-mist">Loading…</p>}
 
           {!loading && section === 'overview' && (
             <div className="space-y-6">
-              <section className="rounded-[20px] border border-line bg-panel p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-brand text-[20px] font-semibold text-paper">
-                      {resultBands.overall != null ? `Overall band ${formatBand(resultBands.overall)}` : 'No bands yet'}
-                    </h2>
-                    <p className="mt-0.5 text-sm font-semibold text-mist">
-                      {resultBands.availableCount === 0
-                        ? 'Your bands appear here when your teacher releases them.'
-                        : resultBands.availableCount < 4
-                          ? `From your newest result in ${resultBands.availableCount} of 4 skills.`
-                          : 'From your newest result in each skill.'}
-                    </p>
+              <section className="rounded-[24px] border border-line bg-panel p-5 sm:p-7">
+                {resultBands.availableCount === 0 && <p className="mb-5 text-[15px] font-semibold text-mist">Your bands appear here when your teacher releases them.</p>}
+                {reportError && <p className="mb-3 text-sm font-semibold text-coral">{reportError}</p>}
+                <div className="grid items-center gap-7 md:grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,1fr)_190px] lg:gap-10">
+                  <OverallRing band={resultBands.overall} target={profile?.target_band} />
+                  <div className="flex flex-col gap-4">
+                    {['listening', 'reading', 'writing', 'speaking'].map((k) => (
+                      <BandBar key={k} skill={k} band={resultBands[k]} target={profile?.target_band} />
+                    ))}
                   </div>
                   {resultBands.availableCount > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => handleDownloadReport('png')} disabled={reportGenerating} className="focus-ring inline-flex h-11 items-center rounded-[14px] px-4 text-sm font-extrabold disabled:opacity-50 border border-line text-paper hover:bg-panel-2">
-                        Save as image
-                      </button>
-                      <button type="button" onClick={() => handleDownloadReport('pdf')} disabled={reportGenerating} className="focus-ring inline-flex h-11 items-center rounded-[14px] px-4 text-sm font-extrabold disabled:opacity-50 bg-saffron text-[#17213a] hover:brightness-105">
+                    <div className="flex flex-col gap-2.5 sm:flex-row md:col-span-2 lg:col-span-1 lg:flex-col">
+                      <button type="button" onClick={() => handleDownloadReport('pdf')} disabled={reportGenerating} className="focus-ring h-12 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50 sm:flex-1 lg:flex-none">
                         {reportGenerating ? 'Making it…' : 'Score report (PDF)'}
+                      </button>
+                      <button type="button" onClick={() => handleDownloadReport('png')} disabled={reportGenerating} className="focus-ring h-12 rounded-[14px] border border-line px-5 text-sm font-extrabold text-paper hover:bg-panel-2 disabled:opacity-50 sm:flex-1 lg:flex-none">
+                        Save as image
                       </button>
                     </div>
                   )}
                 </div>
-                {reportError && <p className="mb-3 text-sm font-semibold text-coral">{reportError}</p>}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {[
-                    { key: 'listening', label: 'Listening', band: resultBands.listening },
-                    { key: 'reading', label: 'Reading', band: resultBands.reading },
-                    { key: 'writing', label: 'Writing', band: resultBands.writing },
-                    { key: 'speaking', label: 'Speaking', band: resultBands.speaking },
-                  ].map((s) => (
-                    <BandGauge key={s.key} skill={s.key} label={s.label} band={s.band} target={profile?.target_band} />
-                  ))}
-                </div>
-                <details className="mt-4">
+                <details className="mt-5 border-t border-line pt-4">
                   <summary className="focus-ring inline-block cursor-pointer rounded-lg text-sm font-extrabold text-brass">
-                    {profile?.target_band != null ? `My target is ${formatTargetBand(profile.target_band)}. Change it` : 'Choose my target band'}
+                    {profile?.target_band != null ? `The line is your target, ${formatTargetBand(profile.target_band)}. Change it` : 'Choose my target band'}
                   </summary>
                 <div className="grid grid-cols-5 gap-1.5 mt-2.5 max-w-md">
                   {TARGET_BANDS.map((band) => (
@@ -631,10 +571,7 @@ export default function MockTestCenter({ onExit }) {
               </section>
 
               <MockResults
-                selfId={profile.id}
-                attempts={attemptsWithModule}
-                writingReviews={writingReviews}
-                slots={slots}
+                mocks={mocks}
                 onReview={setReviewingAttempt}
                 onEssay={setEssayReviewId}
                 onSpeaking={() => setSection('speaking')}
@@ -652,17 +589,15 @@ export default function MockTestCenter({ onExit }) {
               />
 
               {hasAnyHistory && (
-                <div className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="mb-3 text-[17px] font-extrabold text-paper">
-                    Score history
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <details className="rounded-[24px] border border-line bg-panel p-5 sm:p-7">
+                  <summary className="focus-ring cursor-pointer rounded font-brand text-[18px] font-semibold text-paper">How each skill changed</summary>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <BandTrendCard label="Listening" history={bandHistory.listening} />
                     <BandTrendCard label="Reading" history={bandHistory.reading} />
                     <BandTrendCard label="Writing" history={bandHistory.writing} />
                     <BandTrendCard label="Speaking" history={bandHistory.speaking} />
                   </div>
-                </div>
+                </details>
               )}
 
             </div>
@@ -673,7 +608,7 @@ export default function MockTestCenter({ onExit }) {
             // every attempt now needs a teacher-issued code first, real
             // IELTS candidate check-in style. MockCheckIn renders
             // <FullMockRunner> itself once a code checks out.
-            <MockCheckIn selfId={profile.id} checkedInSet={checkedInSet} onCheckedInSetChange={setCheckedInSet} onResults={() => setSection('overview')} />
+            <MockCheckIn selfId={profile.id} checkedInSet={checkedInSet} onCheckedInSetChange={setCheckedInSet} onResults={() => setSection('overview')} bandBySet={mocks.bandBySet} />
           )}
 
           {!loading && section === 'speaking' && (
@@ -864,8 +799,7 @@ function BandTrendCard({ label, history }) {
 
       {history.length === 1 && (
         <p className="text-xs text-mist mt-2">
-          One result so far ({new Date(first.date).toLocaleDateString()}) — sit another to see a
-          trend.
+          One result so far, {shortDayOf(first.date)}.
         </p>
       )}
 
@@ -875,14 +809,14 @@ function BandTrendCard({ label, history }) {
             <BandSparkline points={history} />
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-mist">
-            <span>{new Date(first.date).toLocaleDateString()}</span>
+            <span>{shortDayOf(first.date)}</span>
             {delta !== null && delta !== 0 && (
               <span className={delta > 0 ? 'font-semibold text-sage' : 'font-semibold text-coral'}>
                 {delta > 0 ? '+' : ''}
                 {formatBand(delta).replace('-', '−')} since first
               </span>
             )}
-            <span>{new Date(latest.date).toLocaleDateString()}</span>
+            <span>{shortDayOf(latest.date)}</span>
           </div>
         </>
       )}
@@ -891,51 +825,40 @@ function BandTrendCard({ label, history }) {
 }
 
 const SKILL_TONE = {
-  listening: { text: 'text-listening', tint: 'bg-listening-tint', stroke: '#2C5D9C', soft: '#94BCEB' },
-  reading: { text: 'text-reading', tint: 'bg-reading-tint', stroke: '#2D6B45', soft: '#9ACFAA' },
-  writing: { text: 'text-writing', tint: 'bg-writing-tint', stroke: '#A44E1A', soft: '#F2B48A' },
-  speaking: { text: 'text-speaking', tint: 'bg-speaking-tint', stroke: '#5B3F9A', soft: '#BBA6E6' },
+  listening: { name: 'Listening', text: 'text-listening', tint: 'bg-listening-tint', bar: 'bg-listening' },
+  reading: { name: 'Reading', text: 'text-reading', tint: 'bg-reading-tint', bar: 'bg-reading' },
+  writing: { name: 'Writing', text: 'text-writing', tint: 'bg-writing-tint', bar: 'bg-writing' },
+  speaking: { name: 'Speaking', text: 'text-speaking', tint: 'bg-speaking-tint', bar: 'bg-speaking' },
+}
+const share = (band) => `${Math.min(100, (Number(band) / 9) * 100)}%`
+
+// One skill: a bar out of band 9 with a dark line at the target.
+function BandBar({ skill, band, target }) {
+  const tone = SKILL_TONE[skill]
+  return (
+    <div className="grid grid-cols-[76px_minmax(0,1fr)_40px] items-center gap-3 sm:gap-4">
+      <span className={`text-[15px] font-extrabold ${tone.text}`}>{tone.name}</span>
+      <span className={`relative h-3.5 rounded-full ${tone.tint}`} aria-hidden="true">
+        {band != null && <span className={`absolute inset-y-0 left-0 rounded-full ${tone.bar}`} style={{ width: share(band) }} />}
+        {target != null && <span className="absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded-full bg-paper" style={{ left: share(target) }} />}
+      </span>
+      <span className="text-right font-brand text-[18px] font-semibold text-paper">{band == null ? '–' : formatBand(band)}</span>
+    </div>
+  )
 }
 
-// Half-circle gauge: band out of 9, with a tick at the target band.
-function BandGauge({ skill, label, band, target }) {
-  const tone = SKILL_TONE[skill]
-  const r = 40
-  const half = Math.PI * r
-  const has = band != null && !Number.isNaN(Number(band))
-  const frac = has ? Math.min(1, Number(band) / 9) : 0
-  const tAngle = target != null ? Math.PI * (1 - Math.min(1, Number(target) / 9)) : null
+function OverallRing({ band, target }) {
+  const round = 2 * Math.PI * 86
+  const left = target != null && band != null ? Number(target) - Number(band) : null
   return (
-    <div className={`flex flex-col items-center rounded-2xl ${tone.tint} px-3 pb-3 pt-2`}>
-      <svg viewBox="0 0 100 58" className="w-full max-w-[140px]" aria-hidden="true">
-        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
-        {has && (
-          <path
-            d="M10 50 A40 40 0 0 1 90 50"
-            fill="none"
-            stroke={tone.stroke}
-            strokeWidth="9"
-            strokeLinecap="round"
-            className="wp-ring"
-            style={{ strokeDasharray: half, strokeDashoffset: half * (1 - frac), '--ring-from': half }}
-          />
-        )}
-        {tAngle != null && (
-          <line
-            x1={50 + 31 * Math.cos(tAngle)}
-            y1={50 - 31 * Math.sin(tAngle)}
-            x2={50 + 49 * Math.cos(tAngle)}
-            y2={50 - 49 * Math.sin(tAngle)}
-            stroke={tone.soft}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        )}
-        <text x="50" y="48" textAnchor="middle" fill="currentColor" className="fill-paper" style={{ font: '600 20px var(--font-body, sans-serif)' }}>
-          {has ? formatBand(band) : '—'}
-        </text>
+    <div className="mx-auto w-[190px] text-center">
+      <svg viewBox="0 0 200 200" role="img" aria-label={band == null ? 'No overall band yet' : `Overall band ${formatBand(band)} of 9`}>
+        <circle cx="100" cy="100" r="86" fill="none" strokeWidth="18" className="stroke-panel-2" />
+        {band != null && <circle cx="100" cy="100" r="86" fill="none" strokeWidth="18" strokeLinecap="round" className="stroke-brass" strokeDasharray={`${(round * Number(band)) / 9} ${round}`} transform="rotate(-90 100 100)" />}
+        <text x="100" y="110" textAnchor="middle" className="fill-paper" style={{ font: '600 48px Unbounded, Inter, sans-serif' }}>{band == null ? '–' : formatBand(band)}</text>
+        <text x="100" y="136" textAnchor="middle" className="fill-mist" style={{ font: '600 15px Inter, sans-serif' }}>overall</text>
       </svg>
-      <p className={`text-xs font-semibold ${tone.text}`}>{label}</p>
+      {left != null && <p className="mt-2 text-sm font-bold text-paper-dim">{left > 0 ? `${formatBand(left)} to your target` : 'You reached your target'}</p>}
     </div>
   )
 }
@@ -963,26 +886,25 @@ function ExaminerMessages({ selfId, examiners, skillsById }) {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-panel overflow-hidden flex flex-col sm:flex-row">
-      <div className="sm:w-64 shrink-0 border-b sm:border-b-0 sm:border-r border-line">
+    <div className="flex flex-col overflow-hidden rounded-[24px] border border-line bg-panel sm:flex-row">
+      {options.length > 1 && <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-line p-3 sm:w-72 sm:flex-col sm:border-b-0 sm:border-r">
         {options.map((examiner) => (
           <button
             key={examiner.id}
             type="button"
             onClick={() => setActiveId(examiner.id)}
-            className={`w-full text-left px-4 py-3.5 text-sm transition-colors ${
-              activeId === examiner.id
-                ? 'bg-brass/10 text-brass font-semibold'
-                : 'text-mist hover:text-paper hover:bg-panel-2'
+            aria-pressed={activeId === examiner.id}
+            className={`focus-ring shrink-0 rounded-[14px] px-4 py-3 text-left transition-colors ${
+              activeId === examiner.id ? 'bg-brass text-onbrass' : 'text-paper hover:bg-panel-2'
             }`}
           >
-            <p>{examiner.full_name || examiner.username}</p>
-            <p className="text-[10px] uppercase tracking-wide font-mono mt-0.5 opacity-70">
+            <p className="text-[15px] font-extrabold">{examiner.full_name || examiner.username}</p>
+            <p className="mt-0.5 text-[13px] font-semibold opacity-85">
               {examinerLabel(examiner, skillsById)}
             </p>
           </button>
         ))}
-      </div>
+      </div>}
 
       <section className="flex-1 min-w-0 p-3">
         {active && <ExaminerPayInfo examinerId={active.id} />}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { STATUS, addDays, dayOf, groupByDay, money, shortDayOf, tashkentIso, timeOf, todayKey, whenOf } from '../../lib/mockBooking'
+import { STATUS, addDays, money, shortDayOf, tashkentIso, todayKey, whenOf } from '../../lib/mockBooking'
+import MockWeek from './MockWeek'
 
 /*
  * Teacher and examiner side of mock registration (migration 210): open exam
@@ -9,18 +10,20 @@ import { STATUS, addDays, dayOf, groupByDay, money, shortDayOf, tashkentIso, tim
  */
 
 const INPUT = 'focus-ring h-11 rounded-[14px] border border-line bg-panel-2 px-3 text-sm font-semibold text-paper'
-const CARD = 'rounded-[20px] border border-line bg-panel p-5'
+const CARD = 'rounded-[24px] border border-line bg-panel p-5 sm:p-6'
 const BTN = 'focus-ring inline-flex h-10 items-center rounded-[12px] px-4 text-[13px] font-extrabold transition disabled:opacity-50'
+const ROW = 'grid items-center gap-x-4 gap-y-1.5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_236px]'
 const LINE = `${BTN} border border-line text-paper-dim hover:text-paper`
-const H = ({ children }) => <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">{children}</h3>
 
-export default function MockBookingAdmin({ teacher = false, selfId }) {
+export default function MockBookingAdmin({ teacher = false, selfId, start = '' }) {
   const [d, setD] = useState(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState('coming')
+  const [view, setView] = useState(start === 'receipts' ? 'receipts' : 'coming')
+  const [adding, setAdding] = useState(start === 'times')
+  const [settings, setSettings] = useState(false)
   const [armed, setArmed] = useState('')
   const [moving, setMoving] = useState('')
   const [price, setPrice] = useState('')
@@ -62,6 +65,11 @@ export default function MockBookingAdmin({ teacher = false, selfId }) {
     const t = setInterval(load, 60000)
     return () => clearInterval(t)
   }, [load])
+
+  const ready = Boolean(d)
+  useEffect(() => {
+    if (ready && start && start !== 'times') document.getElementById(`mock-${start}`)?.scrollIntoView({ block: 'start' })
+  }, [ready, start])
 
   const act = async (fn, done) => {
     setBusy(true)
@@ -116,29 +124,44 @@ export default function MockBookingAdmin({ teacher = false, selfId }) {
       {teacher && (
         <section className={CARD}>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="mr-auto">
-              <p className="font-brand text-[18px] font-semibold text-paper">Registration is {d.st.registration_open ? 'open' : 'closed'}</p>
-              <p className="text-sm font-semibold text-mist">{d.st.price_uzs == null ? 'Set the price first. Write 0 if it is free.' : `One mock costs: ${money(d.st.price_uzs)}`}</p>
+            <div className="mr-auto min-w-0">
+              <p className="font-brand text-[18px] font-semibold text-paper"><span className={`mr-2.5 inline-block h-3.5 w-3.5 rounded-full align-baseline ${d.st.registration_open ? 'bg-group2' : 'bg-coral'}`} aria-hidden="true" />Registration is {d.st.registration_open ? 'open' : 'closed'}</p>
+              <p className="text-sm font-semibold text-mist">
+                {d.st.price_uzs == null ? 'Set the price first' : `${money(d.st.price_uzs)} for one mock`}, {d.st.rule_on ? 'one mock every two weeks for everyone' : 'the two-week rule is off'}
+              </p>
             </div>
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save({ price_uzs: Number(price) }, 'The price is saved.') }}>
-              <input aria-label="Price of one mock in so’m" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="Price in so’m" className={`${INPUT} w-36`} />
-              <button type="submit" disabled={busy || price === ''} className={`${LINE} h-11`}>Save price</button>
-            </form>
+            <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)} className={`${LINE} h-11`}>{settings ? 'Close settings' : 'Settings'}</button>
             <button type="button" disabled={busy || d.st.price_uzs == null} onClick={() => save({ registration_open: !d.st.registration_open }, d.st.registration_open ? 'Registration is closed.' : 'Registration is open. Students can register now.')} className={`${BTN} h-11 ${d.st.registration_open ? 'border border-coral text-coral' : 'bg-saffron text-[#17213a]'}`}>
               {d.st.registration_open ? 'Close registration' : 'Open registration'}
             </button>
           </div>
-          <label className="mt-4 flex cursor-pointer items-center gap-3 border-t border-line pt-4 text-sm font-bold text-paper">
-            <input type="checkbox" checked={d.st.rule_on} disabled={busy} onChange={(e) => save({ rule_on: e.target.checked, ...(e.target.checked ? { rule_from: today } : {}) }, e.target.checked ? 'The two-week rule starts today.' : 'The two-week rule is off.')} className="h-5 w-5 accent-[#2456b0]" />
-            Every student has to take a mock every two weeks (students get reminders)
-          </label>
+          {(settings || d.st.price_uzs == null) && (
+            <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-4 border-t border-line pt-5">
+              <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); save({ price_uzs: Number(price) }, 'The price is saved.') }}>
+                <label className="flex flex-col gap-1 text-[13px] font-bold text-mist">
+                  Price of one mock, so’m (0 is free)
+                  <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 8))} className={`${INPUT} w-40`} />
+                </label>
+                <button type="submit" disabled={busy || price === ''} className={`${LINE} h-11`}>Save price</button>
+              </form>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-paper">
+                <input type="checkbox" checked={d.st.rule_on} disabled={busy} onChange={(e) => save({ rule_on: e.target.checked, ...(e.target.checked ? { rule_from: today } : {}) }, e.target.checked ? 'The two-week rule starts today.' : 'The two-week rule is off.')} className="h-5 w-5 accent-[#2456b0]" />
+                Every student takes a mock every two weeks and gets reminders
+              </label>
+            </div>
+          )}
         </section>
       )}
 
       <section className={CARD}>
-        <H>Open main exam times</H>
-        <form
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
+        <MockWeek
+          times={d.times}
+          busy={busy}
+          onRemove={(t) => t.booked === 0 && (teacher || t.mine) && (() => act(() => supabase.rpc('close_mock_time', { p_time: t.id }), 'The time was removed.'))}
+          side={<button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)} className={`${BTN} h-11 ${adding ? 'border border-line text-paper' : 'bg-saffron text-[#17213a]'}`}>{adding ? 'Close' : 'Open more times'}</button>}
+        />
+        {adding && <form
+          className="mt-5 grid grid-cols-2 gap-3 border-t border-line pt-5 lg:grid-cols-6"
           onSubmit={(e) => {
             e.preventDefault()
             act(() => supabase.rpc('open_mock_times', { p_times: planned, p_place: form.place, p_class_seats: form.place === 'home' ? 0 : Number(form.seats) }), (n) => `${n} exam time${n === 1 ? '' : 's'} opened.${n < planned.length ? ' The others were open already.' : ''}`)
@@ -150,65 +173,60 @@ export default function MockBookingAdmin({ teacher = false, selfId }) {
             ['Number of days', <input key="c" type="number" min="1" max="31" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} className={INPUT} />],
             ['Place', <select key="d" value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} className={INPUT}><option value="both">Home and class</option><option value="home">Home only</option><option value="class">Class only</option></select>],
             ['Class seats', <input key="e" type="number" min="1" max="500" disabled={form.place === 'home'} value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} className={`${INPUT} disabled:opacity-40`} />],
-          ].map(([l, el]) => <label key={l} className="flex min-w-0 flex-col gap-1 text-xs font-bold text-mist">{l}{el}</label>)}
-          <button type="submit" disabled={busy || !planned.length} className={`${BTN} h-11 justify-center self-end bg-saffron text-[#17213a]`}>Open {planned.length || ''} time{planned.length === 1 ? '' : 's'}</button>
-        </form>
-        {badTime && <p className="mt-2 text-sm font-semibold text-coral">“{badTime}” is not a time. Write times like 09:00, 14:00.</p>}
-        <div className="mt-5 flex flex-col gap-3">
-          {d.times.length === 0 && <p className="text-sm font-semibold text-mist">No exam times yet.</p>}
-          {groupByDay(d.times, 'starts_at').map(([k, list]) => (
-            <div key={k} className="flex flex-wrap items-center gap-2">
-              <p className="w-full text-sm font-extrabold text-paper sm:w-44">{shortDayOf(list[0].starts_at)}</p>
-              {list.map((t) => (
-                <span key={t.id} className="inline-flex items-center gap-2 rounded-xl bg-panel-2 px-3 py-2 text-[13px] font-bold text-paper">
-                  {timeOf(t.starts_at)}
-                  <span className="text-mist">{t.booked} booked{t.class_left != null ? `, ${t.class_left} class seats left` : ''}</span>
-                  {t.booked === 0 && (teacher || t.mine) && (
-                    <button type="button" aria-label={`Remove ${whenOf(t.starts_at)}`} disabled={busy} onClick={() => act(() => supabase.rpc('close_mock_time', { p_time: t.id }), 'The time was removed.')} className="focus-ring grid h-6 w-6 place-items-center rounded-lg text-mist hover:bg-urgent-tint hover:text-coral">✕</button>
-                  )}
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
+          ].map(([l, el]) => <label key={l} className="flex min-w-0 flex-col gap-1 text-[13px] font-bold text-mist">{l}{el}</label>)}
+          <button type="submit" disabled={busy || !planned.length} className={`${BTN} h-11 justify-center self-end bg-brass text-onbrass`}>Open {planned.length || ''} time{planned.length === 1 ? '' : 's'}</button>
+        </form>}
+        {adding && badTime && <p className="mt-2 text-sm font-semibold text-coral">“{badTime}” is not a time. Write times like 09:00, 14:00.</p>}
       </section>
 
-      <section className={CARD}>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <h3 className="mr-auto font-brand text-[18px] font-semibold text-paper">Bookings</h3>
+      <section id="mock-receipts" className={CARD}>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto font-brand text-[20px] font-semibold text-paper">Bookings</h2>
+          <div className="-mx-1 flex max-w-full gap-2 overflow-x-auto px-1 py-1">
           {[['coming', 'Coming'], ['receipts', `Receipts to check${receipts ? ` (${receipts})` : ''}`], ['late', 'Late and missed'], ['all', 'All']].map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`focus-ring rounded-xl px-3 py-2 text-[13px] font-extrabold ${view === k ? 'bg-brass text-onbrass' : 'bg-panel-2 text-paper-dim'}`}>{l}</button>
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`focus-ring shrink-0 rounded-xl px-3.5 py-2.5 text-[13px] font-extrabold ${view === k ? 'bg-brass text-onbrass' : 'bg-panel-2 text-paper-dim'}`}>{l}</button>
           ))}
+          </div>
         </div>
         {rows.length === 0 && <p className="text-sm font-semibold text-mist">Nothing here now.</p>}
-        <div className="flex flex-col gap-2.5">
+        <div className={`${ROW} hidden pb-2 text-sm font-semibold text-mist lg:grid ${rows.length ? '' : 'lg:hidden'}`} aria-hidden="true">
+          <span>Student</span><span>Mock</span><span>Main exam</span><span>Speaking</span><span />
+        </div>
+        <div className="divide-y divide-line lg:border-t lg:border-line">
           {rows.map((b) => {
             const sp = d.speaking[b.speaking_slot_id]
             const canCheck = b.pay_method === 'card' && !b.receipt_state && (teacher || b.pay_examiner_id === selfId)
             const canMove = ['confirmed', 'started', 'finished', 'missed'].includes(b.status) && sp && ['scheduled', 'cancelled'].includes(sp.status) && (teacher || sp.examiner_id === selfId)
             const free = d.free.filter((s) => teacher || s.examiner_id === selfId)
             return (
-              <article key={b.id} className="rounded-[14px] bg-panel-2 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[15px] font-extrabold text-paper">{d.names[b.student_id] || 'Student'}</p>
-                  <span className={`rounded-xl px-2.5 py-1 text-xs font-extrabold ${STATUS[b.status].cls}`}>{STATUS[b.status].label}</span>
-                  {b.late_minutes > 0 && <span className="rounded-xl bg-urgent-tint px-2.5 py-1 text-xs font-extrabold text-coral">{b.late_minutes} min late</span>}
-                  {b.receipt_state === 'fake' && b.status !== 'rejected' && <span className="rounded-xl bg-urgent-tint px-2.5 py-1 text-xs font-extrabold text-coral">Not paid</span>}
-                  <span className="ml-auto text-[13px] font-bold text-mist">Ticket {b.ticket_no}</span>
+              <article key={b.id} className="py-3.5">
+                <div className={ROW}>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-extrabold text-paper">{d.names[b.student_id] || 'Student'}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-lg px-2 py-0.5 text-xs font-extrabold ${STATUS[b.status].cls}`}>{STATUS[b.status].label}</span>
+                      {b.late_minutes > 0 && <span className="rounded-lg bg-urgent-tint px-2 py-0.5 text-xs font-extrabold text-coral">{b.late_minutes} min late</span>}
+                      {b.receipt_state === 'fake' && b.status !== 'rejected' && <span className="rounded-lg bg-urgent-tint px-2 py-0.5 text-xs font-extrabold text-coral">Not paid</span>}
+                      <span className="text-[13px] font-semibold text-mist">{b.ticket_no}</span>
+                    </div>
+                  </div>
+                  <p className="text-sm font-bold text-paper">{d.sets[b.set_id]}<span className="font-semibold text-mist lg:block"><span className="lg:hidden">, </span>{b.place === 'class' ? 'In class' : 'At home'}</span></p>
+                  <p className="text-sm font-bold text-paper"><span className="font-semibold text-mist lg:hidden">Main exam: </span>{whenOf(d.at[b.exam_time_id])}</p>
+                  <p className="text-sm font-bold text-paper"><span className="font-semibold text-mist lg:hidden">Speaking: </span>{sp && sp.status !== 'cancelled' ? whenOf(sp.scheduled_at) : b.status === 'awaiting_payment' ? 'Waits for the receipt' : 'No time yet'}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-2 empty:hidden lg:mt-0 lg:justify-end">
+                    {b.receipt_path && (teacher || b.pay_examiner_id === selfId) && <button type="button" className={LINE} onClick={() => openReceipt(b)}>Receipt</button>}
+                    {canMove && <button type="button" aria-expanded={moving === b.id} className={LINE} onClick={() => setMoving(moving === b.id ? '' : b.id)}>Move Speaking</button>}
+                  </div>
                 </div>
-                <p className="mt-1.5 text-sm font-semibold text-paper-dim">
-                  {d.sets[b.set_id]}. Main exam {whenOf(d.at[b.exam_time_id])}, {b.place === 'class' ? 'in class' : 'at home'}. Speaking {sp && sp.status !== 'cancelled' ? whenOf(sp.scheduled_at) : b.status === 'awaiting_payment' ? 'held until the receipt comes' : 'has no time'}. {money(b.price_uzs)}.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
-                  {b.receipt_path && (teacher || b.pay_examiner_id === selfId) && <button type="button" className={LINE} onClick={() => openReceipt(b)}>See the receipt</button>}
-                  {canCheck && <button type="button" disabled={busy} className={`${BTN} bg-brass text-onbrass`} onClick={() => act(() => supabase.rpc('check_mock_receipt', { p_booking: b.id, p_ok: true }), 'Saved. The money arrived.')}>Money arrived</button>}
-                  {canCheck && (
+                {canCheck && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[14px] bg-panel-2 px-3.5 py-2.5">
+                    <p className="mr-auto w-full text-sm font-bold text-paper sm:w-auto">Did {money(b.price_uzs)} arrive?</p>
+                    <button type="button" disabled={busy} className={`${BTN} bg-brass text-onbrass`} onClick={() => act(() => supabase.rpc('check_mock_receipt', { p_booking: b.id, p_ok: true }), 'Saved. The money arrived.')}>Yes, it did</button>
                     <button type="button" disabled={busy} onBlur={() => setArmed('')} className={`${BTN} border border-coral text-coral`} onClick={() => (armed === b.id ? act(() => supabase.rpc('check_mock_receipt', { p_booking: b.id, p_ok: false }), 'Saved. The student was told.') : setArmed(b.id))}>
-                      {armed === b.id ? 'Press again to refuse' : 'Money did not arrive'}
+                      {armed === b.id ? 'Press again to refuse' : 'No'}
                     </button>
-                  )}
-                  {canMove && <button type="button" className={LINE} onClick={() => setMoving(moving === b.id ? '' : b.id)}>Change Speaking time</button>}
-                </div>
+                  </div>
+                )}
                 {moving === b.id && (
                   <label className="mt-3 flex flex-col gap-1 text-xs font-bold text-mist">
                     New Speaking time
@@ -225,17 +243,17 @@ export default function MockBookingAdmin({ teacher = false, selfId }) {
       </section>
 
       {teacher && d.st.rule_on && (
-        <section className={CARD}>
-          <H>No mock for two weeks ({overdue.length})</H>
+        <section id="mock-overdue" className={CARD}>
+          <h2 className="mb-2 font-brand text-[20px] font-semibold text-paper">Late with a mock ({overdue.length})</h2>
           {overdue.length === 0 ? <p className="text-sm font-semibold text-mist">Nobody is late.</p> : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
               {overdue.map((r) => (
-                <div key={r.student_id} className="rounded-[14px] bg-panel-2 px-4 py-3">
-                  <p className="text-sm font-extrabold text-paper">{r.name}</p>
-                  <p className="text-[13px] font-semibold text-mist">{r.last_mock ? `Last mock: ${shortDayOf(r.last_mock)}` : 'No mock yet'}. Was due {dayOf(`${r.due}T12:00:00+05:00`)}.</p>
-                </div>
+                <li key={r.student_id} className="border-t border-line py-3">
+                  <p className="text-[15px] font-extrabold text-paper">{r.name}</p>
+                  <p className="text-sm font-semibold text-mist">{r.last_mock ? `Last mock ${shortDayOf(r.last_mock)}` : 'No mock yet'}, was due {shortDayOf(`${r.due}T12:00:00+05:00`)}</p>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
       )}

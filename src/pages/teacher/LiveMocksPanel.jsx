@@ -1,3 +1,4 @@
+import { whenOf } from '../../lib/mockBooking'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import ConfirmModal from '../../components/ConfirmModal'
@@ -459,7 +460,7 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
     setMenuFor(null)
     setConfirmDialog({
       title: 'Delete this sitting?',
-      message: `${r.name} — ${r.set?.title || 'Full Mock'}, started ${new Date(r.sitting.started_at).toLocaleString()}. Every answer, score and essay from it is removed and it stops counting anywhere (results, progress, retake limit). If they're sitting it right now, their screen is closed. This can't be undone.`,
+      message: `${r.name} — ${r.set?.title || 'Full Mock'}, started ${whenOf(r.sitting.started_at)}. Every answer, score and essay from it is removed and it stops counting anywhere (results, progress, retake limit). If they're sitting it right now, their screen is closed. This can't be undone.`,
       confirmLabel: 'Delete sitting',
       tone: 'coral',
       onConfirm: () => run(r.sitting, () => rpc('teacher_delete_full_mock_attempt', { p_full_id: r.sitting.id }), 'Sitting deleted.'),
@@ -579,21 +580,14 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl text-paper">Live Mocks</h2>
-          <p className="mt-1 max-w-2xl text-sm text-mist">
-            Who is sitting a Full Mock right now, where they are and what needs your attention. Tick students to act on
-            several at once. Changes reach their screens within a few seconds.
-          </p>
-        </div>
-        <div className="flex flex-wrap rounded-xl border border-line bg-panel-2 p-1">
+        <div className="flex max-w-full gap-1 overflow-x-auto rounded-[16px] border border-line bg-panel p-1">
           {tabs.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setView(t.key)}
-              className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                view === t.key ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
+              className={`focus-ring h-10 shrink-0 rounded-[12px] px-3.5 text-sm font-extrabold transition-colors ${
+                view === t.key ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'
               }`}
             >
               {t.label}
@@ -609,27 +603,26 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
 
       {/* Summary strip */}
       {view === 'live' && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="grid grid-cols-4 gap-y-3 rounded-[24px] border border-line bg-panel px-2 py-4 lg:grid-cols-7">
           {[
             { k: 'listening', label: 'Listening', n: summary.listening, cls: 'text-listening', f: () => setSectionFilter((v) => (v === 'listening' ? '' : 'listening')) },
             { k: 'reading', label: 'Reading', n: summary.reading, cls: 'text-reading', f: () => setSectionFilter((v) => (v === 'reading' ? '' : 'reading')) },
             { k: 'writing', label: 'Writing', n: summary.writing, cls: 'text-writing', f: () => setSectionFilter((v) => (v === 'writing' ? '' : 'writing')) },
-            { k: 'instructions', label: 'On instructions', n: summary.instructions, cls: 'text-paper' },
+            { k: 'instructions', label: 'Not started', n: summary.instructions, cls: 'text-paper' },
             { k: 'paused', label: 'Paused', n: summary.paused, cls: 'text-amber' },
             { k: 'offline', label: 'Offline', n: summary.offline, cls: summary.offline ? 'text-coral' : 'text-paper' },
-            { k: 'attention', label: 'Need attention', n: summary.attention, cls: summary.attention ? 'text-coral' : 'text-paper' },
+            { k: 'attention', label: 'Problems', n: summary.attention, cls: summary.attention ? 'text-coral' : 'text-paper' },
           ].map((t) => (
             <button
               key={t.k}
               type="button"
               onClick={t.f}
               disabled={!t.f}
-              className={`focus-ring rounded-xl border bg-panel px-3 py-2.5 text-left transition-colors ${
-                t.f && sectionFilter === t.k ? 'border-brass' : 'border-line'
-              } ${t.f ? 'hover:border-brass/50' : 'cursor-default'}`}
+              aria-pressed={t.f ? sectionFilter === t.k : undefined}
+              className={`focus-ring rounded-[14px] px-1 py-1.5 text-center ${t.f && sectionFilter === t.k ? 'bg-panel-2' : ''} ${t.f ? 'hover:bg-panel-2' : 'cursor-default'}`}
             >
-              <span className={`block font-display text-2xl leading-none tabular-nums ${t.cls}`}>{t.n}</span>
-              <span className="mt-1 block text-[11px] font-medium text-mist">{t.label}</span>
+              <span className={`block font-brand text-[22px] font-semibold leading-tight tabular-nums ${t.n ? t.cls : 'text-mist'}`}>{t.n}</span>
+              <span className="mt-1 block text-[13px] font-semibold text-mist">{t.label}</span>
             </button>
           ))}
         </div>
@@ -722,15 +715,15 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
           {view === 'live'
             ? search || groupFilter || sectionFilter
               ? 'Nobody matches these filters.'
-              : 'Nobody is sitting a mock right now.'
+              : 'Nobody is in an exam now.'
             : view === 'abandoned'
-              ? 'No abandoned sittings. 🎉'
+              ? 'No abandoned exams.'
               : 'No sittings here yet.'}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-panel">
+        <div className="overflow-hidden rounded-[24px] border border-line bg-panel">
           {/* header */}
-          <div className="hidden grid-cols-[2rem_minmax(0,1.6fr)_7.5rem_minmax(0,1.3fr)_6.5rem_6.5rem_minmax(0,1.5fr)_7rem] items-center gap-3 border-b border-line bg-panel-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-mist lg:grid">
+          <div className="hidden grid-cols-[2rem_minmax(0,1.6fr)_7.5rem_minmax(0,1.3fr)_6.5rem_6.5rem_minmax(0,1.5fr)_7rem] items-center gap-3 border-b border-line bg-panel-2 px-4 py-3 text-[13px] font-bold text-mist lg:grid">
             <input
               type="checkbox"
               checked={allSelected}
@@ -767,11 +760,10 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
 
                 {/* student */}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-paper">{r.name}</p>
-                  <p className="truncate text-[11px] text-mist">
+                  <p className="truncate text-[15px] font-extrabold text-paper">{r.name}</p>
+                  <p className="truncate text-[13px] font-semibold text-mist">
                     {r.groupNames.length ? `${r.groupNames.join(', ')} · ` : ''}
-                    {r.set?.title || 'Full Mock'} · {new Date(s.started_at).toLocaleDateString([], { day: 'numeric', month: 'short' })}{' '}
-                    {new Date(s.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {r.set?.title || 'Full Mock'} · {whenOf(s.started_at)}
                   </p>
                 </div>
 
@@ -786,13 +778,13 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                 {/* section */}
                 <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-1.5 lg:col-span-1 lg:col-start-auto">
                   {r.done ? (
-                    <span className="rounded-xl border border-line px-2 py-0.5 text-[11px] font-semibold text-mist">Finished</span>
+                    <span className="rounded-xl border border-line px-2 py-0.5 text-[13px] font-semibold text-mist">Finished</span>
                   ) : r.paused ? (
-                    <span className="whitespace-nowrap rounded-xl border border-amber/40 bg-amber/10 px-2 py-0.5 text-[11px] font-semibold text-amber">{STAGE_LABEL[s.stage]} · paused</span>
+                    <span className="whitespace-nowrap rounded-xl border border-amber/40 bg-amber/10 px-2 py-0.5 text-[13px] font-semibold text-amber">{STAGE_LABEL[s.stage]} · paused</span>
                   ) : (
                     <>
-                      <span className={`whitespace-nowrap rounded-xl px-2 py-0.5 text-[11px] font-semibold ${STAGE_COLOR[s.stage] || ''}`}>{STAGE_LABEL[s.stage]}</span>
-                      {!r.live && <span className="whitespace-nowrap text-[11px] text-mist">not started</span>}
+                      <span className={`whitespace-nowrap rounded-xl px-2 py-0.5 text-[13px] font-semibold ${STAGE_COLOR[s.stage] || ''}`}>{STAGE_LABEL[s.stage]}</span>
+                      {!r.live && <span className="whitespace-nowrap text-[13px] text-mist">not started</span>}
                     </>
                   )}
                 </div>
@@ -801,7 +793,7 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                 <div className="col-span-2 col-start-2 min-w-0 lg:col-span-1 lg:col-start-auto">
                   {r.live?.kind === 'rl' ? (
                     <div>
-                      <div className="flex items-baseline justify-between text-[11px] text-mist">
+                      <div className="flex items-baseline justify-between text-[13px] text-mist">
                         <span>
                           <b className="text-paper">{r.answered}</b>
                           {r.total ? ` / ${r.total}` : ''} answered
@@ -815,7 +807,7 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                       )}
                     </div>
                   ) : r.live?.kind === 'writing' ? (
-                    <div className="grid grid-cols-2 gap-2 text-[11px] text-mist">
+                    <div className="grid grid-cols-2 gap-2 text-[13px] text-mist">
                       {[
                         ['Task 1', r.words.t1, 150],
                         ['Task 2', r.words.t2, 250],
@@ -831,7 +823,7 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                       ))}
                     </div>
                   ) : (
-                    <span className="text-[11px] text-mist">{r.done && s.completed_at ? `Finished ${new Date(s.completed_at).toLocaleString()}` : '—'}</span>
+                    <span className="text-[13px] text-mist">{r.done && s.completed_at ? `Finished ${whenOf(s.completed_at)}` : '—'}</span>
                   )}
                 </div>
 
@@ -840,21 +832,21 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                   {r.timeLeft !== null ? (
                     <span className={`font-mono text-sm tabular-nums ${r.timeLeft < 5 * MIN ? 'text-coral' : 'text-paper'}`}>{formatLeft(r.timeLeft)}</span>
                   ) : (
-                    <span className="text-[11px] text-mist">—</span>
+                    <span className="text-[13px] text-mist">—</span>
                   )}
                 </div>
 
                 {/* last seen */}
-                <div className="hidden text-[11px] text-mist lg:block">
+                <div className="hidden text-[13px] text-mist lg:block">
                   {r.done ? '—' : formatAgo(r.lastSeen ?? r.sinceActivity)}
                   {r.tabs > 0 && <span className="block">{r.tabs} tab switch{r.tabs === 1 ? '' : 'es'}</span>}
                 </div>
 
                 {/* alerts */}
                 <div className="col-span-2 col-start-2 flex flex-wrap gap-1 lg:col-span-1 lg:col-start-auto">
-                  {r.abandoned && <span className="rounded-xl bg-coral/10 px-2 py-0.5 text-[11px] font-semibold text-coral">No activity {formatAgo(r.sinceActivity).replace(' ago', '')}</span>}
+                  {r.abandoned && <span className="rounded-xl bg-coral/10 px-2 py-0.5 text-[13px] font-semibold text-coral">No activity {formatAgo(r.sinceActivity).replace(' ago', '')}</span>}
                   {r.alerts.map(([sev, text]) => (
-                    <span key={text} className={`rounded-xl px-2 py-0.5 text-[11px] font-semibold ${sev === 2 ? 'bg-coral/15 text-coral' : 'bg-amber/15 text-amber'}`}>
+                    <span key={text} className={`rounded-xl px-2 py-0.5 text-[13px] font-semibold ${sev === 2 ? 'bg-coral/15 text-coral' : 'bg-amber/15 text-amber'}`}>
                       {text}
                     </span>
                   ))}
@@ -864,11 +856,11 @@ export default function LiveMocksPanel({ students, fullMockSets, groups = [], gr
                 <div className="hidden items-center justify-end gap-1.5 lg:flex">
                   {!r.done &&
                     (r.paused ? (
-                      <button type="button" disabled={busy} onClick={() => resume(r)} className="focus-ring rounded-xl bg-brass px-2.5 py-1 text-[11px] font-bold text-onbrass hover:bg-brass-dim disabled:opacity-50">
+                      <button type="button" disabled={busy} onClick={() => resume(r)} className="focus-ring rounded-xl bg-brass px-2.5 py-1 text-[13px] font-bold text-onbrass hover:bg-brass-dim disabled:opacity-50">
                         ▶ Resume
                       </button>
                     ) : (
-                      <button type="button" disabled={busy} onClick={() => pause(r)} className="focus-ring inline-flex items-center gap-1 rounded-xl border border-amber/40 px-2.5 py-1 text-[11px] font-bold text-amber hover:bg-amber/10 disabled:opacity-50">
+                      <button type="button" disabled={busy} onClick={() => pause(r)} className="focus-ring inline-flex items-center gap-1 rounded-xl border border-amber/40 px-2.5 py-1 text-[13px] font-bold text-amber hover:bg-amber/10 disabled:opacity-50">
                         <Icon name="pause" className="h-3 w-3" /> Pause
                       </button>
                     ))}

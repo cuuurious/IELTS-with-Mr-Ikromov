@@ -55,7 +55,7 @@ function normalizeCode(raw) {
 // Setting it is what switches MockTestCenter into its locked full-screen
 // layout, which remounts this component in a new spot; keeping it up
 // there means that remount can't wipe it.
-export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange, onResults }) {
+export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange, onResults, bandBySet }) {
   const [fullName, setFullName] = useState('')
   const [code, setCode] = useState('')
   const [checking, setChecking] = useState(false)
@@ -422,7 +422,7 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
     return (
       <div className="flex flex-col gap-5">
         {unfinishedCard}
-        <MockBooking selfId={selfId} onStart={setCheckedInSet} onResults={onResults} />
+        <MockBooking selfId={selfId} onStart={setCheckedInSet} onResults={onResults} bandBySet={bandBySet} />
         {myUnusedCodes.length > 0 && codeCard}
       </div>
     )
@@ -437,10 +437,6 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
         {codeCard}
       </div>
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="rounded-[20px] border border-line bg-panel-2 p-5">
-            <h2 className="font-brand text-[20px] font-semibold text-paper">Registration is closed now</h2>
-            <p className="mt-1 text-sm font-semibold text-paper-dim">When it opens, you choose your mock, the exam time and the Speaking time here. Until then, ask for a mock below and your teacher will send you a code.</p>
-          </section>
           <MockLibrary
             selfId={selfId}
             fullMockSets={fullMockSets}

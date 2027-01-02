@@ -835,8 +835,8 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
         </span>
         <p className="mt-2 font-display text-2xl text-paper">{setTitle}</p>
         <p className="mx-auto mt-2 max-w-sm text-sm text-mist">
-          Submitted. Just like a real exam, your results aren't out yet — your teacher will
-          release your bands to Overview once they're ready.
+          Your exam is handed in. Your teacher will release your bands, and you will see them in
+          Mocks, on the Results page.
         </p>
         <button
           type="button"
