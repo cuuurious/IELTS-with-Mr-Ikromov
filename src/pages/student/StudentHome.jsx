@@ -12,6 +12,7 @@ import { SkillIcon } from '../../components/SkillArt'
 import TargetBandModal from '../../components/TargetBandModal'
 import { firstNameOf } from '../../lib/names'
 import HomeBoxes from '../../components/home/HomeBoxes'
+import TodoCard from '../../components/home/TodoCard'
 import { buddyGet, loadPath, myPref } from '../../lib/fcourse'
 import BuddyFigure from '../../components/foundation/BuddyFigure'
 import { todayOf } from '../../components/foundation/LessonMap'
@@ -374,6 +375,7 @@ export default function StudentHome({
    * Today's plan, daily habit cards, charts and extra tiles were removed; those screens are still in the menu.
    */
   const [targetOpen, setTargetOpen] = useState(false)
+  const [todoReady, setTodoReady] = useState(false)
   const bands = useReleasedBands(profile?.id)
   const feedback = useLatestFeedback(profile?.id)
 
@@ -430,8 +432,20 @@ export default function StudentHome({
         </div>
       </section>
 
-      {/* MISSED WORK — can still be handed in late */}
-      {overdue.length > 0 && (
+      {/* TO-DO LIST (2 Jan 2027): must do, own tasks, ideas for the week. Missed homework is in it, in red. */}
+      <TodoCard
+        studentId={profile?.id}
+        onReady={setTodoReady}
+        onOpenFoundation={(lesson) => onOpenFoundation?.(lesson)}
+        onOpenIntensive={() => (onOpenCourse ? onOpenCourse() : onNavigate('pcourse'))}
+        onOpenHomework={(id, groupId) => {
+          if (groupId && groupId !== activeGroup) onSelectGroup(groupId)
+          onOpenHomework(id)
+        }}
+      />
+
+      {/* MISSED WORK — can still be handed in late. Only when the to-do list could not load. */}
+      {!todoReady && overdue.length > 0 && (
         <div className="flex flex-col gap-3 rounded-[20px] bg-urgent-tint px-5 py-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-extrabold text-urgent">

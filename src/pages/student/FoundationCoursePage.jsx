@@ -57,7 +57,7 @@ export default function FoundationCoursePage({ user, profile }) {
   const [pref, setPref] = useState(null) // null = loading, false = not available (migration 173 not run yet)
   const [sel, setSel] = useState(null)
   const [scores, setScores] = useState(null) // lesson number for the score page
-  const [winLesson, setWinLesson] = useState(null) // lesson shown in the pop-up window
+  const [winLesson, setWinLesson] = useState(() => { try { const v = Number(sessionStorage.getItem('fcourse_open_lesson')); sessionStorage.removeItem('fcourse_open_lesson'); return v || null } catch { return null } }) // lesson shown in the pop-up window; the to-do list on Home opens it straight away
   const [corner, setCorner] = useState(() => { try { const v = sessionStorage.getItem('fcourse_open_corner') === '1'; sessionStorage.removeItem('fcourse_open_corner'); return v } catch { return false } }) // Luna's / Rex's corner (Command 8c)
   const [look, setLook] = useState(null) // buddy state from migration_174 (fed, clothes); null = plain drawing
   useEffect(() => { if (pref?.buddy && !corner) buddyGet().then(setLook, () => setLook(null)) }, [pref?.buddy, corner])

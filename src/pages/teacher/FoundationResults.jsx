@@ -9,6 +9,7 @@ import AcceptAnswers from '../../components/foundation/AcceptAnswers'
 import { deckViewerUrl, DeckViewer } from '../../components/teacher/LessonDecks'
 import { openClassDeck } from '../../lib/classDeck'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
+import GroupTodo from '../../components/teacher/GroupTodo'
 import GroupWorkspace from './GroupWorkspace'
 
 /*
@@ -1191,11 +1192,11 @@ function Decks({ sched, groupName }) {
 const GROUP_SETS = [
   { key: 'today', label: 'Today', pages: [['lesson', 'This lesson'], ['decks', 'Decks']] },
   { key: 'progress', label: 'Progress', pages: [['map', 'Course map'], ['points', 'Points'], ['students', 'Students']] },
-  { key: 'homework', label: 'Homework', pages: [['homework', 'Homework']] },
+  { key: 'homework', label: 'Homework', pages: [['homework', 'Homework'], ['todo', 'To-do tasks']] },
   { key: 'setup', label: 'Setup', pages: [['setup', 'Course dates']] },
 ]
 const GROUP_TABS = GROUP_SETS.flatMap((s) => s.pages)
-const PLAIN_TABS = [['homework', 'Homework'], ['setup', 'Start the Foundation course']]
+const PLAIN_TABS = [['homework', 'Homework'], ['todo', 'To-do tasks'], ['setup', 'Start the Foundation course']]
 const readUrl = () => { const p = new URLSearchParams(window.location.search); return { group: p.get('fgroup') || '', tab: p.get('ftab') || '' } }
 const writeUrl = (group, tab) => {
   const p = new URLSearchParams(window.location.search)
@@ -1376,6 +1377,7 @@ export default function FoundationResults({ teacherId = null }) {
         </div>
       )}
       {shownTab === 'homework' && <GroupWorkspace key={group} teacherId={teacherId} pinnedGroupId={group} onlyTabs={isCourse ? ['grades', 'homework'] : null} />}
+      {shownTab === 'todo' && <GroupTodo key={group} group={group} />}
       {shownTab === 'lesson' && <Day key={group} group={group} started={started} lessonNow={g.lesson_now} goSetup={() => goTab('setup')} />}
       {shownTab === 'map' && <Course key={group} group={group} started={started} groupLabel={g.name} goSetup={() => goTab('setup')} />}
       {shownTab === 'points' && <Points key={group} group={group} started={started} goSetup={() => goTab('setup')} />}
