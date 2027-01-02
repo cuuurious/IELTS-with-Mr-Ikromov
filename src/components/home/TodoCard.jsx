@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addTodo, deleteTodo, describe, loadTodo, sortMust, tickTodo } from '../../lib/todo'
+import { addBankTodo, addTodo, deleteTodo, describe, loadTodo, pageName, sortMust, tickTodo } from '../../lib/todo'
 import { myPref } from '../../lib/fcourse'
 import { markOpened } from '../../lib/practiceBank'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { buddyOf } from '../foundation/Buddies'
 import BuddyFigure from '../foundation/BuddyFigure'
+import BankPicker from './BankPicker'
 import BankPlayer from '../practice/BankPlayer'
 import { CoinAmount } from '../coins/Coin'
 
@@ -12,7 +13,8 @@ import { CoinAmount } from '../coins/Coin'
  * TO-DO LIST, "Luna's list" (Jasur chose this design on 2 Jan 2027).
  * The buddy sits beside the list. Every "Must do" task earns a carrot (an apple for Rex), and the buddy
  * wears a medal when all of them are done. Lessons and homework tick themselves (todo_home, migration_206);
- * students tick only their own tasks and the ones the teacher gave the group.
+ * students tick only the ones the teacher gave the group. Their own tasks are chosen from the Practice Bank
+ * (BankPicker, migration_206b) and tick themselves too; a typed task from before that is still ticked by hand.
  */
 const SHORT = 5
 const PIC = '/home-buddy'
@@ -31,7 +33,8 @@ function Tick({ on, auto, label, onClick }) {
 
 function Row({ t, today, onOpen, onTick, onDelete }) {
   const { name, info } = describe(t, today, qtypeLabel)
-  const byHand = t.kind === 'own' || t.kind === 'group'
+  const byHand = (t.kind === 'own' && !t.bank) || t.kind === 'group'
+  const many = t.bank && t.pages.length > 1
   const text = (
     <>
       <span className={`block text-[15px] font-bold leading-snug [overflow-wrap:anywhere] ${t.done ? 'text-mist line-through' : 'text-paper'}`}>{name}</span>
@@ -39,13 +42,25 @@ function Row({ t, today, onOpen, onTick, onDelete }) {
     </>
   )
   return (
-    <li className="flex items-center gap-3 py-0.5">
+    <li className="flex flex-wrap items-center gap-x-3 py-0.5">
       <Tick on={t.done} auto={!byHand} label={name} onClick={() => onTick(t)} />
-      {byHand ? <span className="min-w-0 flex-1 py-1.5">{text}</span> : (
+      {byHand || many ? <span className="min-w-0 flex-1 py-1.5">{text}</span> : (
         <button type="button" onClick={() => onOpen(t)} className="focus-ring min-h-11 min-w-0 flex-1 rounded-[12px] py-1.5 text-left hover:underline">{text}</button>
       )}
       {t.kind === 'own' && (
         <button type="button" onClick={() => onDelete(t)} aria-label={`Delete ${name}`} className="focus-ring -my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[22px] leading-none text-mist hover:bg-panel-2 hover:text-paper">×</button>
+      )}
+      {many && (
+        <ul className="ml-[22px] w-full border-l-2 border-line pl-5">
+          {t.pages.map((p) => (
+            <li key={p.item.id}>
+              <button type="button" onClick={() => onOpen(t, p.item)} className="focus-ring flex min-h-11 w-full items-center gap-2 rounded-[12px] py-1 text-left text-[14px] leading-snug hover:underline">
+                <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${p.done ? 'text-mist line-through' : 'font-semibold'}`}>{pageName(p.item)}</span>
+                <span className={`shrink-0 text-[13px] font-bold ${p.done ? 'text-reading' : 'text-brass'}`}>{p.done ? 'Done' : 'Start'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   )
@@ -68,9 +83,7 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
   const [all, setAll] = useState(false)
   const [pref, setPref] = useState({})
   const [play, setPlay] = useState(null)
-  const [title, setTitle] = useState('')
-  const [scope, setScope] = useState('today')
-  const [saving, setSaving] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [won, setWon] = useState(false)
   const turn = useRef(0) // only the newest answer counts
 
@@ -147,28 +160,24 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
   const remove = (t) => {
     turn.current += 1
     setList((l) => ({ ...l, own: l.own.filter((x) => x.key !== t.key) }))
-    act(() => deleteTodo(t.id), { text: 'Task deleted.', undo: t.done ? null : t })
+    // A task brought back starts again, so there is no Undo once a page is finished or the deadline has passed.
+    act(() => deleteTodo(t.id), { text: 'Task deleted.', undo: t.done || t.missed || t.pages?.some((p) => p.done) ? null : t })
   }
-  const add = async (e) => {
-    e.preventDefault()
-    if (!title.trim() || saving) return
-    setSaving(true)
-    setNote(null)
-    try {
-      await addTodo(title, scope)
-      setTitle('')
-      if (rows.length >= SHORT) setAll(true)
-      await load()
-    } catch (err) {
-      setNote({ text: err.message, bad: true })
-    }
-    setSaving(false)
+  const putBack = (t) => (t.bank ? addBankTodo(t.pages.map((p) => p.item.id), t.due_at) : addTodo(t.title, t.scope))
+  // Errors stay inside the window, so the student keeps what they chose.
+  const add = async (ids, due) => {
+    await addBankTodo(ids, due)
+    setPicking(false)
+    setNote({ text: 'Added. It ticks itself when you finish.' })
+    if (rows.length >= SHORT) setAll(true)
+    await load()
   }
-  const open = (t) => {
+  const open = (t, page) => {
+    const item = page || t.item || t.pages?.[0]?.item
     if (t.kind === 'foundation') onOpenFoundation(t.no)
     else if (t.kind === 'intensive') onOpenIntensive()
     else if (t.kind === 'homework') onOpenHomework(t.id, t.group_id)
-    else if (t.item) { markOpened(t.item.id); setPlay(t.item) }
+    else if (item) { markOpened(item.id); setPlay(item) }
   }
 
   const PARTS = [['must', 'Must do'], ['own', 'My own tasks'], ['week', 'This week, if you have time']]
@@ -213,21 +222,15 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
             </div>
           ) : null
         })}
-        {rows.length > SHORT && <button type="button" onClick={() => setAll((v) => !v)} className="focus-ring mt-1 h-11 rounded-[12px] text-[14px] font-extrabold text-brass">{all ? 'Show fewer' : `Show all ${rows.length} tasks`}</button>}
+        {rows.length > SHORT && <button type="button" onClick={() => setAll((v) => !v)} className="focus-ring mt-1 block h-11 rounded-[12px] text-[14px] font-extrabold text-brass">{all ? 'Show fewer' : `Show all ${rows.length} tasks`}</button>}
 
-        <form onSubmit={add} className="mt-3 flex flex-wrap gap-2">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Add your own task" aria-label="Your own task" className="focus-ring h-11 min-w-0 flex-[1_1_220px] rounded-[14px] border border-line bg-panel px-4 text-[15px]" />
-          <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="When" className="focus-ring h-11 flex-1 rounded-[14px] border border-line bg-panel px-3 text-[15px] sm:flex-none">
-            <option value="today">Today</option>
-            <option value="week">This week</option>
-          </select>
-          <button type="submit" disabled={saving || !title.trim()} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron disabled:opacity-60">{saving ? 'Adding…' : 'Add'}</button>
-        </form>
+        <button type="button" onClick={() => { setNote(null); setPicking(true) }} className="focus-ring mt-3 block h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron max-sm:w-full">Add a task from the Practice Bank</button>
         <p className={`mt-2 text-[13px] ${note?.bad ? 'font-semibold text-urgent' : 'text-mist'}`} role="status">
-          {note ? note.text : 'Your teacher can see the tasks you add.'}
-          {note?.undo && <button type="button" onClick={() => act(() => addTodo(note.undo.title, note.undo.scope))} className="focus-ring ml-2 rounded-[8px] font-extrabold text-brass">Undo</button>}
+          {note ? note.text : 'Your own tasks tick themselves when you finish. Your teacher can see them.'}
+          {note?.undo && <button type="button" onClick={() => act(() => putBack(note.undo))} className="focus-ring ml-2 rounded-[8px] font-extrabold text-brass">Undo</button>}
         </p>
       </div>
+      {picking && <BankPicker today={today} onAdd={add} onClose={() => setPicking(false)} />}
       {play && <BankPlayer item={play} studentId={studentId} onClose={() => { setPlay(null); load() }} />}
     </section>
   )

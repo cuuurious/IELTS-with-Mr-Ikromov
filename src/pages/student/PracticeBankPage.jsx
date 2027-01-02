@@ -543,7 +543,7 @@ function List({ bank, list, onBack, openItem }) {
         {shown.map((i, n) => {
           const r = bank.results[i.id]
           const lv = levelOf(bank.levels[i.id])
-          const score = r ? (isWriting ? `${(Math.round((r.best_pct / 100) * 9 * 2) / 2).toFixed(1)}` : `${r.best_pct}%`) : null
+          const score = r ? (isWriting || i.url?.startsWith('speaking:') ? `${(Math.round((r.best_pct / 100) * 9 * 2) / 2).toFixed(1)}` : `${r.best_pct}%`) : null
           return (
             <div key={i.id} className={`flex gap-x-4 gap-y-3 rounded-[18px] border p-4 ${isWriting ? 'flex-col' : 'flex-wrap items-center sm:flex-nowrap'} ${r ? t.card : 'border-line bg-panel'}`}>
               {isWriting && isT1 && <GraphThumb title={i.title} kind={i.kind} done={r ? `Done · ${score}` : null} />}

@@ -3,7 +3,7 @@
  */
 // Percentage of a practice page → band, as if it were out of 40.
 export function bandFromPct(pct) {
-  const raw = (pct / 100) * 40
+  const raw = Math.round(pct * 0.4 * 1e6) / 1e6
   const table = [[39, 9], [37, 8.5], [35, 8], [33, 7.5], [30, 7], [27, 6.5], [23, 6], [19, 5.5], [15, 5], [13, 4.5], [10, 4]]
   for (const [r, b] of table) if (raw >= r) return b
   return 3.5

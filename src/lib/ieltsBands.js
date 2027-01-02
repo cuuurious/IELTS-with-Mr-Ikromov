@@ -30,7 +30,8 @@ const THRESHOLDS = [
 
 export function estimateBandFromPercent(pct) {
   if (pct == null || Number.isNaN(Number(pct))) return null
-  const n = Number(pct)
+  // 23 / 40 * 100 is 57.49999999999999 in JavaScript, so round before comparing
+  const n = Math.round(Number(pct) * 1e6) / 1e6
   const hit = THRESHOLDS.find((t) => n >= t.minPct)
   return hit ? hit.band : 1
 }

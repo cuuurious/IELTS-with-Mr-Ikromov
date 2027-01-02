@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { addGroupTodo, dayWord, deleteGroupTodo, groupTodo } from '../../lib/todo'
+import { addGroupTodo, dayWord, deleteGroupTodo, groupTodo, pageName, pagesName, when } from '../../lib/todo'
 
 /*
  * TO-DO TASKS of one group (2 Jan 2027, migration_206).
@@ -95,13 +95,16 @@ export default function GroupTodo({ group }) {
 
       <section className="rounded-[20px] border border-line bg-panel p-5">
         <h3 className="font-brand text-[18px] font-semibold">Tasks students added themselves</h3>
+        <p className="mt-1 text-sm text-mist">They choose these from the Practice Bank. A task is done only when the site has saved the result.</p>
         {withOwn.length === 0 ? <p className="mt-2 text-sm text-mist">Nobody in this group has added a task yet.</p> : (
           <ul className="mt-2 divide-y divide-line">
             {withOwn.map((s) => (
               <li key={s.id} className="grid gap-1 py-3 sm:grid-cols-[200px_minmax(0,1fr)]">
                 <b className="text-[15px]">{s.name}</b>
                 <ul className="text-[14px]">
-                  {s.own.map((o) => <li key={o.id} className="[overflow-wrap:anywhere]">{o.title} <span className={o.done ? 'font-bold text-reading' : 'text-mist'}>{o.done ? 'Done' : o.scope === 'today' ? 'Not done yet' : 'This week'}</span></li>)}
+                  {s.own.map((o) => <li key={o.id} className="[overflow-wrap:anywhere]">{o.bank ? pagesName(o.pages) : o.title} <span className={o.done ? 'font-bold text-reading' : o.missed ? 'font-bold text-urgent' : 'text-mist'}>{o.done ? 'Done' : o.missed ? `Late, it was for ${when(o.due_at, data.today)}` : o.bank ? `Before ${when(o.due_at, data.today)}` : o.scope === 'today' ? 'Not done yet' : 'This week'}</span>
+                    {o.bank && o.pages.length > 1 && <span className="block pl-4 text-[13px] text-mist">{o.pages.map((p) => `${pageName(p.item)}${p.done && !o.done ? ' (done)' : ''}`).join('; ')}</span>}
+                  </li>)}
                 </ul>
               </li>
             ))}
