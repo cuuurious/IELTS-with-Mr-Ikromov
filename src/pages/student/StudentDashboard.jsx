@@ -25,6 +25,7 @@ import StudentHome from './StudentHome'
 import PetDance from '../../components/pets/PetDance'
 import { petDance } from '../../components/pets/pets'
 import NotificationSetupGate from '../../components/NotificationSetupGate'
+import { PaymentBanner, PaymentGate, usePayment } from '../../components/payments/PaymentNotices'
 import { useSessionState, writeSession } from '../../lib/sessionState'
 import { homeworkState } from '../../lib/skills'
 import { usePcourseEnrolled } from '../../lib/pcourse'
@@ -140,6 +141,8 @@ function HomeworkFilterBar({ counts, value, onChange }) {
 
 export default function StudentDashboard() {
   const { profile, signOut } = useAuth()
+  // Monthly payment (migration_260): not shown in the Mock Test Center, so it never interrupts an exam.
+  const payment = usePayment(profile?.id)
 
   // Remembered across a refresh (see lib/sessionState.js).
   const [tab, setTab] =
@@ -861,6 +864,7 @@ const messageId = linkParts[2] || null
     <>
     {/* Required once: phone notifications or the Telegram bot (2026-10-02). */}
     {profile?.id && <NotificationSetupGate profile={profile} onSignOut={signOut} />}
+    {profile?.id && <PaymentGate status={payment.status} setStatus={payment.setStatus} studentId={profile.id} onSignOut={signOut} />}
     <Layout
       sections={sections}
       activeTab={tab}
@@ -875,6 +879,8 @@ const messageId = linkParts[2] || null
     >
       <Suspense fallback={<div className="py-16 text-center text-sm text-mist">Loading…</div>}>
       <div className="space-y-5">
+
+        {tab === 'home' && profile?.id && <PaymentBanner status={payment.status} studentId={profile.id} />}
 
         {/* ======================================================
             PAGE INTRO

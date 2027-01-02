@@ -35,6 +35,7 @@ const TeacherMockCenter = lazyWithReload(() => import('./TeacherMockCenter'))
 const MaterialsLibrary = lazyWithReload(() => import('./MaterialsLibrary'))
 const ClientErrors = lazyWithReload(() => import('./ClientErrors'))
 const ParentSms = lazyWithReload(() => import('./ParentSms'))
+const Payments = lazyWithReload(() => import('./Payments'))
 const HowToUseGuide = lazyWithReload(() => import('../../components/HowToUseGuide'))
 const CoinsAdmin = lazyWithReload(() => import('./CoinsAdmin'))
 const CoursePlans = lazyWithReload(() => import('./CoursePlans'))
@@ -284,6 +285,8 @@ export default function TeacherDashboard() {
       title: 'More',
       items: [
         { key: 'students', label: 'Students', icon: IconStudents, subtitle: 'Student accounts, groups and targets.' },
+        // Monthly payments (2 Jan 2027, migration_260).
+        { key: 'payments', label: 'Payments', icon: IconCoins, subtitle: 'Tick who has paid for the month. Reminders and the pause follow your ticks.' },
         // New people's level test on /entry, no account (2026-11-11).
         { key: 'entry-tests', label: 'Entry tests', icon: IconStudents, subtitle: 'The level test new people take on /entry without an account: today’s code, results and who to call.' },
         { key: 'leaderboards', label: 'Leaderboards', icon: IconLeaderboard, subtitle: 'Ranked by homework handed in, then by completion rate.' },
@@ -462,6 +465,7 @@ export default function TeacherDashboard() {
       {tab === 'errors' && profile.is_admin && <ClientErrors />}
 
       {tab === 'parent-sms' && <ParentSms />}
+      {tab === 'payments' && <Payments />}
 
       {tab === 'coins' && <CoinsAdmin />}
 
