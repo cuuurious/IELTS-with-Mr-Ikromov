@@ -6,7 +6,8 @@ import { qtypeLabel } from '../../lib/questionTypes'
 import { buddyOf } from '../foundation/Buddies'
 import LivingPet from '../pets/LivingPet'
 import PetShop from '../pets/PetShop'
-import { petRoom, useClothes } from '../pets/pets'
+import PetHouse from '../pets/PetHouse'
+import { petRoom, useClothes, useHouse } from '../pets/pets'
 import BankPicker from './BankPicker'
 import BankPlayer from '../practice/BankPlayer'
 import { CoinAmount } from '../coins/Coin'
@@ -104,6 +105,7 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
   const [shop, setShop] = useState(false)
   const closeShop = useCallback(() => setShop(false), [])
   const clothes = useClothes() // null until migration_209 has run
+  const house = useHouse() // the pet's home, migration_221; the clothes shop is inside it
   const [won, setWon] = useState(false)
   const [dance, setDance] = useState(0) // goes up by one when a task is finished
   const turn = useRef(0) // only the newest answer counts
@@ -212,7 +214,9 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
         </p>
         <LivingPet pet={pref.buddy} pose={finished ? 'medal' : 'read'} dance={dance} label={`${B.name} the ${B.animal} ${finished ? 'wearing a medal' : 'reading a book'}`}
           className="pointer-events-none absolute bottom-0 right-0 h-[215px] w-[200px] lg:left-1/2 lg:right-auto lg:h-[345px] lg:w-[320px] lg:-translate-x-1/2" />
-        {clothes && <button type="button" onClick={() => setShop(true)} className="focus-ring absolute bottom-4 left-4 h-11 rounded-[14px] bg-[#ffffff] px-4 text-[14px] font-extrabold text-[#4a2b3c] shadow-sm">Clothes</button>}
+        {/* 2 Jan 2027: a tap on the pet, or on Home, opens its house (migration_221). Clothes are inside. */}
+        {house && <button type="button" aria-hidden="true" tabIndex={-1} onClick={() => setShop(true)} className="absolute bottom-0 right-0 h-[190px] w-[190px] cursor-pointer lg:left-1/2 lg:right-auto lg:h-[320px] lg:w-[250px] lg:-translate-x-1/2" />}
+        {(house || clothes) && <button type="button" onClick={() => setShop(true)} className="focus-ring absolute bottom-4 left-4 h-11 rounded-[14px] bg-[#ffffff] px-4 text-[14px] font-extrabold text-[#4a2b3c] shadow-sm">{house ? 'Home' : 'Clothes'}</button>}
       </div>
 
       <div className="min-w-0 p-4 sm:px-6 sm:py-5">
@@ -250,7 +254,7 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
           {note?.undo && <button type="button" onClick={() => act(() => putBack(note.undo))} className="focus-ring ml-2 rounded-[8px] font-extrabold text-brass">Undo</button>}
         </p>
       </div>
-      {shop && <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />}
+      {shop && (house ? <PetHouse pet={pref.buddy} name={B.name} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} onClose={closeShop} /> : <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />)}
       {picking && <BankPicker today={today} onAdd={add} onClose={() => setPicking(false)} />}
       {play && <BankPlayer item={play} studentId={studentId} onClose={() => { setPlay(null); load() }} />}
     </section>

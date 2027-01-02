@@ -109,6 +109,19 @@ try {
   /* no document (never in the browser) */
 }
 
+// IKROCOINS (2 Jan 2027): after anything was saved, tell the page, so the purse can look if coins came in (coinPurse.js).
+function tellSaved(input, init, res) {
+  try {
+    const url = typeof input === 'string' ? input : input?.url || ''
+    const method = String(init?.method || 'GET').toUpperCase()
+    if (!res.ok || method === 'GET' || method === 'HEAD') return
+    if (!/\/(rest|functions)\/v1\//.test(url) || /\/rpc\/my_coins|\/v1\/(group_)?messages/.test(url)) return
+    window.dispatchEvent(new CustomEvent('ielts-saved'))
+  } catch {
+    /* never in the way of the request itself */
+  }
+}
+
 async function clockSafeFetch(input, init) {
   let res
   try {
@@ -117,6 +130,7 @@ async function clockSafeFetch(input, init) {
     if (err?.name !== 'AbortError' && !downSince) downSince = Date.now()
     throw err
   }
+  tellSaved(input, init, res)
   if (downSince) {
     const seconds = Math.round((Date.now() - downSince) / 1000)
     const wasHidden = lastHiddenAt >= downSince - 5000 || document.visibilityState === 'hidden'

@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { uploadMaterial } from '../../lib/materials'
 import { slidesHref } from '../../lib/courses'
 import MaterialPicker from '../MaterialPicker'
+import CoinPurse from '../coins/CoinPurse'
 
 /*
  * LESSON PAGES (2026-11-15, migration_128).
@@ -194,6 +195,7 @@ export function LessonPageView({ title, subtitle, page, onClose, onEdit }) {
           {subtitle && <p className="truncate text-[12px] font-extrabold uppercase tracking-[0.14em] text-white/75">{subtitle}</p>}
           <p className="truncate font-brand text-[18px] font-semibold sm:text-[22px]">{title || 'Lesson'}</p>
         </div>
+        <CoinPurse onBand />
         <button type="button" onClick={() => setBig((v) => !v)} className="focus-ring h-10 rounded-[14px] bg-white/15 px-3 text-[13px] font-extrabold text-white hover:bg-white/25">
           {big ? 'Normal text' : 'Bigger text'}
         </button>

@@ -1,4 +1,5 @@
 import { SkillIcon } from '../SkillArt'
+import CoinPurse from '../coins/CoinPurse'
 import { TASK_KINDS } from '../../lib/homeworkTasks'
 
 /*
@@ -20,6 +21,7 @@ export default function TaskShell({ kind, title, subtitle, onClose, children, wi
             <h1 className="truncate font-brand text-[20px] font-semibold text-white sm:text-[24px]">{title}</h1>
             {subtitle && <p className="truncate text-[13px] font-semibold text-white/80">{subtitle}</p>}
           </div>
+          <CoinPurse onBand />
           <button
             type="button"
             onClick={onClose}

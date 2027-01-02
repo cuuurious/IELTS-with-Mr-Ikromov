@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
+import CoinPurse from './coins/CoinPurse'
 import ThemeToggle from './ThemeToggle'
 import NotificationBell from './NotificationBell'
 import AccountSettingsModal from './AccountSettingsModal'
@@ -361,7 +362,7 @@ export default function Layout({
           <button
             type="button"
             onClick={() => goToTab(safeSections[0]?.items?.[0]?.key)}
-            className="focus-ring flex items-center gap-3 rounded-xl text-left shrink-0"
+            className={`focus-ring flex items-center gap-3 rounded-xl text-left shrink-0 ${isTeacher || isExaminer ? '' : 'max-[399px]:hidden'}`}
           >
             <img
               src="/mrikromov.jpg"
@@ -463,6 +464,8 @@ export default function Layout({
               </button>
             )}
 
+            {/* The student's IkroCoins on every page (2 Jan 2027). Shows nothing for teachers and examiners. */}
+            <CoinPurse onClick={() => goToTab('courses')} />
             <ThemeToggle />
             <NotificationBell profile={profile} />
 

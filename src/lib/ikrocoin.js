@@ -6,6 +6,8 @@ export const COIN = {
   name: 'IkroCoin',
   front: '/coins/ikrocoin-front-480.webp',
   back: '/coins/ikrocoin-back-480.webp',
+  front128: '/coins/ikrocoin-front-128.webp', // the purse in the top bar and the flying coins
+  back128: '/coins/ikrocoin-back-128.webp',
   small: '/coins/ikrocoin-small.svg', // crown only: the face can't be read below about 40px
 }
 

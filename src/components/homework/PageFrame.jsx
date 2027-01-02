@@ -4,6 +4,7 @@ import { workshopWords } from '../../lib/workshopGate'
 import { fetchRuMap, ruKey } from '../../lib/russian'
 import { reportError } from '../../lib/errorReporter'
 import { supabase } from '../../lib/supabaseClient'
+import CoinPurse from '../coins/CoinPurse'
 
 /*
  * Full-screen frame for an interactive practice page (2026-11-05).
@@ -300,7 +301,7 @@ export default function PageFrame({ body = null, title, kicker, html, error, onC
           type="button"
           onClick={() => onClose?.()}
           aria-label="Back"
-          className="focus-ring flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] bg-white px-3.5 text-[15px] font-extrabold text-[#17213a] shadow-md transition hover:bg-[#fff0c4] sm:px-4"
+          className="focus-ring flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] bg-[#fff] px-3.5 text-[15px] font-extrabold text-[#17213a] shadow-md transition hover:bg-[#fff0c4] sm:px-4"
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
@@ -312,7 +313,8 @@ export default function PageFrame({ body = null, title, kicker, html, error, onC
           <p className="truncate text-[14px] font-extrabold text-white sm:text-[15px]">{title}</p>
         </div>
         {status && <p className="hidden max-w-[320px] truncate text-xs font-bold text-white/80 lg:block">{status}</p>}
-        <span className={`grid h-10 min-w-[56px] shrink-0 place-items-center rounded-[12px] px-2.5 font-brand text-[15px] font-semibold ${score || badge ? 'bg-white text-[#13807c]' : 'bg-white/15 text-white/70'}`}>
+        <CoinPurse onBand />
+        <span className={`grid h-10 min-w-[56px] shrink-0 place-items-center rounded-[12px] px-2.5 font-brand text-[15px] font-semibold ${score || badge ? 'bg-[#fff] text-[#13807c]' : 'bg-white/15 text-white/70'}`}>
           {badge || (score ? `${score.score}/${score.max}` : '—')}
         </span>
         {canFull && (

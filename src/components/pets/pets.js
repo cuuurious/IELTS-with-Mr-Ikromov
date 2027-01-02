@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 
 /*
@@ -50,6 +50,20 @@ export function useClothes() {
   const b = useSyncExternalStore(hear, () => box)
   useEffect(() => { loadClothes() }, [])
   return b
+}
+export const clothesNow = () => box || { suit: 'auto', own: [], balance: 0, items: [] }
+
+/** true when the pet's house is open for this site (migration_221 has run). Until then the pages show the Clothes button. */
+let house = null
+export function useHouse() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    let off = false
+    house ||= call('pet_house_get', { p_pet: 'luna' }).then(() => true, () => { house = null; return false })
+    house.then((v) => !off && setOn(v))
+    return () => { off = true }
+  }, [])
+  return on
 }
 /** The name of the outfit that is on now: 'winter', 'spring' ... or 'plain'. */
 export const outfitOf = (b) => {

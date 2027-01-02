@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keepScreenOn, micErrorText } from '../../lib/micHelp'
 import { supabase } from '../../lib/supabaseClient'
 import { LIMITS, SPEAKING_PARTS, buildSteps, fetchVoice, fmtTime, linesOf, loadSpeakingSet, modelFor, parseSpeakingUrl, setTitle, withMockPart1 } from '../../lib/speaking'
+import CoinPurse from '../coins/CoinPurse'
 import SpeakingFeedback, { MicIcon } from './SpeakingFeedback'
 import { checkSpeakingPart, joinSpeakingResults, starsToday } from '../../lib/practiceAi'
 import { GetReady, targets } from './speakingPrep'
@@ -792,7 +793,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
     <div className="fixed inset-0 z-[70] flex flex-col bg-ink">
       <audio ref={audioRef} preload="auto" className="hidden" />
       <div className="registan-band flex shrink-0 items-center gap-2 px-2 py-2 text-white sm:gap-3 sm:px-4">
-        <button type="button" onClick={leave} aria-label="Back" className="focus-ring flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] bg-white px-3.5 text-[15px] font-extrabold text-[#17213a] shadow-md transition hover:bg-[#fff0c4] sm:px-4">
+        <button type="button" onClick={leave} aria-label="Back" className="focus-ring flex h-11 shrink-0 items-center gap-1.5 rounded-[14px] bg-[#fff] px-3.5 text-[15px] font-extrabold text-[#17213a] shadow-md transition hover:bg-[#fff0c4] sm:px-4">
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>
@@ -802,8 +803,9 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
           <p className="hidden truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-white/70 sm:block">{preview ? 'Teacher preview · Speaking' : mock ? 'Speaking mock' : 'Speaking'} · {partInfo?.label}</p>
           <p className="truncate text-[14px] font-extrabold text-white sm:text-[15px]">{title}</p>
         </div>
+        {!mock && <CoinPurse onBand />}
         {stage === 'run' && (
-          <span className="grid h-10 min-w-[64px] shrink-0 place-items-center rounded-[12px] bg-white px-2.5 font-brand text-[14px] font-semibold text-speaking">
+          <span className="grid h-10 min-w-[64px] shrink-0 place-items-center rounded-[12px] bg-[#fff] px-2.5 font-brand text-[14px] font-semibold text-speaking">
             {current || 0}/{answerSteps.length}
           </span>
         )}

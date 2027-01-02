@@ -8,7 +8,8 @@ import LessonScores from '../../components/foundation/LessonScores'
 import LessonWindow from '../../components/foundation/LessonWindow'
 import PetShop from '../../components/pets/PetShop'
 import PetName from '../../components/pets/PetName'
-import { useClothes } from '../../components/pets/pets'
+import PetHouse from '../../components/pets/PetHouse'
+import { useClothes, useHouse } from '../../components/pets/pets'
 import PetPic from '../../components/pets/PetPic'
 import FoundationRanking from '../../components/foundation/FoundationRanking'
 import { buddyOf } from '../../components/foundation/Buddies'
@@ -63,6 +64,7 @@ export default function FoundationCoursePage({ user, profile }) {
   const [shop, setShop] = useState(false)
   const closeShop = useCallback(() => setShop(false), [])
   const clothes = useClothes() // null until migration_209 has run
+  const house = useHouse() // the pet's home, migration_221; the clothes shop is inside it
 
   const reload = useCallback(async () => {
     try {
@@ -120,15 +122,16 @@ export default function FoundationCoursePage({ user, profile }) {
               {/* 30 Dec (Jasur could not find the lessons): today's lesson opens from the top, the map is below. */}
               <button type="button" onClick={() => setWinLesson(mapToday)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron">Open Lesson {mapToday}</button>
               <button type="button" onClick={() => document.getElementById('fc-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">All lessons</button>
-              {clothes && <button type="button" onClick={() => setShop(true)} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">Clothes</button>}
+              {(house || clothes) && <button type="button" onClick={() => setShop(true)} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">{house ? 'Home' : 'Clothes'}</button>}
               <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-11 rounded-[14px] px-4 text-[14px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>Progress</button>
-              {shop && <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />}
+              {shop && (house ? <PetHouse pet={pref.buddy} name={B.name} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} onClose={closeShop} /> : <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />)}
             </div>
           </div>
           {/* 30 Dec (Jasur): the buddy greets the student at the top, not only on the map. */}
           {/* 2 Jan 2027 (Jasur): the pet's name must be easy to see, so it stands on a white tag under the pet. */}
           <div className="order-first flex shrink-0 flex-col items-center self-center sm:order-none">
-            <PetPic pet={pref.buddy} className="h-[130px] w-[130px] sm:h-[150px] sm:w-[150px]" />
+            {house ? <button type="button" aria-label={`Open ${B.name}'s home`} onClick={() => setShop(true)} className="focus-ring rounded-[20px]"><PetPic pet={pref.buddy} className="h-[130px] w-[130px] sm:h-[150px] sm:w-[150px]" /></button>
+              : <PetPic pet={pref.buddy} className="h-[130px] w-[130px] sm:h-[150px] sm:w-[150px]" />}
             <PetName pet={pref.buddy} petName={pref.pet_name || ''} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} />
           </div>
           <div className="flex gap-2 sm:self-start">
