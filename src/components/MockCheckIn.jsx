@@ -55,7 +55,7 @@ function normalizeCode(raw) {
 // Setting it is what switches MockTestCenter into its locked full-screen
 // layout, which remounts this component in a new spot; keeping it up
 // there means that remount can't wipe it.
-export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange }) {
+export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange, onResults }) {
   const [fullName, setFullName] = useState('')
   const [code, setCode] = useState('')
   const [checking, setChecking] = useState(false)
@@ -234,13 +234,16 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
    * teacher opens registration (or if the SQL has not been run yet).
    */
   const [booking, setBooking] = useState(null) // null = checking
+  const [runningSet, setRunningSet] = useState(null) // the booked mock in progress has its own ticket
   useEffect(() => {
     let cancelled = false
     Promise.all([
       supabase.from('mock_settings').select('registration_open').eq('id', 1).maybeSingle(),
-      supabase.from('mock_bookings').select('id').eq('student_id', selfId).limit(1),
+      supabase.from('mock_bookings').select('id, status, set_id').eq('student_id', selfId),
     ]).then(([s, b]) => {
-      if (!cancelled) setBooking(Boolean(!s.error && !b.error && (s.data?.registration_open || b.data?.length)))
+      if (cancelled) return
+      setRunningSet((b.data || []).find((x) => x.status === 'started')?.set_id || null)
+      setBooking(Boolean(!s.error && !b.error && (s.data?.registration_open || b.data?.length)))
     })
     return () => {
       cancelled = true
@@ -367,141 +370,95 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
 
   if (booking === null) return <p className="py-10 text-center text-sm text-mist">Loading…</p>
 
-  const codeScreen = (
-    // Check-in on the left, the mock library on the right (2026-10-06);
-    // stacked on narrow screens.
-    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-    <div className="flex flex-col gap-6 lg:sticky lg:top-6">
-      {unfinished.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-6 shadow-sm">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-            Unfinished mock{unfinished.length === 1 ? '' : 's'}
-          </h3>
-          {continueError && <p className="mt-2 text-sm text-red-600">{continueError}</p>}
-          <div className="mt-3 flex flex-col gap-2.5">
-            {unfinished.map(({ attempt, set }) => (
-              <div
-                key={attempt.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-slate-900 truncate">{set.title}</p>
-                  <p className="text-xs text-slate-500">
-                    {attempt.paused_at ? 'Paused by your teacher · ' : ''}
-                    Next: {STAGE_LABELS[attempt.stage] || attempt.stage}
-                  </p>
+  const INPUT = 'focus-ring h-12 rounded-[14px] border border-line bg-panel-2 px-4 text-[15px] font-semibold text-paper placeholder:text-mist'
+  const CARD = 'rounded-[20px] border border-line bg-panel p-5'
+  const urgent = unfinished.length > 0 || myUnusedCodes.length > 0
+
+  const left = unfinished.filter((u) => u.set.id !== runningSet)
+  const unfinishedCard = left.length > 0 && (
+          <section className={CARD}>
+            <h3 className="font-brand text-[18px] font-semibold text-paper">Unfinished mock{left.length === 1 ? '' : 's'}</h3>
+            {continueError && <p className="mt-2 text-sm font-semibold text-coral">{continueError}</p>}
+            <div className="mt-3 flex flex-col gap-2.5">
+              {left.map(({ attempt, set }) => (
+                <div key={attempt.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-panel-2 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-extrabold text-paper">{set.title}</p>
+                    <p className="text-[13px] font-semibold text-mist">
+                      {attempt.paused_at ? 'Stopped by your teacher. ' : ''}Next: {STAGE_LABELS[attempt.stage] || attempt.stage}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => continueSitting(set)} className="focus-ring h-11 shrink-0 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105">
+                    Continue
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => continueSitting(set)}
-                  className="shrink-0 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
-                >
-                  Continue →
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+          </section>
+        )
 
-      <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-6 sm:p-10 shadow-sm">
-      <div className="flex items-center gap-2">
-        <span className="inline-block h-2 w-2 rounded-full bg-red-600" aria-hidden />
-        <span className="text-[11px] uppercase tracking-[0.18em] text-red-600 font-semibold">
-          Candidate check-in
-        </span>
-      </div>
-
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">Start your mock</h2>
-      <p className="mt-1.5 text-sm text-slate-500">
-        Enter your full name and the code your teacher gave you for this mock.
-      </p>
-
-      <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Full name
-          </span>
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="As your teacher has it"
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            autoComplete="name"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Access code
-          </span>
-          <input
-            type="text"
-            id="mock-access-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="e.g. K3F-9QT"
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400 placeholder:font-sans placeholder:tracking-normal focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            autoComplete="off"
-          />
-        </label>
-
-        {error && <p className="text-sm text-red-600">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={checking}
-          className="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {checking ? 'Checking…' : (
-            <>
-              Continue <span aria-hidden>→</span>
-            </>
-          )}
-        </button>
-      </form>
-
-        <p className="mt-6 text-[11px] text-slate-400">
-          Don't have a code yet? Request one for any mock in the library and your teacher will send it once
-          they approve.
-        </p>
-      </div>
-
-    </div>
-
-      {!booking && <MockLibrary
-        selfId={selfId}
-        fullMockSets={fullMockSets}
-        loading={availableLoading}
-        statusForSet={statusForSet}
-        unfinishedSetIds={unfinished.map((u) => u.set.id)}
-        requestingSetId={requestingSetId}
-        requestError={requestError}
-        onRequest={requestAccess}
-        onUseCode={(value) => {
-          setCode(value)
-          const input = document.getElementById('mock-access-code')
-          input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          input?.focus({ preventScroll: true })
-        }}
-        onContinue={(setId) => continueSitting(unfinished.find((u) => u.set.id === setId)?.set)}
-      />}
-    </div>
+  const codeCard = (
+        <section className={CARD}>
+          <h3 className="font-brand text-[18px] font-semibold text-paper">I have a code</h3>
+          <p className="mt-1 text-sm font-semibold text-mist">Type your full name and the code from your teacher. The exam takes about 3 hours without breaks.</p>
+          <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
+            <label className="flex flex-col gap-1.5 text-[13px] font-extrabold text-paper-dim">
+              Full name
+              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={INPUT} autoComplete="name" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[13px] font-extrabold text-paper-dim">
+              Code
+              <input type="text" id="mock-access-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="K3F-9QT" className={`${INPUT} tracking-widest`} autoComplete="off" />
+            </label>
+            {error && <p role="alert" className="text-sm font-semibold text-coral">{error}</p>}
+            <button type="submit" disabled={checking} className="focus-ring h-12 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50">
+              {checking ? 'Checking…' : 'Open my mock'}
+            </button>
+          </form>
+        </section>
   )
 
-  if (!booking) return codeScreen
+  if (booking) {
+    return (
+      <div className="flex flex-col gap-5">
+        {unfinishedCard}
+        <MockBooking selfId={selfId} onStart={setCheckedInSet} onResults={onResults} />
+        {myUnusedCodes.length > 0 && codeCard}
+      </div>
+    )
+  }
 
-  const needsCodeScreen = unfinished.length > 0 || myUnusedCodes.length > 0
   return (
-    <div className="flex flex-col gap-5">
-      <MockBooking selfId={selfId} onStart={setCheckedInSet} />
-      {needsCodeScreen && (
-        <details className="rounded-[20px] border border-line bg-panel p-5">
-          <summary className="focus-ring cursor-pointer text-sm font-extrabold text-paper">I have a code from my teacher, or a mock I did not finish</summary>
-          <div className="mt-4">{codeScreen}</div>
-        </details>
-      )}
+    // A mock that is waiting (unfinished, or a code in hand) comes first;
+    // otherwise the list of mocks does.
+    <div className="grid w-full grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={`flex flex-col gap-5 ${urgent ? 'order-first' : 'order-last'} lg:order-last`}>
+        {unfinishedCard}
+        {codeCard}
+      </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <section className="rounded-[20px] border border-line bg-panel-2 p-5">
+            <h2 className="font-brand text-[20px] font-semibold text-paper">Registration is closed now</h2>
+            <p className="mt-1 text-sm font-semibold text-paper-dim">When it opens, you choose your mock, the exam time and the Speaking time here. Until then, ask for a mock below and your teacher will send you a code.</p>
+          </section>
+          <MockLibrary
+            selfId={selfId}
+            fullMockSets={fullMockSets}
+            loading={availableLoading}
+            statusForSet={statusForSet}
+            unfinishedSetIds={unfinished.map((u) => u.set.id)}
+            requestingSetId={requestingSetId}
+            requestError={requestError}
+            onRequest={requestAccess}
+            onUseCode={(value) => {
+              setCode(value)
+              const input = document.getElementById('mock-access-code')
+              input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              input?.focus({ preventScroll: true })
+            }}
+            onContinue={(setId) => continueSitting(unfinished.find((u) => u.set.id === setId)?.set)}
+          />
+        </div>
     </div>
   )
 }

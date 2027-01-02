@@ -1,4 +1,3 @@
-import { SkillIcon } from './SkillArt'
 import SkillAudioPlayer from './SkillAudioPlayer'
 import EmptyState from './EmptyState'
 import { useEffect, useMemo, useState } from 'react'
@@ -11,18 +10,18 @@ import {
   TARGET_BANDS,
   formatTargetBand,
 } from '../lib/targetBands'
+import { dayKeyOf, shortDayOf, whenOf } from '../lib/mockBooking'
 import { downloadSpeakingSlotIcs } from '../lib/calendarEvent'
 import { estimateBandFromPercent, roundOverallBand, formatBand } from '../lib/ieltsBands'
 import { downloadScoreReport } from '../lib/generateScoreReport'
 import ThemeToggle from './ThemeToggle'
 import FrozenAttemptReview from './FrozenAttemptReview'
-import { Explanation } from './MockExplanation'
 import WritingReviewModal from './writing/WritingReviewModal'
 import SpeakingComments from './SpeakingComments'
 import ResultCoach from './ResultCoach'
 import { readSession, useSessionState, writeSession } from '../lib/sessionState'
-import { cleanPrompt } from './exam/questionGroups'
 import StudentSpeakingBooking from './booking/StudentSpeakingBooking'
+import MockResults, { CriteriaChips } from './booking/MockResults'
 
 /*
  * ================================================================
@@ -36,7 +35,7 @@ import StudentSpeakingBooking from './booking/StudentSpeakingBooking'
  *
  * Four sections along its own top nav (deliberately NOT the app's
  * usual left sidebar, to feel distinct):
- *   Overview        — average/highest reading+listening scores,
+ *   Results (overview) — average/highest reading+listening scores,
  *                     target band (editable here too), writing mock
  *                     bands/feedback from a writing examiner.
  *   Take a Test      — MockCheckIn: a real-IELTS-style candidate
@@ -58,36 +57,23 @@ import StudentSpeakingBooking from './booking/StudentSpeakingBooking'
  * ================================================================
  */
 
+// 2 January 2027: "My mock" (registration, ticket, start) comes first; every
+// band and every piece of feedback is on one Results page.
 const SECTIONS = [
-  { key: 'overview', label: 'Overview', icon: <><path d="M3 12h4l3-8 4 16 3-8h4" /></> },
-  { key: 'take-test', label: 'Take a test', icon: <><path d="M9 3h6l1 3H8z" /><rect x="5" y="5" width="14" height="16" rx="2" /><path d="m9 13 2 2 4-4" /></> },
-  { key: 'speaking', label: 'Speaking exam', icon: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></> },
+  { key: 'take-test', label: 'My mock', icon: <><path d="M9 3h6l1 3H8z" /><rect x="5" y="5" width="14" height="16" rx="2" /><path d="m9 13 2 2 4-4" /></> },
+  { key: 'overview', label: 'Results', icon: <><path d="M3 12h4l3-8 4 16 3-8h4" /></> },
+  { key: 'speaking', label: 'Speaking', icon: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></> },
   { key: 'examiners', label: 'Examiners', icon: <><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5Z" /></> },
 ]
-const SKILL_LOOK = {
-  Reading: { tint: 'rgba(29,143,156,.16)', ink: '#169a8f' },
-  Listening: { tint: 'rgba(36,86,176,.18)', ink: '#3b74d9' },
-}
-
 function pct(score, max) {
   if (!max) return 0
   return Math.round((score / max) * 100)
 }
 
-function formatSlotTime(iso) {
-  return new Date(iso).toLocaleString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function MockTestCenter({ onExit }) {
   const { profile, refreshProfile } = useAuth()
   // Remembered across a refresh — see lib/sessionState.js.
-  const [section, setSection] = useSessionState(`ielts:${profile?.id}:mockCenter:section`, 'overview')
+  const [section, setSection] = useSessionState(`ielts:${profile?.id}:mockCenter:section`, 'take-test')
 
   const [attempts, setAttempts] = useState([])
   const [examsById, setExamsById] = useState({})
@@ -103,16 +89,6 @@ export default function MockTestCenter({ onExit }) {
   const [targetSaving, setTargetSaving] = useState(false)
   const [reportGenerating, setReportGenerating] = useState(false)
   const [reportError, setReportError] = useState('')
-
-  // Per-question mistake breakdown ("mountin → mountain"), added
-  // 2026-09-26 once mock_answers' real columns were confirmed
-  // (student_answer, is_correct). Fetched on demand per attempt via the
-  // get_mock_answer_breakdown() RPC (migration_50) — that function itself
-  // enforces the release gate (a student can only ever pull this for
-  // their own attempt, and only once released_at is set), so there's
-  // nothing more to check client-side here.
-  const [openBreakdownId, setOpenBreakdownId] = useState(null)
-  const [breakdowns, setBreakdowns] = useState({})
 
   // Frozen real-interface review — see FrozenAttemptReview.jsx. A
   // separate full-screen replay from the inline mistake-breakdown list
@@ -229,24 +205,6 @@ export default function MockTestCenter({ onExit }) {
     }
   }, [examActive])
 
-  const toggleBreakdown = async (attemptId) => {
-    if (openBreakdownId === attemptId) {
-      setOpenBreakdownId(null)
-      return
-    }
-    setOpenBreakdownId(attemptId)
-    if (breakdowns[attemptId]) return
-
-    setBreakdowns((prev) => ({ ...prev, [attemptId]: { loading: true, error: '', rows: null } }))
-    const { data, error } = await supabase.rpc('get_mock_answer_breakdown', {
-      p_attempt_id: attemptId,
-    })
-    setBreakdowns((prev) => ({
-      ...prev,
-      [attemptId]: { loading: false, error: error?.message || '', rows: data || [] },
-    }))
-  }
-
   useEffect(() => {
     if (!profile?.id) return
 
@@ -350,23 +308,6 @@ export default function MockTestCenter({ onExit }) {
     load()
   }, [profile?.id])
 
-  const stats = useMemo(() => {
-    const byModule = { reading: [], listening: [] }
-
-    attempts.forEach((a) => {
-      const exam = examsById[a.exam_id]
-      if (!exam || !byModule[exam.module]) return
-      byModule[exam.module].push(pct(a.score, a.max_score))
-    })
-
-    const summarize = (arr) =>
-      arr.length === 0
-        ? null
-        : { average: Math.round(arr.reduce((s, v) => s + v, 0) / arr.length), highest: Math.max(...arr), count: arr.length }
-
-    return { reading: summarize(byModule.reading), listening: summarize(byModule.listening) }
-  }, [attempts, examsById])
-
   // Every released Reading/Listening attempt, newest first, with its
   // module/title attached — the list this screen shows under the
   // aggregate ScoreCards, each with a "View mistakes" toggle.
@@ -376,19 +317,6 @@ export default function MockTestCenter({ onExit }) {
       .filter((a) => a.module)
       .sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at))
   }, [attempts, examsById])
-
-  // Per-part scores (2026-11-23): load each released attempt's breakdown as
-  // soon as the list shows, so "Part 1 8/10" can appear without opening it.
-  useEffect(() => {
-    attemptsWithModule.forEach((a) => {
-      if (!a.released_at || breakdowns[a.id]) return
-      setBreakdowns((prev) => (prev[a.id] ? prev : { ...prev, [a.id]: { loading: true, error: '', rows: null } }))
-      supabase.rpc('get_mock_answer_breakdown', { p_attempt_id: a.id }).then(({ data, error }) => {
-        setBreakdowns((prev) => ({ ...prev, [a.id]: { loading: false, error: error?.message || '', rows: data || [] } }))
-      })
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attemptsWithModule])
 
   // "Just like a real exam" results, added 2026-09-26: one band per
   // skill plus a combined overall band, using whichever data is already
@@ -606,7 +534,7 @@ export default function MockTestCenter({ onExit }) {
             onClick={onExit}
             className="focus-ring shrink-0 rounded-[14px] bg-[#e6a33a] px-4 py-2.5 text-[14px] font-bold text-[#17213a] shadow-sm transition hover:brightness-105"
           >
-            ← Exit to dashboard
+            ← Exit<span className="hidden sm:inline"> to dashboard</span>
           </button>
         </div>
       </header>
@@ -619,13 +547,13 @@ export default function MockTestCenter({ onExit }) {
               type="button"
               onClick={() => setSection(s.key)}
               aria-current={section === s.key ? 'page' : undefined}
-              className={`focus-ring flex shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-4 py-2.5 text-[14px] font-bold transition-colors ${
+              className={`focus-ring flex shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-2.5 py-2.5 text-[13px] sm:px-4 sm:text-[14px] font-bold transition-colors ${
                 section === s.key
                   ? 'bg-[#e6a33a] text-[#17213a] shadow-sm'
                   : 'text-mist hover:bg-panel-2 hover:text-paper'
               }`}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{s.icon}</svg>
+              <svg className="hidden sm:block" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{s.icon}</svg>
               {s.label}
             </button>
           ))}
@@ -639,21 +567,32 @@ export default function MockTestCenter({ onExit }) {
 
           {!loading && section === 'overview' && (
             <div className="space-y-6">
-              {/* Results in skill colours with a band gauge each (2026-10-06). */}
-              <div className="rounded-[20px] border border-line bg-panel p-5">
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+              <section className="rounded-[20px] border border-line bg-panel p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-[13px] font-bold text-mist">Your results</p>
-                    <p className="text-[22px] font-extrabold tracking-tight text-paper">
-                      {resultBands.overall != null ? `Overall band ${formatBand(resultBands.overall)}` : 'No bands released yet'}
+                    <h2 className="font-brand text-[20px] font-semibold text-paper">
+                      {resultBands.overall != null ? `Overall band ${formatBand(resultBands.overall)}` : 'No bands yet'}
+                    </h2>
+                    <p className="mt-0.5 text-sm font-semibold text-mist">
+                      {resultBands.availableCount === 0
+                        ? 'Your bands appear here when your teacher releases them.'
+                        : resultBands.availableCount < 4
+                          ? `From your newest result in ${resultBands.availableCount} of 4 skills.`
+                          : 'From your newest result in each skill.'}
                     </p>
                   </div>
-                  {profile?.target_band != null && (
-                    <p className="text-xs text-mist">
-                      Target <b className="font-semibold text-paper">{formatTargetBand(profile.target_band)}</b>
-                    </p>
+                  {resultBands.availableCount > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => handleDownloadReport('png')} disabled={reportGenerating} className="focus-ring inline-flex h-11 items-center rounded-[14px] px-4 text-sm font-extrabold disabled:opacity-50 border border-line text-paper hover:bg-panel-2">
+                        Save as image
+                      </button>
+                      <button type="button" onClick={() => handleDownloadReport('pdf')} disabled={reportGenerating} className="focus-ring inline-flex h-11 items-center rounded-[14px] px-4 text-sm font-extrabold disabled:opacity-50 bg-saffron text-[#17213a] hover:brightness-105">
+                        {reportGenerating ? 'Making it…' : 'Score report (PDF)'}
+                      </button>
+                    </div>
                   )}
                 </div>
+                {reportError && <p className="mb-3 text-sm font-semibold text-coral">{reportError}</p>}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
                     { key: 'listening', label: 'Listening', band: resultBands.listening },
@@ -664,182 +603,10 @@ export default function MockTestCenter({ onExit }) {
                     <BandGauge key={s.key} skill={s.key} label={s.label} band={s.band} target={profile?.target_band} />
                   ))}
                 </div>
-                {resultBands.availableCount > 0 && resultBands.availableCount < 4 && (
-                  <p className="text-xs text-mist mt-3">
-                    Overall is based on {resultBands.availableCount} of 4 skills — the rest haven't
-                    been released yet.
-                  </p>
-                )}
-                {resultBands.availableCount === 0 && (
-                  <p className="text-xs text-mist mt-3">
-                    Nothing released yet — your bands will appear here as soon as your teacher
-                    confirms them.
-                  </p>
-                )}
-              </div>
-
-              {/* What to work on next (2026-10-16) — from released results only. */}
-              <ResultCoach
-                bands={resultBands}
-                target={profile?.target_band}
-                listeningId={latestAttemptByModule.listening?.id}
-                readingId={latestAttemptByModule.reading?.id}
-                writingId={latestWritingReview?.id}
-                speakingId={latestSpeakingSlot?.id}
-              />
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <ScoreCard
-                  label="Reading"
-                  stats={stats.reading}
-                  onStart={() => setSection('take-test')}
-                />
-                <ScoreCard
-                  label="Listening"
-                  stats={stats.listening}
-                  onStart={() => setSection('take-test')}
-                />
-              </div>
-
-              {attemptsWithModule.length > 0 && (
-                <div className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="mb-3 text-[17px] font-extrabold text-paper">
-                    Your attempts
-                  </p>
-                  <div className="space-y-2.5">
-                    {attemptsWithModule.map((a) => {
-                      const isOpen = openBreakdownId === a.id
-                      const bd = breakdowns[a.id]
-                      const mistakes = bd?.rows ? bd.rows.filter((r) => r.is_correct === false) : null
-
-                      return (
-                        <div key={a.id} className="rounded-xl border border-line bg-panel-2 p-3.5">
-                          <div className="flex items-center justify-between gap-3 text-sm">
-                            <span className="text-paper capitalize">
-                              {a.module} · {a.examTitle}
-                            </span>
-                            <span className="text-paper-dim font-mono text-xs">
-                              {a.score}/{a.max_score} ({pct(a.score, a.max_score)}%) ·{' '}
-                              {new Date(a.submitted_at).toLocaleDateString()}
-                            </span>
-                          </div>
-
-                          <PartScores rows={bd?.rows} />
-
-                          <div className="flex items-center gap-3 mt-2">
-                            <button
-                              type="button"
-                              onClick={() => toggleBreakdown(a.id)}
-                              className="focus-ring text-xs text-brass hover:text-brass-dim"
-                            >
-                              {isOpen ? 'Hide mistakes ▲' : 'View mistakes ▼'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setReviewingAttempt(a)}
-                              className="focus-ring text-xs text-brass hover:text-brass-dim"
-                              title="Open a full-screen, read-only replay styled like the actual exam screen"
-                            >
-                              🖥 Review in exam view
-                            </button>
-                          </div>
-
-                          {isOpen && (
-                            <div className="mt-2.5">
-                              {bd?.loading && <p className="text-xs text-mist">Loading…</p>}
-                              {bd?.error && <p className="text-xs text-coral">{bd.error}</p>}
-                              {mistakes && mistakes.length === 0 && (
-                                <p className="text-xs text-sage">
-                                  No mistakes — every question was answered correctly.
-                                </p>
-                              )}
-                              {mistakes && mistakes.length > 0 && (
-                                <div className="space-y-1.5">
-                                  {mistakes.map((r) => (
-                                    <div key={r.question_id} className="rounded-lg bg-panel px-3 py-2 text-xs">
-                                      {r.section_title && (
-                                        <p className="text-[10px] uppercase tracking-wide text-paper-dim font-mono mb-1">
-                                          {r.section_title}
-                                        </p>
-                                      )}
-                                      <p className="text-paper-dim">{cleanPrompt(r.prompt)}</p>
-                                      <p className="mt-1">
-                                        <span className="text-coral">{r.student_answer || '(no answer)'}</span>
-                                        <span className="text-mist mx-1.5">→</span>
-                                        <span className="text-sage">{r.correct_answer}</span>
-                                        {r.accepted_answers?.length > 0 && (
-                                          <span className="text-mist"> (also: {r.accepted_answers.join(', ')})</span>
-                                        )}
-                                      </p>
-                                      <Explanation en={r.explanation_en} uz={r.explanation_uz} ru={r.explanation_ru} />
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {hasAnyHistory && (
-                <div className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="mb-3 text-[17px] font-extrabold text-paper">
-                    Score history
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <BandTrendCard label="Listening" history={bandHistory.listening} />
-                    <BandTrendCard label="Reading" history={bandHistory.reading} />
-                    <BandTrendCard label="Writing" history={bandHistory.writing} />
-                    <BandTrendCard label="Speaking" history={bandHistory.speaking} />
-                  </div>
-                </div>
-              )}
-
-              <div className="rounded-[20px] border border-line bg-panel p-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#e6a33a]/15 text-[#e6a33a]" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
-                  </span>
-                  <div className="min-w-0">
-                  <p className="text-[17px] font-extrabold text-paper">
-                    Score report
-                  </p>
-                  <p className="text-sm text-mist mt-1">
-                    Download your results as a report form (PDF), or save it as an image to share.
-                  </p>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadReport('png')}
-                      disabled={reportGenerating}
-                      className="focus-ring rounded-[14px] border border-line text-sm font-bold px-4 py-2.5 hover:bg-panel-2 transition-colors disabled:opacity-50"
-                    >
-                      Save as image
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadReport('pdf')}
-                      disabled={reportGenerating}
-                      className="focus-ring rounded-[14px] bg-[#e6a33a] text-[#17213a] text-sm font-bold px-4 py-2.5 shadow-sm hover:bg-brass-dim transition-colors disabled:opacity-50"
-                    >
-                      {reportGenerating ? 'Generating…' : 'Download score report'}
-                    </button>
-                  </div>
-                  {reportError && <p className="text-coral text-xs mt-2 max-w-xs">{reportError}</p>}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-line bg-panel p-5">
-                <p className="text-[17px] font-extrabold text-paper">
-                  Target band
-                </p>
+                <details className="mt-4">
+                  <summary className="focus-ring inline-block cursor-pointer rounded-lg text-sm font-extrabold text-brass">
+                    {profile?.target_band != null ? `My target is ${formatTargetBand(profile.target_band)}. Change it` : 'Choose my target band'}
+                  </summary>
                 <div className="grid grid-cols-5 gap-1.5 mt-2.5 max-w-md">
                   {TARGET_BANDS.map((band) => (
                     <button
@@ -860,60 +627,44 @@ export default function MockTestCenter({ onExit }) {
                     </button>
                   ))}
                 </div>
-              </div>
+                </details>
+              </section>
 
-              <div className="rounded-[20px] border border-line bg-panel p-5">
-                <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Writing mock feedback</h3>
+              <MockResults
+                selfId={profile.id}
+                attempts={attemptsWithModule}
+                writingReviews={writingReviews}
+                slots={slots}
+                onReview={setReviewingAttempt}
+                onEssay={setEssayReviewId}
+                onSpeaking={() => setSection('speaking')}
+                onRegister={() => setSection('take-test')}
+              />
 
-                {writingReviews.length === 0 ? (
-                  <p className="rounded-[14px] bg-panel-2 px-4 py-3 text-sm font-semibold text-mist">No writing mocks marked yet.</p>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {writingReviews.map((review) => (
-                      <div key={review.id} className="flex flex-col gap-3 rounded-[20px] bg-writing-tint/60 p-4">
-                        <div className="flex items-center gap-3">
-                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-panel text-writing" aria-hidden="true">
-                            <SkillIcon skill="writing" className="h-5 w-5" />
-                          </span>
-                          <p className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-paper">{review.examTitle}</p>
-                          {review.released_at != null ? (
-                            <span className="grid min-w-[60px] place-items-center rounded-2xl bg-panel px-3 py-1.5 text-center">
-                              <span className="font-brand text-[20px] font-semibold leading-none text-writing">{review.examiner_band ?? '—'}</span>
-                              <span className="text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">band</span>
-                            </span>
-                          ) : (
-                            <span className="rounded-xl bg-panel px-2.5 py-1 text-xs font-extrabold text-mist">Waiting for release</span>
-                          )}
-                        </div>
-                        {review.released_at != null ? (
-                          <>
-                            <CriteriaChips
-                              items={[
-                                ['Task response', review.ta_band],
-                                ['Coherence & cohesion', review.cc_band],
-                                ['Lexical resource', review.lr_band],
-                                ['Grammar & accuracy', review.gra_band],
-                              ]}
-                            />
-                            {review.examiner_feedback && (
-                              <p className="whitespace-pre-wrap rounded-[14px] bg-panel px-4 py-3 text-sm leading-6 text-paper">{review.examiner_feedback}</p>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setEssayReviewId(review.id)}
-                              className="focus-ring h-11 self-start rounded-[14px] bg-writing px-4 text-sm font-extrabold text-white transition hover:brightness-110"
-                            >
-                              See your essay with comments
-                            </button>
-                          </>
-                        ) : (
-                          <p className="text-sm font-semibold text-paper-dim">Marked — your teacher will release your result soon.</p>
-                        )}
-                      </div>
-                    ))}
+              {/* What to work on next (2026-10-16) — from released results only. */}
+              <ResultCoach
+                bands={resultBands}
+                target={profile?.target_band}
+                listeningId={latestAttemptByModule.listening?.id}
+                readingId={latestAttemptByModule.reading?.id}
+                writingId={latestWritingReview?.id}
+                speakingId={latestSpeakingSlot?.id}
+              />
+
+              {hasAnyHistory && (
+                <div className="rounded-2xl border border-line bg-panel p-5">
+                  <p className="mb-3 text-[17px] font-extrabold text-paper">
+                    Score history
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <BandTrendCard label="Listening" history={bandHistory.listening} />
+                    <BandTrendCard label="Reading" history={bandHistory.reading} />
+                    <BandTrendCard label="Writing" history={bandHistory.writing} />
+                    <BandTrendCard label="Speaking" history={bandHistory.speaking} />
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+
             </div>
           )}
 
@@ -922,21 +673,15 @@ export default function MockTestCenter({ onExit }) {
             // every attempt now needs a teacher-issued code first, real
             // IELTS candidate check-in style. MockCheckIn renders
             // <FullMockRunner> itself once a code checks out.
-            <MockCheckIn selfId={profile.id} checkedInSet={checkedInSet} onCheckedInSetChange={setCheckedInSet} />
+            <MockCheckIn selfId={profile.id} checkedInSet={checkedInSet} onCheckedInSetChange={setCheckedInSet} onResults={() => setSection('overview')} />
           )}
 
           {!loading && section === 'speaking' && (
             <div className="flex flex-col gap-4">
-              <StudentSpeakingBooking
-                selfId={profile.id}
-                hasUpcomingSlot={Boolean(upcomingSlot && new Date(upcomingSlot.scheduled_at) > new Date())}
-                onChanged={refreshSlots}
-              />
               {slots.length === 0 ? (
-                <EmptyState icon="people" title="No speaking exam booked yet" text="Pick a free time above, or message an examiner." />
+                <EmptyState icon="people" title="No Speaking exam yet" text="When you register for a mock, you choose its Speaking time there." />
               ) : (
-                slots.map((slot) => {
-                  const d = new Date(slot.scheduled_at)
+                [...slots].sort((a, b) => (b.status === 'scheduled') - (a.status === 'scheduled')).map((slot) => {
                   const statusCls =
                     slot.status === 'scheduled' ? 'bg-speaking-tint text-speaking'
                       : slot.status === 'completed' ? 'bg-reading-tint text-reading'
@@ -947,12 +692,12 @@ export default function MockTestCenter({ onExit }) {
                       <div className="flex items-center gap-4">
                         <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-speaking text-white">
                           <span className="text-center leading-none">
-                            <span className="block font-brand text-[22px] font-bold">{d.getDate()}</span>
-                            <span className="block text-[11px] font-extrabold uppercase">{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+                            <span className="block font-brand text-[22px] font-bold">{Number(dayKeyOf(slot.scheduled_at).slice(8))}</span>
+                            <span className="block text-[11px] font-extrabold uppercase">{shortDayOf(slot.scheduled_at).split(' ').pop()}</span>
                           </span>
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="font-brand text-[18px] font-semibold text-paper">{formatSlotTime(slot.scheduled_at)}</p>
+                          <p className="font-brand text-[18px] font-semibold text-paper">{whenOf(slot.scheduled_at)}</p>
                           <p className="text-[13px] font-bold text-mist">IELTS Speaking mock · {slot.duration_minutes} minutes</p>
                         </div>
                         <span className={`rounded-xl px-2.5 py-1 text-xs font-extrabold ${statusCls}`}>{statusLabel}</span>
@@ -1025,6 +770,12 @@ export default function MockTestCenter({ onExit }) {
                   )
                 })
               )}
+              <p className="mt-2 text-sm font-semibold text-paper-dim">A full mock already includes Speaking. Book here only if you want a separate Speaking session.</p>
+              <StudentSpeakingBooking
+                selfId={profile.id}
+                hasUpcomingSlot={Boolean(upcomingSlot && new Date(upcomingSlot.scheduled_at) > new Date())}
+                onChanged={refreshSlots}
+              />
             </div>
           )}
 
@@ -1185,88 +936,6 @@ function BandGauge({ skill, label, band, target }) {
         </text>
       </svg>
       <p className={`text-xs font-semibold ${tone.text}`}>{label}</p>
-    </div>
-  )
-}
-
-// Criteria marks an examiner gave (2026-11-23): four small tiles, shown only
-// when at least one mark exists. Used for Writing and Speaking once released.
-function CriteriaChips({ items }) {
-  const shown = items.filter(([, v]) => v != null && v !== '')
-  if (shown.length === 0) return null
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {shown.map(([label, value]) => (
-        <div key={label} className="rounded-[14px] bg-panel px-3 py-2.5 text-center">
-          <p className="font-brand text-[20px] font-semibold leading-none text-paper">{formatBand(Number(value))}</p>
-          <p className="mt-1.5 text-[11px] font-extrabold leading-tight text-paper-dim">{label}</p>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// Score of each part (Listening Parts 1–4, Reading passages) from the
-// answer breakdown of a released attempt.
-function PartScores({ rows }) {
-  if (!rows || rows.length === 0) return null
-  const parts = []
-  rows.forEach((r) => {
-    const title = r.section_title || 'Questions'
-    let p = parts.find((x) => x.title === title)
-    if (!p) parts.push((p = { title, right: 0, total: 0 }))
-    p.total += 1
-    if (r.is_correct) p.right += 1
-  })
-  if (parts.length < 2) return null
-  return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      {parts.map((p) => (
-        <span key={p.title} className="rounded-lg bg-panel px-2.5 py-1 text-[11px] font-extrabold text-paper-dim">
-          {p.title} <span className="text-paper">{p.right}/{p.total}</span>
-        </span>
-      ))}
-    </div>
-  )
-}
-
-function ScoreCard({ label, stats, onStart }) {
-  const look = SKILL_LOOK[label] || SKILL_LOOK.Reading
-  return (
-    <div className="rounded-[20px] border border-line bg-panel p-5">
-      <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-[12px]" style={{ background: look.tint, color: look.ink }} aria-hidden="true">
-          {label === 'Listening'
-            ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" /></svg>
-            : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></svg>}
-        </span>
-        <p className="text-[17px] font-extrabold text-paper">{label}</p>
-      </div>
-      {stats ? (
-        <div className="mt-2 flex items-end gap-6">
-          <div>
-            <p className="font-display text-3xl text-brass">{stats.average}%</p>
-            <p className="text-xs text-mist mt-0.5">Average</p>
-          </div>
-          <div>
-            <p className="font-display text-3xl text-paper">{stats.highest}%</p>
-            <p className="text-xs text-mist mt-0.5">Highest</p>
-          </div>
-          <div>
-            <p className="font-display text-3xl text-paper">{stats.count}</p>
-            <p className="text-xs text-mist mt-0.5">Attempts</p>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px] text-mist">You have not taken a {label} mock yet.</p>
-          {onStart && (
-            <button type="button" onClick={onStart} className="focus-ring rounded-[12px] px-3.5 py-2 text-[13px] font-bold" style={{ background: look.tint, color: look.ink }}>
-              Take a {label} test
-            </button>
-          )}
-        </div>
-      )}
     </div>
   )
 }

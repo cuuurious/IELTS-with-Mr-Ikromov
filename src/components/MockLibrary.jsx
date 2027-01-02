@@ -136,11 +136,11 @@ export default function MockLibrary({
   const doneCount = cards.filter((c) => c.finished).length
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+    <div className="rounded-2xl border border-line bg-panel p-6 text-paper shadow-sm sm:p-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-xl font-bold">Mock library</h3>
-          <p className="mt-1 text-sm text-slate-500">
+          <h3 className="font-brand text-[18px] font-semibold">All mocks</h3>
+          <p className="mt-1 text-sm text-mist">
             {fullMockSets.length} {fullMockSets.length === 1 ? 'mock' : 'mocks'} · you’ve taken {doneCount}
           </p>
         </div>
@@ -150,11 +150,11 @@ export default function MockLibrary({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by name"
           aria-label="Search mocks"
-          className="h-10 w-full rounded-lg border border-slate-300 px-3.5 text-sm placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 sm:w-64"
+          className="h-10 w-full rounded-[12px] border border-line bg-panel-2 px-3.5 text-sm placeholder:text-mist focus-ring sm:w-64"
         />
       </div>
 
-      <div role="group" aria-label="Filter mocks" className="mt-4 inline-flex rounded-lg border border-slate-200 p-1">
+      <div role="group" aria-label="Filter mocks" className="mt-4 inline-flex rounded-lg border border-line p-1">
         {[
           ['all', 'All'],
           ['todo', 'Not taken yet'],
@@ -166,7 +166,7 @@ export default function MockLibrary({
             onClick={() => setFilter(key)}
             aria-pressed={filter === key}
             className={`h-8 rounded-md px-3 text-sm transition-colors ${
-              filter === key ? 'bg-slate-900 font-medium text-white' : 'text-slate-600 hover:text-slate-900'
+              filter === key ? 'bg-brass font-medium text-onbrass' : 'text-paper-dim hover:text-paper'
             }`}
           >
             {label}
@@ -175,51 +175,51 @@ export default function MockLibrary({
       </div>
 
       {coins && coins.price > 0 && (
-        <p className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-lg bg-saffron/20 px-3 py-2 text-sm text-paper">
           <span className="font-semibold">A request costs {coins.price} IkroCoins</span>
           <span>· you have {coins.balance}. IkroCoins come back if it isn't approved.</span>
         </p>
       )}
 
-      {requestError && <p className="mt-3 text-sm text-red-600">{withCoinName(requestError)}</p>}
+      {requestError && <p className="mt-3 text-sm text-coral">{withCoinName(requestError)}</p>}
 
       {loading || !details ? (
-        <p className="mt-5 text-sm text-slate-400">Loading mocks…</p>
+        <p className="mt-5 text-sm text-mist">Loading mocks…</p>
       ) : fullMockSets.length === 0 ? (
-        <p className="mt-5 text-sm text-slate-400">Nothing published yet — check back later.</p>
+        <p className="mt-5 text-sm text-mist">No mocks are open yet.</p>
       ) : visible.length === 0 ? (
-        <p className="mt-5 text-sm text-slate-400">No mocks match that.</p>
+        <p className="mt-5 text-sm text-mist">No mocks match that.</p>
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {visible.map(({ set, finished, bands, inProgress }) => {
             const status = statusForSet(set.id)
             return (
-              <article key={set.id} className="flex flex-col gap-4 rounded-xl border border-slate-200 p-5">
+              <article key={set.id} className="flex flex-col gap-4 rounded-xl border border-line p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h4 className="text-[17px] font-semibold leading-snug">{set.title}</h4>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-mist">
                       Added {new Date(set.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </p>
                   </div>
                   {inProgress ? (
-                    <span className="shrink-0 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">In progress</span>
+                    <span className="shrink-0 rounded-md bg-saffron/20 px-2 py-1 text-xs font-semibold text-paper">In progress</span>
                   ) : finished ? (
-                    <span className="shrink-0 rounded-md bg-slate-900 px-2 py-1 text-xs font-semibold text-white">Done before</span>
+                    <span className="shrink-0 rounded-md bg-brass px-2 py-1 text-xs font-semibold text-onbrass">Done before</span>
                   ) : (
-                    <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">New for you</span>
+                    <span className="shrink-0 rounded-md bg-panel-2 px-2 py-1 text-xs font-semibold text-paper-dim">New for you</span>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-paper-dim">
                   {set.listening_exam_id && <span className="inline-flex items-center gap-1.5"><SkillIcon skill="listening" className="h-4 w-4" />Listening</span>}
                   {set.reading_exam_id && <span className="inline-flex items-center gap-1.5"><SkillIcon skill="reading" className="h-4 w-4" />Reading</span>}
                   {set.writing_exam_id && <span className="inline-flex items-center gap-1.5"><SkillIcon skill="writing" className="h-4 w-4" />Writing</span>}
                 </div>
 
                 {finished && (
-                  <div className="rounded-lg bg-slate-50 px-3.5 py-2.5 text-sm">
-                    <p className="text-slate-500">
+                  <div className="rounded-lg bg-panel-2 px-3.5 py-2.5 text-sm">
+                    <p className="text-mist">
                       You took it on{' '}
                       {new Date(finished.completed_at || finished.started_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                     </p>
@@ -231,14 +231,14 @@ export default function MockLibrary({
                           ['writing', 'W'],
                         ].map(([k, short]) =>
                           bands[k] != null ? (
-                            <span key={k} className="rounded-md bg-white px-2 py-0.5 font-semibold ring-1 ring-slate-200">
+                            <span key={k} className="rounded-md bg-panel px-2 py-0.5 font-semibold ring-1 ring-line">
                               {short} {formatBand(bands[k])}
                             </span>
                           ) : null
                         )}
                       </div>
                     ) : (
-                      <p className="mt-0.5 font-medium text-slate-700">Results not released yet</p>
+                      <p className="mt-0.5 font-medium text-paper-dim">Results not released yet</p>
                     )}
                   </div>
                 )}
@@ -248,7 +248,7 @@ export default function MockLibrary({
                     <button
                       type="button"
                       onClick={() => onContinue(set.id)}
-                      className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                      className="focus-ring h-10 rounded-[12px] bg-brass px-4 text-[13px] font-extrabold text-onbrass hover:brightness-110"
                     >
                       Continue →
                     </button>
@@ -258,32 +258,32 @@ export default function MockLibrary({
                       <button
                         type="button"
                         onClick={() => onUseCode(status.code.code)}
-                        className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                        className="focus-ring h-10 rounded-[12px] bg-brass px-4 text-[13px] font-extrabold text-onbrass hover:brightness-110"
                       >
                         Use this code
                       </button>
                     </>
                   ) : status.kind === 'pending' ? (
-                    <span className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-                      Requested — waiting on your teacher
+                    <span className="rounded-xl border border-line bg-saffron/20 px-3 py-1.5 text-xs font-semibold text-paper">
+                      Asked. Waiting for your teacher
                     </span>
                   ) : (
                     <>
-                      {status.kind === 'rejected' && <span className="text-xs text-slate-400">Not approved last time —</span>}
+                      {status.kind === 'rejected' && <span className="text-xs text-mist">Not approved last time</span>}
                       <button
                         type="button"
                         onClick={() => onRequest(set.id)}
                         disabled={requestingSetId === set.id || (coins && coins.price > 0 && coins.balance < coins.price)}
                         title={coins && coins.price > 0 && coins.balance < coins.price ? `You need ${coins.price - coins.balance} more IkroCoins` : ''}
-                        className="rounded-xl border border-slate-900 px-4 py-2 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="focus-ring h-10 rounded-[12px] border border-brass px-4 text-[13px] font-extrabold text-brass transition-colors hover:bg-brass hover:text-onbrass disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {requestingSetId === set.id
-                          ? 'Requesting…'
+                          ? 'Sending…'
                           : status.kind === 'rejected'
-                            ? 'Request again'
+                            ? 'Ask again'
                             : finished
-                              ? 'Request a retake'
-                              : 'Request access'}
+                              ? 'Ask to take it again'
+                              : 'Ask for this mock'}
                         {coins && coins.price > 0 && requestingSetId !== set.id ? ` · ${coins.price} IkroCoins` : ''}
                       </button>
                     </>

@@ -111,29 +111,29 @@ export default function FoundationCoursePage({ user, profile }) {
   return (
     <div className="flex flex-col gap-5 pb-16">
       {pref && B && path && path.length > 0 && tab !== 'progress' ? (
-        /* Header as in design picture 01: big title, one greeting line, stats on the right (29 Dec 2026). */
+        /* 2 Jan 2027 (Jasur: too much text here): title, one main button, three short ones, the pet with its name, two numbers. */
         <section className="registan-band flex flex-col gap-4 rounded-[28px] px-5 py-6 text-white sm:flex-row sm:items-center sm:px-8 sm:py-7">
           <div className="min-w-0 flex-1">
             <h1 className="font-brand text-[26px] font-semibold leading-tight text-white sm:text-[34px]">Foundation course</h1>
-            <p className="mt-1.5 text-[15px] font-bold text-white/90 sm:text-[16px]">
-              Hi, {first}! Your {B.animal}, {B.name}, is waiting on Lesson {mapToday}. Tap a lesson to open it.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {tab !== 'map' && <BackButton onDark onClick={() => setTab('map')}>Back to the map</BackButton>}
               {/* 30 Dec (Jasur could not find the lessons): today's lesson opens from the top, the map is below. */}
               <button type="button" onClick={() => setWinLesson(mapToday)} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron">Open Lesson {mapToday}</button>
-              <button type="button" onClick={() => document.getElementById('fc-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">All 36 lessons</button>
-              {clothes && <button type="button" onClick={() => setShop(true)} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">Clothes for {B.name}</button>}
-              <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-11 rounded-[14px] px-4 text-[14px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>My progress and ranking</button>
-              <PetName pet={pref.buddy} petName={pref.pet_name || ''} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} />
+              <button type="button" onClick={() => document.getElementById('fc-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">All lessons</button>
+              {clothes && <button type="button" onClick={() => setShop(true)} className="focus-ring h-11 rounded-[14px] border border-white/50 px-4 text-[14px] font-extrabold text-white hover:bg-white/15">Clothes</button>}
+              <button type="button" onClick={() => setTab('progress')} className={`focus-ring h-11 rounded-[14px] px-4 text-[14px] font-extrabold ${tab === 'progress' ? 'bg-white text-[#1d3f8f]' : 'border border-white/50 text-white hover:bg-white/15'}`}>Progress</button>
               {shop && <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />}
             </div>
           </div>
           {/* 30 Dec (Jasur): the buddy greets the student at the top, not only on the map. */}
-          <PetPic pet={pref.buddy} label={B.name} className="order-first -mb-2 h-[120px] w-[120px] shrink-0 self-center sm:order-none sm:mb-0 sm:h-[150px] sm:w-[150px]" />
+          {/* 2 Jan 2027 (Jasur): the pet's name must be easy to see, so it stands on a white tag under the pet. */}
+          <div className="order-first flex shrink-0 flex-col items-center self-center sm:order-none">
+            <PetPic pet={pref.buddy} className="h-[130px] w-[130px] sm:h-[150px] sm:w-[150px]" />
+            <PetName pet={pref.buddy} petName={pref.pet_name || ''} onRename={(n) => setPref((p) => ({ ...(p || {}), pet_name: n }))} />
+          </div>
           <div className="flex gap-2 sm:self-start">
-            <div className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5"><b className="block font-brand text-[22px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons finished</span></div>
-            <button type="button" onClick={() => setTab('progress')} className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5 text-left hover:bg-[#0b2a6b]/60"><b className="block font-brand text-[22px] font-semibold leading-tight">{stars.toLocaleString('en-US')}</b><span className="text-[12px] font-bold text-white/85">stars (points)</span></button>
+            <div className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5"><b className="block font-brand text-[22px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons</span></div>
+            <button type="button" onClick={() => setTab('progress')} className="focus-ring rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5 text-left text-white hover:bg-[#0b2a6b]/60"><b className="block font-brand text-[22px] font-semibold leading-tight">{stars.toLocaleString('en-US')}</b><span className="text-[12px] font-bold text-white/85">stars</span></button>
           </div>
         </section>
       ) : pref && B && tab === 'progress' ? null : (
@@ -162,7 +162,7 @@ export default function FoundationCoursePage({ user, profile }) {
           {error && <p className="rounded-[14px] bg-urgent-tint p-3 text-sm font-semibold">{error}</p>}
           {!path && !error && <p className="text-sm font-semibold text-mist">Loading…</p>}
           {path && path.length === 0 && <p className="rounded-[20px] border border-line p-5 text-sm font-semibold">Your Foundation course has not started yet. Your teacher will open it when your group begins.</p>}
-          {path && path.length > 0 && join > 1 && <p className="rounded-[14px] bg-listening-tint px-4 py-3 text-sm font-extrabold text-listening">You joined at Lesson {join}. Lessons 1 to {join - 1} are bonus lessons: do them any time for extra stars. Nothing is late.</p>}
+          {path && path.length > 0 && join > 1 && <p className="rounded-[14px] bg-listening-tint px-4 py-3 text-sm font-extrabold text-listening">Lessons 1 to {join - 1} are extra. Do them any time for more stars.</p>}
           {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} petName={pref.pet_name} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
         </div>
       ) : (

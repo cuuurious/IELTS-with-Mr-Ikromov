@@ -52,7 +52,7 @@ export default function PetShop({ pet, name, onClose }) {
       <div role="dialog" aria-modal="true" aria-labelledby="petshop-h" onClick={(e) => e.stopPropagation()}
         className="grid max-h-[94dvh] w-full max-w-[920px] overflow-y-auto rounded-t-[28px] bg-panel shadow-2xl sm:rounded-[28px] md:grid-cols-[300px_minmax(0,1fr)]">
         <div className="relative h-[190px] bg-cover bg-[position:50%_82%] md:h-auto md:min-h-[440px] md:bg-[length:auto_112%] md:bg-[position:46%_100%]" style={{ backgroundImage: `url(${petRoom(key)})` }}>
-          <LivingPet pet={key} dance={dance} label={`${name} ${on === 'plain' ? '' : `in the ${SUITS[on][key].toLowerCase()}`}`} className="absolute bottom-0 left-1/2 h-[200px] w-[200px] -translate-x-1/2 md:h-[350px] md:w-[300px]" />
+          <LivingPet pet={key} dance={dance} label={`${name} ${on === 'plain' ? '' : `in the ${SUITS[on][key].toLowerCase()}`}`} className="absolute bottom-0 left-1/2 h-[200px] w-[200px] -translate-x-1/2 md:bottom-[5%] md:h-[84%] md:w-full" />{/* the pet grows with the room, so it always fits its home */}
         </div>
         <div className="min-w-0 p-4 sm:p-6">
           <div className="flex items-start justify-between gap-3">

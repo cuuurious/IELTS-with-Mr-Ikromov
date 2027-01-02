@@ -469,9 +469,10 @@ export default function HowToUseGuide() {
         title="Mock Test Center"
         intro="Full mock exams in a separate, full-screen space, just like test day. Open it from Mocks in the menu."
         steps={[
-          <>Each mock needs a one-time <B>access code</B> from your teacher. Type your full name and the code to check in.</>,
-          <>Your Listening and Reading results appear in <B>Overview</B>, with a score report you can download. Writing and Speaking feedback appears there once they are marked.</>,
-          <>Your <B>speaking exam</B> time and join link show up once an examiner books you. You can message your examiners from the same place.</>,
+          <>In <B>My mock</B>, choose the mock, the main exam time and the Speaking time. Read the rules, pay by card and send the receipt. Your seat is then booked.</>,
+          <>At the booked time, press <B>Start the exam</B>. Entry closes 10 minutes after the start. There are <B>no breaks</B> between Listening, Reading and Writing.</>,
+          <>If your teacher gave you an <B>access code</B>, type it on the same page.</>,
+          <>All your bands, mistakes and feedback are in <B>Results</B>. Your Speaking time and join link are in <B>Speaking</B>.</>,
         ]}
         tip="During a mock, stay on the page: leaving the exam screen is reported to your teacher."
         warn

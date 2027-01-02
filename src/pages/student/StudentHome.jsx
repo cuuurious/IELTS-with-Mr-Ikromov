@@ -13,6 +13,7 @@ import TargetBandModal from '../../components/TargetBandModal'
 import { firstNameOf } from '../../lib/names'
 import HomeBoxes from '../../components/home/HomeBoxes'
 import TodoCard from '../../components/home/TodoCard'
+import MockHomeCard from '../../components/booking/MockHomeCard'
 import { loadPath, myPref } from '../../lib/fcourse'
 import PetPic from '../../components/pets/PetPic'
 import { todayOf } from '../../components/foundation/LessonMap'
@@ -175,48 +176,6 @@ function useLatestFeedback(studentId) {
   }, [studentId])
 
   return item
-}
-
-function useMockStatus(studentId) {
-  const [status, setStatus] = useState(null)
-
-  useEffect(() => {
-    if (!studentId) return
-    let cancelled = false
-    Promise.all([
-      supabase.from('full_mock_attempts').select('id, stage, updated_at').eq('student_id', studentId).neq('stage', 'done').limit(1),
-      supabase.from('mock_access_codes').select('id').eq('student_id', studentId).is('used_at', null).eq('revoked', false).limit(1),
-      supabase
-        .from('mock_access_requests')
-        .select('id, requested_at')
-        .eq('student_id', studentId)
-        .eq('status', 'pending')
-        .order('requested_at', { ascending: false })
-        .limit(1),
-    ])
-      .then(([open, codes, requests]) => {
-        if (cancelled) return
-        if (codes.data?.length) setStatus({ kind: 'code' })
-        else if (open.data?.length) setStatus({ kind: 'unfinished' })
-        else if (requests.data?.length) setStatus({ kind: 'pending', at: requests.data[0].requested_at })
-        else setStatus({ kind: 'none' })
-      })
-      .catch(() => {
-        if (!cancelled) setStatus({ kind: 'none' })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [studentId])
-
-  return status
-}
-
-const MOCK_STATUS = {
-  code: { title: 'Your mock code is ready', body: 'Start whenever you have three quiet hours.', action: 'Start mock', tone: 'bg-reading-tint text-reading' },
-  unfinished: { title: 'You have an unfinished mock', body: 'Pick it up where you left off.', action: 'Continue', tone: 'bg-listening-tint text-listening' },
-  pending: { title: 'Mock requested', body: 'Waiting for Mr Ikromov to send your code.', action: 'View', tone: 'bg-panel-2 text-paper' },
-  none: { title: 'Ready for a full mock?', body: 'Ask for one from the Mock Test Center.', action: 'Ask for a mock', tone: 'bg-panel-2 text-paper' },
 }
 
 // Band tiles: deep tile colours that read the same in light and dark.
@@ -424,6 +383,9 @@ export default function StudentHome({
           ) : null}
         </div>
       </section>
+
+      {/* MY MOCK: only when there is something to do (booked, to pay, open now, due soon). */}
+      <MockHomeCard studentId={profile?.id} onOpen={onOpenMockCenter} />
 
       {/* TO-DO LIST (2 Jan 2027): must do, own tasks, ideas for the week. Missed homework is in it, in red. */}
       <TodoCard

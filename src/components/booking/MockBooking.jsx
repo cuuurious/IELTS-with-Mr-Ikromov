@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { formatBand, roundOverallBand } from '../../lib/ieltsBands'
 import ExaminerPayInfo from './ExaminerPayInfo'
 import { STATUS, countdown, dayOf, groupByDay, money, shortDayOf, speakingFits, timeOf, whenOf } from '../../lib/mockBooking'
 
@@ -47,7 +46,7 @@ function Choice({ on, disabled, onClick, children }) {
   )
 }
 
-export default function MockBooking({ selfId, onStart }) {
+export default function MockBooking({ selfId, onStart, onResults }) {
   const [data, setData] = useState(null)
   const [now, setNow] = useState(Date.now())
   const [error, setError] = useState('')
@@ -67,8 +66,8 @@ export default function MockBooking({ selfId, onStart }) {
       supabase.rpc('mock_times_open'),
       supabase.from('speaking_open_slots').select('id, examiner_id, starts_at, duration_minutes, status').gte('starts_at', new Date().toISOString()).order('starts_at').limit(1000),
       supabase.from('full_mock_sets').select('id, title, is_active').order('sort_order'),
-      supabase.from('full_mock_attempts').select('id, set_id, stage, listening_attempt_id, reading_attempt_id, writing_attempt_id, started_at').eq('student_id', selfId),
-      supabase.from('mock_speaking_slots').select('id, examiner_id, scheduled_at, duration_minutes, status, meeting_link, examiner_band, released_at').eq('student_id', selfId),
+      supabase.from('full_mock_attempts').select('id, set_id, stage').eq('student_id', selfId),
+      supabase.from('mock_speaking_slots').select('id, examiner_id, scheduled_at, duration_minutes, status, meeting_link').eq('student_id', selfId),
       supabase.from('profiles').select('id, full_name, username').in('role', ['speaking_examiner', 'writing_examiner', 'teacher']),
       supabase.rpc('mock_examiners_with_card'),
       supabase.rpc('my_mock_due'),
@@ -79,21 +78,14 @@ export default function MockBooking({ selfId, onStart }) {
       return
     }
     const [st, bk, tm, sl, sets, att, sp, ex, cards, due] = res.map((r) => r.data)
-    const ids = (att || []).flatMap((a) => [a.listening_attempt_id, a.reading_attempt_id]).filter(Boolean)
-    const wids = (att || []).map((a) => a.writing_attempt_id).filter(Boolean)
     const ref = [...new Set((bk || []).map((b) => b.exam_time_id))]
-    const [lr, wr, old] = await Promise.all([
-      ids.length ? supabase.from('mock_attempts').select('id, band, released_at').in('id', ids) : { data: [] },
-      wids.length ? supabase.from('writing_mock_attempts').select('id, examiner_band, released_at').in('id', wids) : { data: [] },
-      ref.length ? supabase.from('mock_exam_times').select('id, starts_at').in('id', ref) : { data: [] },
-    ])
+    const old = ref.length ? await supabase.from('mock_exam_times').select('id, starts_at').in('id', ref) : { data: [] }
     const by = (rows, f) => Object.fromEntries((rows || []).map((r) => [r.id, f(r)]))
     setData({
       st, due,
       bookings: bk || [], times: tm || [], slots: sl || [], sets: sets || [], attempts: att || [],
       speaking: by(sp, (r) => r), examiners: by(ex, (r) => r.full_name || r.username),
       cards: new Set((cards || []).map((c) => (typeof c === 'string' ? c : Object.values(c)[0]))),
-      bands: { ...by(lr.data, (r) => (r.released_at ? r.band : null)), ...by(wr.data, (r) => (r.released_at ? r.examiner_band : null)) },
       timeById: by(old.data, (r) => r.starts_at),
     })
   }, [selfId])
@@ -398,44 +390,21 @@ export default function MockBooking({ selfId, onStart }) {
 
       {past.length > 0 && (
         <section className={CARD}>
-          <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">My mocks</h3>
-          <div className="flex flex-col gap-3">
-            {past.map((b) => {
-              const a = data.attempts.find((x) => x.id === b.full_attempt_id)
-              const sp = data.speaking[b.speaking_slot_id]
-              const bands = [
-                ['Listening', data.bands[a?.listening_attempt_id]],
-                ['Reading', data.bands[a?.reading_attempt_id]],
-                ['Writing', data.bands[a?.writing_attempt_id]],
-                ['Speaking', sp?.released_at ? sp.examiner_band : null],
-              ].map(([k, v]) => [k, v == null ? null : Number(v)])
-              const all = bands.every(([, v]) => v != null)
-              return (
-                <article key={b.id} className="rounded-[14px] bg-panel-2 p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[15px] font-extrabold text-paper">{titleOf(b.set_id)}</p>
-                    <p className="text-[13px] font-semibold text-mist">{data.timeById[b.exam_time_id] && whenOf(data.timeById[b.exam_time_id])}</p>
-                    <span className={`ml-auto rounded-xl px-2.5 py-1 text-xs font-extrabold ${STATUS[b.status].cls}`}>{STATUS[b.status].label}</span>
-                  </div>
-                  {b.status === 'finished' && (
-                    <>
-                      <dl className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
-                        {[...bands, ['Overall', all ? roundOverallBand(bands.reduce((s, [, v]) => s + v, 0) / 4) : null]].map(([k, v]) => (
-                          <div key={k} className={`rounded-xl p-2.5 text-center ${k === 'Overall' ? 'bg-brass text-onbrass' : 'bg-panel text-paper'}`}>
-                            <dt className="text-xs font-bold opacity-80">{k}</dt>
-                            <dd className="font-brand text-[20px] font-semibold">{v == null ? '…' : formatBand(v)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {!all && <p className="mt-2 text-[13px] font-semibold text-mist">The missing bands appear here when your teacher releases them.</p>}
-                    </>
-                  )}
-                  {b.status === 'finished' && b.late_minutes > 0 && <p className="mt-2 text-[13px] font-semibold text-coral">You started {b.late_minutes} min late.</p>}
-                  {b.status === 'rejected' && <p className="mt-2 text-[13px] font-semibold text-coral">The money for this receipt did not arrive. If you did pay, write to your examiner.</p>}
-                </article>
-              )
-            })}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-brand text-[18px] font-semibold text-paper">Mocks I booked before</h3>
+            {onResults && <button type="button" onClick={onResults} className={`${SIDE} !h-10`}>See my results</button>}
           </div>
+          <ul className="flex flex-col gap-2">
+            {past.slice(0, 5).map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-panel-2 px-4 py-3">
+                <span className="text-[15px] font-extrabold text-paper">{titleOf(b.set_id)}</span>
+                <span className="text-[13px] font-semibold text-mist">{data.timeById[b.exam_time_id] && whenOf(data.timeById[b.exam_time_id])}</span>
+                <span className={`ml-auto rounded-xl px-2.5 py-1 text-xs font-extrabold ${STATUS[b.status].cls}`}>{STATUS[b.status].label}</span>
+                {b.status === 'finished' && b.late_minutes > 0 && <span className="w-full text-[13px] font-semibold text-coral">You started {b.late_minutes} min late.</span>}
+                {b.status === 'rejected' && <span className="w-full text-[13px] font-semibold text-coral">The money for this receipt did not arrive. If you did pay, write to your examiner.</span>}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>
