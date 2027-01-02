@@ -6,7 +6,7 @@ import BackButton from '../BackButton'
  * FOUNDATION: My progress and ranking (29 Dec 2026, Command 8e, design picture 04).
  * Header with the student's place, podium, group ranking (top 12 + own row), My course ring,
  * stars from the last 10 lessons, skills so far and badges. Ranking counts stars EARNED
- * (spending in the Buddy corner never lowers it). Names: first name + first letter of the surname.
+ * (spending never lowers it). Names: first name + first letter of the surname.
  */
 const AV = ['#2456b0', '#13877c', '#a8550f', '#7a3fc0', '#b8304f', '#4d6b1a']
 const SK = {

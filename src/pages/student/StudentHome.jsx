@@ -338,11 +338,6 @@ function FoundationHomeCard({ onOpen }) {
         <button type="button" onClick={() => onOpen()} className="focus-ring inline-flex h-11 w-fit items-center rounded-[14px] bg-saffron px-5 text-[15px] font-extrabold text-onsaffron">
           {info?.started ? 'Open my map' : 'Open'}
         </button>
-        {info?.started && B && (
-          <button type="button" onClick={() => onOpen('corner')} className="focus-ring inline-flex h-11 w-fit items-center rounded-[14px] border-2 border-brass px-4 text-[15px] font-extrabold text-brass">
-            {B.name}'s market: feed and dress
-          </button>
-        )}
       </span>
       {B && (
         <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 h-[96px] w-[96px] sm:h-[130px] sm:w-[130px]">

@@ -9,9 +9,9 @@ import { BUDDY, buddyOf } from './Buddies'
  * The map only shows: opening a lesson still goes through the page's own buttons, so locked lessons stay locked.
  */
 export const AREAS = [
-  { m: 1, name: 'The Meadow', tint: 'rgba(42,164,94,.10)', hill: 'rgba(42,164,94,.16)', text: 'text-reading' },
-  { m: 2, name: 'The Forest', tint: 'rgba(23,150,150,.10)', hill: 'rgba(23,150,150,.17)', text: 'text-reading' },
-  { m: 3, name: 'The Hills', tint: 'rgba(124,92,200,.10)', hill: 'rgba(124,92,200,.16)', text: 'text-speaking' },
+  { m: 1, key: 'meadow', name: 'The Meadow', tint: 'rgba(42,164,94,.10)', hill: 'rgba(42,164,94,.16)', text: 'text-reading' },
+  { m: 2, key: 'forest', name: 'The Forest', tint: 'rgba(23,150,150,.10)', hill: 'rgba(23,150,150,.17)', text: 'text-reading' },
+  { m: 3, key: 'hills', name: 'The Hills', tint: 'rgba(124,92,200,.10)', hill: 'rgba(124,92,200,.16)', text: 'text-speaking' },
 ]
 const SIZE_D = { today: 120, fin: 84, late: 84, catch: 76, bonus: 66, lock: 74 }
 const SIZE_P = { today: 104, fin: 70, late: 70, catch: 66, bonus: 58, lock: 64 }
@@ -95,12 +95,12 @@ const CSS = `
 .lm-node{border:0;border-radius:9999px;display:grid;place-items:center;font-family:Unbounded,var(--font-brand,sans-serif);font-weight:700;position:relative;cursor:pointer;transition:background .5s,box-shadow .5s,transform .15s}
 .lm-node:focus-visible{outline:3px solid #e6a33a;outline-offset:4px}
 .lm-node:active{transform:translateY(2px)}
-.lm-fin{background:radial-gradient(circle at 35% 28%,#2aa45e,#13813f);color:#fff;box-shadow:0 6px 0 #0f6a37,0 12px 16px rgba(15,60,35,.25)}
-.lm-late{background:radial-gradient(circle at 35% 28%,#ffd98c,#e6a33a);color:#3d2700;box-shadow:0 6px 0 #b0760f,0 12px 16px rgba(90,55,0,.25)}
+.lm-fin{background:radial-gradient(circle at 35% 28%,#2aa45e,#13813f);color:#fff;box-shadow:0 6px 0 #0f6a37,0 0 0 4px #fff,0 6px 0 4px #fff,0 14px 16px rgba(15,60,35,.35)}
+.lm-late{background:radial-gradient(circle at 35% 28%,#ffd98c,#e6a33a);color:#3d2700;box-shadow:0 6px 0 #b0760f,0 0 0 4px #fff,0 6px 0 4px #fff,0 14px 16px rgba(90,55,0,.3)}
 .lm-today{background:radial-gradient(circle at 35% 28%,#7ea6f2,#2456b0);color:#fff;box-shadow:0 8px 0 #173f86,0 0 0 8px #fff,0 0 0 14px rgba(230,163,58,.92);animation:lm-pulse 2.2s ease-in-out infinite}
 .lm-catch{background:#fff0ec;color:#b6452c;box-shadow:0 0 0 3px #e9856c,0 5px 0 rgba(233,133,108,.45)}
-.lm-bonus{background:rgba(255,255,255,.55);color:#6b7894;border:3px dashed #aebad3}
-.lm-lock{background:#dde3ef;color:#56627a;box-shadow:0 5px 0 #bcc6d9}
+.lm-bonus{background:rgba(255,255,255,.88);color:#56627a;border:3px dashed #8d9bb8}
+.lm-lock{background:#dde3ef;color:#56627a;box-shadow:0 5px 0 #a9b5cc,0 10px 12px rgba(30,45,60,.25)}
 .lm-tick{position:absolute;right:-4px;top:-4px;width:26px;height:26px;border-radius:9999px;background:#fff;display:grid;place-items:center;box-shadow:0 2px 4px rgba(0,0,0,.15)}
 .lm-lbl{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 12px/1.2 inherit;color:#2b3752;background:rgba(255,255,255,.9);border-radius:8px;padding:3px 7px;pointer-events:none}
 .lm-sel{outline:3px solid rgba(36,86,176,.55);outline-offset:5px}
@@ -118,6 +118,16 @@ const CSS = `
 @keyframes lm-float{0%{opacity:0;translate:0 0}15%{opacity:1}100%{opacity:0;translate:0 -70px}}
 @media (prefers-reduced-motion: reduce){.lm-today,.lm-buddy img,.lm-buddy.lm-luna img,.lm-buddy.lm-rex img,.lm-buddy.lm-jump img,.lm-stars{animation:none!important}.lm-buddy{transition:none!important}}
 `
+/* The ground of one month (made in Gemini, 2 Jan 2027): one wide picture on a computer; on a phone the tall picture again and
+   again down the long band, every second one mirrored, each fading into the one above. */
+function Ground({ area, phone, width, height }) {
+  if (!phone) return <img src={`/map/${area}-wide.webp`} alt="" draggable="false" className="absolute inset-0 h-full w-full object-cover" />
+  const h = Math.round(width * 16 / 9), over = Math.round(h * 0.16), fade = `linear-gradient(transparent, #000 ${over}px)`
+  return Array.from({ length: Math.ceil((height - over) / (h - over)) }, (_, i) => (
+    <img key={i} src={`/map/${area}-tall.webp`} alt="" draggable="false" loading="lazy" className="absolute left-0 w-full max-w-none"
+      style={{ top: i * (h - over), height: h, transform: i % 2 ? 'scaleX(-1)' : undefined, maskImage: i ? fade : undefined, WebkitMaskImage: i ? fade : undefined }} />
+  ))
+}
 function Tick() {
   return <span className="lm-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#13813f" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg></span>
 }
@@ -181,9 +191,7 @@ export default function LessonMap({ path, buddy, petName, selected, onSelect, la
         <>
           {L.bands.map((b, m) => (
             <div key={m} className="absolute inset-x-0 overflow-hidden rounded-[28px]" style={{ top: b.top, height: b.height, background: AREAS[m].tint }}>
-              <div className="absolute -bottom-24 -left-16 h-64 w-[55%] rounded-[50%]" style={{ background: AREAS[m].hill }} aria-hidden="true" />
-              <div className="absolute -bottom-28 -right-10 h-72 w-[60%] rounded-[50%]" style={{ background: AREAS[m].hill }} aria-hidden="true" />
-              <span className={`absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap rounded-xl bg-panel px-3.5 py-1.5 text-[13px] font-extrabold shadow-sm ${AREAS[m].text}`}>Month {m + 1} · {AREAS[m].name} · lessons {m * 12 + 1}–{m * 12 + 12}</span>
+              <Ground area={AREAS[m].key} phone={L.phone} width={width} height={b.height} />
             </div>
           ))}
           <svg className="pointer-events-none absolute inset-0" width={width} height={L.height} aria-hidden="true">
@@ -191,6 +199,8 @@ export default function LessonMap({ path, buddy, petName, selected, onSelect, la
             <path d={smooth(pts)} fill="none" stroke="#aebad3" strokeWidth="4" strokeDasharray="1 11" strokeLinecap="round" />
             {solidTo > join && <path d={smooth(pts.slice(join - 1, solidTo))} fill="none" stroke="#15873f" strokeWidth="7" strokeLinecap="round" />}
           </svg>
+          {/* above the road, so the road never runs through the words */}
+          {L.bands.map((b, m) => <span key={`n${m}`} className={`pointer-events-none absolute left-1/2 z-[1] -translate-x-1/2 whitespace-nowrap rounded-xl bg-panel px-3.5 py-1.5 text-[13px] font-extrabold shadow-sm ${AREAS[m].text}`} style={{ top: b.top + 20 }}>Month {m + 1} · {AREAS[m].name} · lessons {m * 12 + 1}–{m * 12 + 12}</span>)}
           {path.map((l) => {
             const s = mapState(l, today)
             const size = L.sizes[s]

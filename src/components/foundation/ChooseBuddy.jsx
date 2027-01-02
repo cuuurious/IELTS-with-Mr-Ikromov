@@ -4,8 +4,8 @@ import { petRoom } from '../pets/pets'
 
 /* FOUNDATION: "Choose your buddy" (29 Dec 2026, Command 8b). Shown once, when the student has no buddy yet. */
 const CARDS = [
-  { k: 'luna', title: 'Luna the bunny', text: 'Gentle, quick and always hungry for a crunchy carrot.', tags: ['Loves carrots, fruit and sweets', 'Flower crowns, dresses, wings'] },
-  { k: 'rex', title: 'Rex the wolf', text: 'Strong, loyal and ready to train hard with you.', tags: ['Loves meat', 'Caps, sunglasses, football shirt'] },
+  { k: 'luna', title: 'Luna the bunny', text: 'Gentle, quick and always hungry for a crunchy carrot.', tags: ['Loves carrots', 'Reads with you', 'Season clothes'] },
+  { k: 'rex', title: 'Rex the wolf', text: 'Strong, loyal and ready to train hard with you.', tags: ['Loves sausages', 'Reads with you', 'Season clothes'] },
 ]
 
 export default function ChooseBuddy({ onChoose }) {
@@ -22,7 +22,7 @@ export default function ChooseBuddy({ onChoose }) {
       <section className="registan-band rounded-[28px] px-5 py-6 text-white sm:px-8">
         <p className="text-[12px] font-extrabold uppercase tracking-wider text-saffron">Welcome to the Foundation course</p>
         <h2 className="mt-1 font-brand text-[26px] font-semibold text-white sm:text-[32px]">Choose your buddy</h2>
-        <p className="mt-2 max-w-2xl text-[15px] font-semibold text-white/90">Your buddy walks the whole course with you. Finish lessons to earn stars, then feed it, dress it and watch it grow. You choose only once, so take your time.</p>
+        <p className="mt-2 max-w-2xl text-[15px] font-semibold text-white/90">Your buddy walks the whole course with you. It dances when you finish your work, and you can buy it clothes with IkroCoins. You choose only once, so take your time.</p>
       </section>
       <div className="grid gap-4 sm:grid-cols-2">
         {CARDS.map((c) => (
