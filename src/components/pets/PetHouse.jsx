@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { nameBuddy, rpc } from '../../lib/fcourse'
 import { withCoinName } from '../../lib/coinName'
+import CoinPurse from '../coins/CoinPurse'
 import { SUITS, buyClothes, clothesNow, petKey, refreshClothes, wearClothes } from './pets'
 
 /*
@@ -104,7 +105,10 @@ export default function PetHouse({ pet, name, onRename, onClose }) {
     <div role="dialog" aria-modal="true" aria-label={`${name}'s home`} className="fixed inset-0 z-[95] flex flex-col bg-panel">
       <div className="registan-band flex shrink-0 items-center justify-between gap-3 px-4 py-2 text-white">
         <h2 className="min-w-0 truncate font-brand text-[18px] font-semibold text-white sm:text-[22px]">{name}’s home</h2>
-        <button type="button" autoFocus onClick={close} className="focus-ring h-11 shrink-0 rounded-[14px] bg-[#ffffff] px-5 text-[15px] font-extrabold text-[#1d3f8f]">Close</button>
+        <div className="flex shrink-0 items-center gap-2">
+          <CoinPurse onBand />
+          <button type="button" autoFocus onClick={close} className="focus-ring h-11 rounded-[14px] bg-[#ffffff] px-4 text-[15px] font-extrabold text-[#1d3f8f] sm:px-5">Close</button>
+        </div>
       </div>
       {error ? <p role="alert" className="m-4 rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>
         : ready ? <iframe ref={frame} src={`/pets/house/${key}/index.html`} title={`${name}'s home`} allow="microphone; autoplay" className="min-h-0 w-full flex-1 border-0" />

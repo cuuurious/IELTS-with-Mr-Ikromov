@@ -50,6 +50,7 @@
 // parent never gets two SMS for the same day even if the job runs twice.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3'
+import { runLesson, supabaseDb } from './lesson.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -393,6 +394,17 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // Messages before lessons (2 Jan 2027, lesson.ts). Only the scheduler can
+    // really send; a signed-in teacher only ever gets a preview.
+    if (mode === 'lesson') {
+      let token = ''
+      const prepare = async () => { token = await eskizToken() } // runs before any log row is written
+      const send = (phone: string, text: string) => eskizSend(token, phone, text)
+      const preview = !isCron || body?.preview === true
+      const now = !isCron && body?.at ? new Date(body.at) : undefined
+      return json(await runLesson(supabaseDb(admin), { now, send, prepare, preview }))
+    }
+
     if (mode === 'preview') {
       const r = await buildMessages(admin, body?.day === 'today' ? 0 : 1)
       return json({
@@ -470,6 +482,9 @@ Deno.serve(async (req) => {
       })
       return sent.ok ? json({ ok: true, text }) : json({ error: `Eskiz: ${sent.error}`, text }, 502)
     }
+
+    // Anything unknown must never fall through to the real send below.
+    if (mode !== 'run') return json({ error: `Unknown mode: ${mode}` }, 400)
 
     // mode === 'run' (scheduler)
     const r = await buildMessages(admin, 0)
