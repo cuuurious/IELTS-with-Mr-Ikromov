@@ -565,6 +565,25 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
     }
   }, [sittingIdForCheck])
 
+  // Booked through registration (migration 210): no breaks, so the server
+  // starts the next part's clock 3 minutes after the last part is handed in.
+  const [noBreaks, setNoBreaks] = useState(false)
+  useEffect(() => {
+    if (!sittingIdForCheck) return undefined
+    let cancelled = false
+    supabase
+      .from('mock_bookings')
+      .select('id')
+      .eq('full_attempt_id', sittingIdForCheck)
+      .limit(1)
+      .then(({ data }) => {
+        if (!cancelled) setNoBreaks(Boolean(data?.length))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sittingIdForCheck])
+
   const prevStageRef = useRef(null)
   useEffect(() => {
     const stage = activeAttempt?.attempt?.stage ?? null
@@ -980,6 +999,14 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
       </div>
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+      {noBreaks && (
+        <p className="mt-4 text-sm font-bold text-red-600">
+          {stage === 'listening'
+            ? 'THERE ARE NO BREAKS BETWEEN LISTENING, READING AND WRITING. Start within 10 minutes, or you lose time.'
+            : `THERE IS NO BREAK. Start within 3 minutes, or you lose ${meta.label} time.`}
+        </p>
+      )}
 
       <div className="mt-6">
         <p className="text-lg font-bold text-slate-900">Ready?</p>

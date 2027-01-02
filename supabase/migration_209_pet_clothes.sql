@@ -13,7 +13,7 @@ create table if not exists public.pet_items (
   sort_order integer not null default 0
 );
 insert into public.pet_items (id, price, sort_order) values
-  ('winter', 150, 1), ('spring', 120, 2), ('summer', 120, 3), ('autumn', 120, 4), ('mountain', 200, 5)
+  ('winter', 250, 1), ('spring', 200, 2), ('summer', 200, 3), ('autumn', 220, 4), ('mountain', 350, 5)
 on conflict (id) do nothing;
 
 create table if not exists public.pet_clothes (

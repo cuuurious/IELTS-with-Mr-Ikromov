@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import FullMockRunner from './FullMockRunner'
 import MockLibrary from './MockLibrary'
+import MockBooking from './booking/MockBooking'
 
 /*
  * ================================================================
@@ -227,6 +228,25 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
     }
   }
 
+  /*
+   * REGISTRATION (migration 210): students book a mock themselves, so the
+   * code form below is only a fallback. It stays the whole screen until the
+   * teacher opens registration (or if the SQL has not been run yet).
+   */
+  const [booking, setBooking] = useState(null) // null = checking
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      supabase.from('mock_settings').select('registration_open').eq('id', 1).maybeSingle(),
+      supabase.from('mock_bookings').select('id').eq('student_id', selfId).limit(1),
+    ]).then(([s, b]) => {
+      if (!cancelled) setBooking(Boolean(!s.error && !b.error && (s.data?.registration_open || b.data?.length)))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selfId])
+
   const resetForNextCode = () => {
     setCheckedInSet(null)
     setFullName('')
@@ -345,7 +365,9 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
 
   const STAGE_LABELS = { listening: 'Listening', reading: 'Reading', writing: 'Writing' }
 
-  return (
+  if (booking === null) return <p className="py-10 text-center text-sm text-mist">Loading…</p>
+
+  const codeScreen = (
     // Check-in on the left, the mock library on the right (2026-10-06);
     // stacked on narrow screens.
     <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
@@ -448,7 +470,7 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
 
     </div>
 
-      <MockLibrary
+      {!booking && <MockLibrary
         selfId={selfId}
         fullMockSets={fullMockSets}
         loading={availableLoading}
@@ -464,7 +486,22 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
           input?.focus({ preventScroll: true })
         }}
         onContinue={(setId) => continueSitting(unfinished.find((u) => u.set.id === setId)?.set)}
-      />
+      />}
+    </div>
+  )
+
+  if (!booking) return codeScreen
+
+  const needsCodeScreen = unfinished.length > 0 || myUnusedCodes.length > 0
+  return (
+    <div className="flex flex-col gap-5">
+      <MockBooking selfId={selfId} onStart={setCheckedInSet} />
+      {needsCodeScreen && (
+        <details className="rounded-[20px] border border-line bg-panel p-5">
+          <summary className="focus-ring cursor-pointer text-sm font-extrabold text-paper">I have a code from my teacher, or a mock I did not finish</summary>
+          <div className="mt-4">{codeScreen}</div>
+        </details>
+      )}
     </div>
   )
 }

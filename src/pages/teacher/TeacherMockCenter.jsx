@@ -2,6 +2,7 @@ import { groupColour } from '../../lib/groupLook'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabaseClient'
+import MockBookingAdmin from '../../components/booking/MockBookingAdmin'
 import { fetchAll } from '../../lib/fetchAll'
 import { safeFileName } from '../../lib/storageKey'
 import MockFromFiles from '../../components/teacher/MockFromFiles'
@@ -62,13 +63,14 @@ import StudentTrend, { SKILL_LINES, Sparkline, trendPoints } from '../../compone
  */
 
 const SECTIONS = [
+  // Registration (migration 210): open times, bookings, receipts, late list.
+  { key: 'booking', label: 'Registration' },
   { key: 'progress', label: 'Student Progress' },
   // Live Mocks (2026-09-29, migration_62) — pause/resume, extra time,
   // end/skip a section, void & retake, delete sittings. See LiveMocksPanel.jsx.
   { key: 'live', label: 'Live Mocks' },
   { key: 'access', label: 'Requests & codes' },
   { key: 'results', label: 'Results' },
-  { key: 'analytics', label: 'Analytics' },
   { key: 'students', label: 'Students' },
   { key: 'speaking', label: 'Speaking' },
   { key: 'content', label: 'Content' },
@@ -619,6 +621,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   // Home's "Waiting for you" links open straight onto the right tab.
   useEffect(() => {
     if (initialSection) setSection(initialSection)
+    else if (section === 'analytics') setSection('booking') // tab removed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSection])
 
@@ -883,22 +886,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
 
   /*
    * ============================================================
-   * QUESTION-TYPE MISTAKE ANALYTICS (migration_53)
-   * ============================================================
-   * Aggregates across every submitted attempt ever recorded, not one
-   * student/attempt at a time (that's the existing per-attempt mistake
-   * breakdown in the Student Profile modal). null = never loaded yet;
-   * loaded lazily the first time the Analytics tab is opened, since
-   * it's a heavier aggregate query than everything else fetched on
-   * mount.
-   */
-  const [questionStats, setQuestionStats] = useState(null)
-  const [questionStatsLoading, setQuestionStatsLoading] = useState(false)
-  const [questionStatsError, setQuestionStatsError] = useState('')
-  const [analyticsExamFilter, setAnalyticsExamFilter] = useState('')
-
-  /*
-   * ============================================================
    * SCHEDULED SESSIONS — group-scheduled mock sessions (migration_52)
    * ============================================================
    * One of the ~15 convenience suggestions from the 2026-09-26
@@ -1108,34 +1095,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
 
     setMockAccessRequests(data || [])
   }
-
-  const reloadQuestionStats = async () => {
-    setQuestionStatsLoading(true)
-    setQuestionStatsError('')
-
-    const { data, error } = await supabase.rpc('get_mock_question_stats')
-
-    if (error) {
-      console.error('Failed to load question analytics:', error)
-      setQuestionStatsError(error.message || 'Could not load question analytics.')
-      setQuestionStatsLoading(false)
-      return
-    }
-
-    setQuestionStats(data || [])
-    setQuestionStatsLoading(false)
-  }
-
-  // Lazy-load: only fires the first time the Analytics tab is actually
-  // opened (questionStats stays null until then), not on every mount of
-  // this whole portal, since it's a heavier aggregate query than
-  // everything else fetched up front.
-  useEffect(() => {
-    if (section === 'analytics' && questionStats === null && !questionStatsLoading) {
-      reloadQuestionStats()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section])
 
   const openExamSections = async (exam) => {
     setRlSelectedExamId(exam.id)
@@ -1866,51 +1825,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
       setDataVersion((v) => v + 1)
     }
   }, [section])
-
-  // Rolls the per-question rows from get_mock_question_stats up by
-  // question TYPE — the headline view of "which kinds of questions trip
-  // students up the most," across every exam at once. Only counts
-  // toward a type's total once at least one student has actually
-  // answered a question of that type (total_answers > 0), so an
-  // unused/never-sat question type doesn't show as a misleading 0%.
-  const typeStats = useMemo(() => {
-    const byType = {}
-    ;(questionStats || []).forEach((q) => {
-      const total = Number(q.total_answers) || 0
-      if (total === 0) return
-      if (!byType[q.type]) byType[q.type] = { type: q.type, total: 0, wrong: 0 }
-      byType[q.type].total += total
-      byType[q.type].wrong += Number(q.wrong_answers) || 0
-    })
-    return Object.values(byType)
-      .map((t) => ({ ...t, wrongRate: t.total > 0 ? t.wrong / t.total : 0 }))
-      .sort((a, b) => b.wrongRate - a.wrongRate)
-  }, [questionStats])
-
-  // Per-question drill-down, worst-first, optionally narrowed to one
-  // exam. A minimum sample size (5 answers) keeps a single unlucky
-  // attempt from making one question look like a disaster — with fewer
-  // than 5 answers on record there just isn't enough signal yet.
-  const MIN_QUESTION_SAMPLE = 5
-  const worstQuestions = useMemo(() => {
-    return (questionStats || [])
-      .filter((q) => Number(q.total_answers) >= MIN_QUESTION_SAMPLE)
-      .filter((q) => !analyticsExamFilter || q.exam_id === analyticsExamFilter)
-      .map((q) => ({
-        ...q,
-        wrongRate: Number(q.total_answers) > 0 ? Number(q.wrong_answers) / Number(q.total_answers) : 0,
-      }))
-      .sort((a, b) => b.wrongRate - a.wrongRate)
-      .slice(0, 30)
-  }, [questionStats, analyticsExamFilter])
-
-  const analyticsExamOptions = useMemo(() => {
-    const seen = new Map()
-    ;(questionStats || []).forEach((q) => {
-      if (!seen.has(q.exam_id)) seen.set(q.exam_id, q.exam_title)
-    })
-    return Array.from(seen.entries()).map(([id, title]) => ({ id, title }))
-  }, [questionStats])
 
   const rows = useMemo(() => {
     return students.map((student) => {
@@ -4051,7 +3965,9 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 xl:px-8 space-y-6">
 
-          {loading && <p className="text-sm text-mist">Loading mock progress…</p>}
+          {section === 'booking' && <MockBookingAdmin teacher selfId={profile?.id} />}
+
+          {loading && section !== 'booking' && <p className="text-sm text-mist">Loading mock progress…</p>}
 
           {/* ======================================================
               STUDENT PROGRESS — unchanged shape, no search/grouping.
@@ -4636,114 +4552,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
               </div>
             )
           })()}
-
-          {/* ======================================================
-              ANALYTICS — question-type mistake analytics (migration_53).
-              Aggregates across every submitted attempt ever recorded:
-              which question TYPES trip students up the most, and which
-              SPECIFIC questions have an unusually high wrong-rate.
-             ====================================================== */}
-          {!loading && section === 'analytics' && (
-            <div className="flex flex-col gap-5">
-              <p className="text-sm text-mist max-w-lg">
-                Aggregated across every attempt ever submitted — which question types students
-                miss most often, and which specific questions have an unusually high wrong rate
-                (worth a second look at the wording, or extra teaching time on that skill).
-              </p>
-
-              {questionStatsError && <p className="text-sm text-coral">{questionStatsError}</p>}
-
-              {questionStatsLoading ? (
-                <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-6 py-10 text-center text-sm text-mist">
-                  Loading…
-                </div>
-              ) : (questionStats || []).length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-6 py-10 text-center text-sm text-mist">
-                  No submitted attempts yet — analytics show up once students start sitting mocks.
-                </div>
-              ) : (
-                <>
-                  <div className="rounded-2xl border border-line bg-panel p-4">
-                    <p className="font-medium text-paper mb-3">By question type</p>
-                    {typeStats.length === 0 ? (
-                      <p className="text-sm text-mist">No answered questions yet.</p>
-                    ) : (
-                      <div className="flex flex-col gap-2.5">
-                        {typeStats.map((t) => (
-                          <div key={t.type} className="flex items-center gap-3">
-                            <span className="w-40 shrink-0 text-sm text-paper truncate">
-                              {QUESTION_TYPE_LABELS[t.type] || t.type}
-                            </span>
-                            <div className="flex-1 h-2 rounded-xl bg-panel-2 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  t.wrongRate >= 0.5 ? 'bg-coral' : t.wrongRate >= 0.25 ? 'bg-brass' : 'bg-sage'
-                                }`}
-                                style={{ width: `${Math.min(100, Math.round(t.wrongRate * 100))}%` }}
-                              />
-                            </div>
-                            <span className="w-32 shrink-0 text-xs text-mist text-right font-mono">
-                              {Math.round(t.wrongRate * 100)}% wrong ({t.wrong}/{t.total})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-2xl border border-line bg-panel p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                      <p className="font-medium text-paper">Toughest questions</p>
-                      <select
-                        value={analyticsExamFilter}
-                        onChange={(e) => setAnalyticsExamFilter(e.target.value)}
-                        className="focus-ring rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-xs text-paper"
-                      >
-                        <option value="">All exams</option>
-                        {analyticsExamOptions.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {worstQuestions.length === 0 ? (
-                      <p className="text-sm text-mist">
-                        Not enough answers on record yet (need at least {MIN_QUESTION_SAMPLE} per
-                        question before a wrong rate means much).
-                      </p>
-                    ) : (
-                      <div className="flex flex-col divide-y divide-line/60">
-                        {worstQuestions.map((q) => (
-                          <div key={q.question_id} className="flex items-center gap-3 py-2.5">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm text-paper truncate">{q.prompt}</p>
-                              <p className="text-xs text-mist truncate">
-                                {q.exam_title} · {q.section_title} ·{' '}
-                                {QUESTION_TYPE_LABELS[q.type] || q.type}
-                              </p>
-                            </div>
-                            <span
-                              className={`shrink-0 text-xs font-mono font-semibold rounded-xl border px-2.5 py-1 ${
-                                q.wrongRate >= 0.5
-                                  ? 'text-coral border-coral/30 bg-coral/10'
-                                  : q.wrongRate >= 0.25
-                                  ? 'text-brass border-brass/30 bg-brass/10'
-                                  : 'text-sage border-sage/30 bg-sage/10'
-                              }`}
-                            >
-                              {Math.round(q.wrongRate * 100)}% ({q.wrong_answers}/{q.total_answers})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
 
           {/* ======================================================
               STUDENTS — searchable, grouped-or-mixed view of the same

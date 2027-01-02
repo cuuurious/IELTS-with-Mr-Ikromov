@@ -14,6 +14,7 @@ import SpeakingExaminerHome from './SpeakingExaminerHome'
 import { Card, Avatar } from './ExaminerHomeParts'
 import SpeakingComments from '../../components/SpeakingComments'
 import ExaminerAvailability from '../../components/booking/ExaminerAvailability'
+import MockBookingAdmin from '../../components/booking/MockBookingAdmin'
 
 /*
  * ================================================================
@@ -375,6 +376,7 @@ export default function SpeakingExaminerDashboard() {
           { key: 'students', label: 'Students', icon: IconStudents },
           { key: 'timetable', label: 'Timetable', icon: IconMockExam },
           { key: 'availability', label: 'Free time', icon: IconMockExam },
+          { key: 'mocks', label: 'Mock exams', icon: IconMockExam },
           { key: 'chats', label: 'Chats', icon: IconChat },
         ],
       },
@@ -403,6 +405,8 @@ export default function SpeakingExaminerDashboard() {
             onNavigate={setTab}
           />
         )}
+
+        {tab === 'mocks' && <MockBookingAdmin selfId={profile.id} />}
 
         {tab === 'availability' && (
           <section className="space-y-4">

@@ -15,7 +15,7 @@ import BackButton from '../../components/BackButton'
  * and the weekly group race. They pay for Mr Ikromov's video courses
  * and for full mock requests.
  */
-const DEFAULTS = { homework_on_time: 5, homework_late: 1, streak_bonus: 10, streak_length: 7, top_group_bonus: 20, mock_slot_price: 100 }
+const DEFAULTS = { homework_on_time: 5, homework_late: 1, streak_bonus: 10, streak_length: 7, top_group_bonus: 20, mock_slot_price: 0 }
 
 export default function CoursesPage({ studentId, onOpenMockCenter }) {
   const [balance, setBalance] = useState(null)
@@ -126,24 +126,27 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
       {/* Spend */}
       <h2 className="-mb-2 font-brand text-[18px] font-semibold text-paper">Spend your IkroCoins</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5">
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass" aria-hidden="true">
-              <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
-            </span>
-            <div className="min-w-0">
-              <p className="font-brand text-[17px] font-semibold text-paper">Full mock exam</p>
-              <p className="text-[13px] font-bold text-mist">Listening, Reading, Writing · real-test screen</p>
+        {/* Only while it costs IkroCoins: full mocks are paid in so'm (2 Jan 2027), so at price 0 they are not in this shop */}
+        {settings.mock_slot_price > 0 && (
+          <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5">
+            <div className="flex items-center gap-3">
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass" aria-hidden="true">
+                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
+              </span>
+              <div className="min-w-0">
+                <p className="font-brand text-[17px] font-semibold text-paper">Full mock exam</p>
+                <p className="text-[13px] font-bold text-mist">Listening, Reading, Writing · real-test screen</p>
+              </div>
+            </div>
+            <p className="text-sm font-semibold leading-6 text-paper-dim">Ask for a full mock. Your IkroCoins are held until Mr Ikromov approves; if he declines, they come back.</p>
+            <div className="mt-auto flex items-center justify-between gap-2">
+              <CoinAmount value={settings.mock_slot_price} className="text-[18px] text-amber" />
+              <button type="button" onClick={onOpenMockCenter} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-[#17213a] hover:brightness-105">
+                Request a mock
+              </button>
             </div>
           </div>
-          <p className="text-sm font-semibold leading-6 text-paper-dim">Ask for a full mock.{settings.mock_slot_price > 0 ? ' Your IkroCoins are held until Mr Ikromov approves; if he declines, they come back.' : ' Mr Ikromov opens it for you.'}</p>
-          <div className="mt-auto flex items-center justify-between gap-2">
-            {settings.mock_slot_price > 0 ? <CoinAmount value={settings.mock_slot_price} className="text-[18px] text-amber" /> : <span className="font-brand text-[18px] font-semibold text-reading">Free</span>}
-            <button type="button" onClick={onOpenMockCenter} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-[#17213a] hover:brightness-105">
-              Request a mock
-            </button>
-          </div>
-        </div>
+        )}
 
         {courses.map((c) => {
           const lessons = counts[c.id] || []
