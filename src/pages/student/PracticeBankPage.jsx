@@ -612,7 +612,7 @@ function BankPages({ studentId, teacher }) {
   if (mock === 'spinner') return (
     <div className="flex flex-col gap-5 pb-16">
       <Band tone="speaking" back="Speaking box" onBack={() => setMock(false)} title="Speaking spinner" sub="Spin for a question you have not had yet, then answer it on the clock, like the real test." />
-      <SpeakingSpinner board={Boolean(teacher)} />
+      <SpeakingSpinner board={Boolean(teacher)} owner={teacher ? 'teacher' : studentId} />
     </div>
   )
   if (mock === 'speaking') return <SpeakingMock bank={bank} studentId={studentId} onBack={() => { setMock(false); load(); setTick((n) => n + 1) }} />

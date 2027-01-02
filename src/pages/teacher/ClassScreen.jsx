@@ -59,7 +59,7 @@ export default function ClassScreen() {
           {full ? 'Leave full screen' : 'Full screen'}
         </button>
       </div>
-      {tab === 'spinner' && <SpeakingSpinner board />}
+      {tab === 'spinner' && <SpeakingSpinner board owner={gid ? `group:${gid}` : 'class'} />}
       {tab === 'lessons' && gid && <LessonDecks groupId={gid} />}
     </div>
   )
