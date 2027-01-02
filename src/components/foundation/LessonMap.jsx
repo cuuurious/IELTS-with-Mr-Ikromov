@@ -1,4 +1,5 @@
 import PetPic from '../pets/PetPic'
+import { useClothes } from '../pets/pets'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BUDDY, buddyOf } from './Buddies'
 
@@ -155,6 +156,7 @@ export default function LessonMap({ path, buddy, petName, selected, onSelect, la
   const join = useMemo(() => (path || []).find((l) => l.state !== 'catchup')?.lesson || 1, [path])
   const L = useMemo(() => (width ? layout(width) : null), [width])
   const B = buddyOf(buddy, petName) || BUDDY.luna
+  const clothes = useClothes()
 
   // the buddy's lesson, and the one-time jump from the last lesson the student saw
   const [at, setAt] = useState(null)
@@ -220,10 +222,11 @@ export default function LessonMap({ path, buddy, petName, selected, onSelect, la
               </div>
             )
           })}
+          {/* 2 Jan 2027 (Jasur): clothes follow the place. In the Hills the pet puts on its mountain jacket, if the student owns it and lets clothes change by themselves. */}
           {at && (
             <div className={`lm-buddy lm-${buddy === 'rex' ? 'rex' : 'luna'} ${jump ? 'lm-jump' : ''}`}
               style={{ left: pts[at - 1].x, top: pts[at - 1].y - L.sizes.today * 0.42, width: L.phone ? 104 : 122 }}>
-              <PetPic pet={buddy} label={`${B.name} the ${B.animal}`} className="block h-auto w-full" />
+              <PetPic pet={buddy} outfit={AREAS[Math.ceil(at / 12) - 1]?.key === 'hills' && clothes?.suit === 'auto' && clothes.own?.includes('mountain') ? 'mountain' : undefined} label={`${B.name} the ${B.animal}`} className="block h-auto w-full" />
             </div>
           )}
           {jump && jump.stars > 0 && <span className="lm-stars" style={{ left: pts[today - 1].x, top: pts[today - 1].y - L.sizes.today * 1.3 }}>+{jump.stars} stars</span>}

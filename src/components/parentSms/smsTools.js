@@ -55,5 +55,5 @@ export async function fnErrorMessage(error, data) {
 export const card = 'rounded-[20px] border border-line bg-panel'
 export const sectionTitle = 'font-brand text-[17px] font-semibold text-brass'
 
-export const PRICE_PER_SMS = 95 // so'm, Eskiz standard price (Oct 2026)
+export const PRICE_PER_SMS = 160 // so'm, the price Eskiz showed on 2 Jan 2027
 
