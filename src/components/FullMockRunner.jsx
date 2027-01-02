@@ -4,10 +4,8 @@ import { supabase } from '../lib/supabaseClient'
 import { ExamTaker, buildAttemptQuestions } from './MockExams'
 import { WritingTaker } from './WritingMockExam'
 import { stopSpeaking } from '../lib/speech'
-import TestInfoVideo from './exam/TestInfoVideo'
-import { isTestToneSupported, playTestTone } from '../lib/testTone'
+import { DeviceCheck, ExamMessage, PartGate } from './booking/ExamGate'
 import { readSession, writeSession } from '../lib/sessionState'
-import Icon from './Icon'
 
 /*
  * ================================================================
@@ -103,26 +101,9 @@ function nextStageAfter(stage, sections) {
 }
 
 const STAGE_META = {
-  listening: {
-    label: 'Listening',
-    instructions:
-      "You will hear a number of different recordings and answer questions on what you hear. " +
-      "Each recording is played once only — there's no way to replay it, same as the real test. " +
-      "You'll have some time to read each set of questions before its recording starts.",
-  },
-  reading: {
-    label: 'Reading',
-    instructions:
-      'You have 60 minutes for three passages and 40 questions. Read the instructions for each ' +
-      "set of questions carefully and answer every question — there's no extra time to transfer " +
-      'answers afterwards.',
-  },
-  writing: {
-    label: 'Writing',
-    instructions:
-      'You have 60 minutes to complete both writing tasks. Task 1 needs at least 150 words, ' +
-      "Task 2 needs at least 250 words. Once you begin you can't go back to Listening or Reading.",
-  },
+  listening: { label: 'Listening' },
+  reading: { label: 'Reading' },
+  writing: { label: 'Writing' },
 }
 
 export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted }) {
@@ -782,70 +763,30 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
   const sittingSections = activeAttempt.attempt.sections
   const isPaused = Boolean(activeAttempt.attempt.paused_at)
 
+  // The one way out of the locked exam screen, and only while the teacher has
+  // it paused, so it can never be used to walk out of a running section.
   const pausedScreen = (
-      <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-8 text-center shadow-sm">
-        <span className="text-[11px] uppercase tracking-[0.18em] text-red-600 font-semibold">
-          {setTitle}
-        </span>
-        <p className="mt-2 text-xl font-bold">Your test has been paused</p>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-slate-500">
-          Your teacher has paused this test. Nothing is lost — when your teacher resumes it, you
-          will continue with the {meta?.label || "next"} test from here. If it's being continued another
-          day, you can leave now and come back through Take a Test → Continue.
-        </p>
-        {/* The one way out of the locked exam screen — and only while the
-            teacher has it paused, so it can never be used to walk out of a
-            running section. */}
-        <button
-          type="button"
-          onClick={finishUp}
-          className="focus-ring mt-6 inline-block rounded-full border-2 border-slate-900 px-6 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-900 hover:text-white transition-colors"
-        >
-          Leave for now
-        </button>
-      </div>
+    <ExamMessage setTitle={setTitle} title="Your test is paused" action="Leave for now" onAction={finishUp}>
+      Your teacher has paused this test, and nothing is lost. You will go on with {meta?.label || 'the next part'} when your
+      teacher resumes it. To finish another day, leave now and come back through Mocks.
+    </ExamMessage>
   )
 
   // ---- Sitting deleted/voided by the teacher while open ----
   if (cancelledByTeacher) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-8 text-center shadow-sm">
-        <p className="text-lg font-bold">This sitting was cancelled by your teacher.</p>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-slate-500">
-          Nothing from it will count. If your teacher has sent you a new code, you can check in
-          with it.
-        </p>
-        <button
-          type="button"
-          onClick={finishUp}
-          className="focus-ring mt-6 inline-block rounded-full bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-700"
-        >
-          OK
-        </button>
-      </div>
+      <ExamMessage setTitle={setTitle} title="Your teacher cancelled this test" action="OK" onAction={finishUp}>
+        Nothing from it will count. Ask your teacher when you can take it again.
+      </ExamMessage>
     )
   }
 
   // ---- Done ----
   if (stage === 'done') {
     return (
-      <div className="ticket rounded-2xl p-8 text-center">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-brass">
-          Full mock complete
-        </span>
-        <p className="mt-2 font-display text-2xl text-paper">{setTitle}</p>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-mist">
-          Your exam is handed in. Your teacher will release your bands, and you will see them in
-          Mocks, on the Results page.
-        </p>
-        <button
-          type="button"
-          onClick={finishUp}
-          className="focus-ring mt-6 inline-block rounded-full bg-brass px-6 py-2.5 text-sm font-bold text-onbrass shadow-sm transition-transform hover:scale-105"
-        >
-          {restrictedSet ? 'Done' : 'Back to Full Mocks'}
-        </button>
-      </div>
+      <ExamMessage setTitle={setTitle} title="Your exam is finished" action={restrictedSet ? 'Done' : 'Back to Full Mocks'} onAction={finishUp}>
+        Everything is handed in. Your teacher will release your bands, and you will see them in Mocks, on the Results page.
+      </ExamMessage>
     )
   }
 
@@ -937,8 +878,11 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
   // ---- System check (once, before Listening's gate only) ----
   if (stage === 'listening' && !gateConfirmed && !systemCheckPassed) {
     return (
-      <SystemCheckGate
+      <DeviceCheck
         setTitle={setTitle}
+        sections={sittingSections}
+        attempt={activeAttempt.attempt}
+        noBreaks={noBreaks}
         onContinue={() => {
           writeSession(`ielts:systemCheck:${activeAttempt.attempt.id}`, true)
           setSystemCheckPassed(true)
@@ -959,235 +903,18 @@ export default function FullMockRunner({ selfId, restrictedSet, onExitRestricted
   }
 
   // ---- Instructions + confirm gate (default for every stage) ----
-  // Restyled 2026-09-26 to match the real IELTS check-in/instructions
-  // screen (researched on the official familiarisation site the same
-  // day): white card, black text, gray "Test information"-style
-  // instructions box, and a two-step confirm -> black pill "Start"
-  // button, instead of this app's own dark brass "ticket" theme used
-  // everywhere else. Jasur, verbatim: "this confirming window has to be
-  // the same as well... they will see instrutcions and hear them as
-  // well and confirm there."
-  const examTitleForGate =
-    stage === 'writing'
-      ? activeAttempt.set?.title
-      : stage === 'listening'
-      ? moduleExamData?.exam?.title || 'Listening'
-      : moduleExamData?.exam?.title || 'Reading'
-
+  // Two steps on purpose, like the real test: confirm, then start.
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-6 sm:p-8 shadow-sm">
-      <div className="flex items-center gap-2">
-        <span className="inline-block h-2 w-2 rounded-full bg-red-600" aria-hidden />
-        <span className="text-[11px] uppercase tracking-[0.18em] text-red-600 font-semibold">
-          {setTitle} — {meta.label}
-        </span>
-      </div>
-
-      <h2 className="text-2xl font-bold mt-1.5 text-slate-900">{examTitleForGate}</h2>
-
-      {/* The official dashboard: "Test information" with a short
-          animated introduction the student plays (2026-10-14). */}
-      <div className="mt-4">
-        <p className="mb-2 text-sm font-semibold text-slate-900">Test information</p>
-        <div className="max-w-2xl">
-          <TestInfoVideo key={stage} module={stage} />
-        </div>
-        <details className="mt-2 max-w-2xl text-sm text-slate-600">
-          <summary className="cursor-pointer select-none text-xs font-semibold text-slate-500 hover:text-slate-800">Read the instructions as text</summary>
-          <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 leading-relaxed">{meta.instructions}</p>
-        </details>
-      </div>
-
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-
-      {noBreaks && (
-        <p className="mt-4 text-sm font-bold text-red-600">
-          {stage === 'listening'
-            ? 'THERE ARE NO BREAKS BETWEEN LISTENING, READING AND WRITING. Start within 10 minutes, or you lose time.'
-            : `THERE IS NO BREAK. Start within 3 minutes, or you lose ${meta.label} time.`}
-        </p>
-      )}
-
-      <div className="mt-6">
-        <p className="text-lg font-bold text-slate-900">Ready?</p>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Please confirm that you have understood the instructions above.
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          {!gateConfirmed && !readyToStart && (
-            <button
-              type="button"
-              onClick={() => setReadyToStart(true)}
-              className="focus-ring rounded-full border-2 border-slate-900 text-slate-900 px-5 py-2.5 text-sm font-semibold hover:bg-slate-900 hover:text-white transition-colors"
-            >
-              I confirm
-            </button>
-          )}
-
-          {!gateConfirmed && readyToStart && (
-            <button
-              type="button"
-              onClick={() => setGateConfirmed(true)}
-              className="focus-ring inline-flex items-center gap-2 rounded-full bg-slate-900 text-white px-6 py-2.5 text-sm font-semibold shadow-sm hover:bg-slate-700 transition-colors"
-            >
-              <span aria-hidden>→</span> Start {meta.label}
-            </button>
-          )}
-
-          {gateConfirmed && (stage === 'listening' || stage === 'reading') && (
-            <span className="text-sm text-slate-500">Loading exam…</span>
-          )}
-
-          {gateConfirmed && stage === 'writing' && writingResume === undefined && (
-            <span className="text-sm text-slate-500">Checking for anything already in progress…</span>
-          )}
-        </div>
-      </div>
-
-      <p className="mt-6 text-[11px] text-slate-400">
-        Like the real test, these instructions are read aloud once automatically — use the button
-        above if you need to hear them again.
-      </p>
-    </div>
-  )
-}
-
-// ------------------------------------------------------------------
-// Pre-exam system check — see the state comment above where this is
-// rendered. Styled to match the instructions/confirm gate immediately
-// after it (white card, black text, red eyebrow) so the two feel like
-// one continuous real-exam check-in flow, not a bolted-on extra screen.
-// Deliberately narrow in scope: a connection status readout (best-effort
-// — `navigator.onLine` is a hint, not a guarantee, so this only ever
-// warns, never hard-blocks on it) and a synthesized audio chime the
-// student has to confirm they heard before Continue enables, since a
-// silent/broken speaker or a muted tab is the one failure mode here that
-// would otherwise only surface once the actual Listening audio starts.
-// Speaking isn't checked here — it isn't recorded in-app at all (a live
-// Zoom call with the examiner), so there's nothing about a microphone
-// this screen could meaningfully verify.
-// ------------------------------------------------------------------
-function SystemCheckGate({ setTitle, onContinue }) {
-  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
-  const [toneStatus, setToneStatus] = useState('idle') // idle | playing | asked
-  const [audioConfirmed, setAudioConfirmed] = useState(false)
-  const toneSupported = isTestToneSupported()
-
-  useEffect(() => {
-    const goOnline = () => setOnline(true)
-    const goOffline = () => setOnline(false)
-    window.addEventListener('online', goOnline)
-    window.addEventListener('offline', goOffline)
-    return () => {
-      window.removeEventListener('online', goOnline)
-      window.removeEventListener('offline', goOffline)
-    }
-  }, [])
-
-  const handlePlayTone = async () => {
-    setToneStatus('playing')
-    await playTestTone()
-    setToneStatus('asked')
-  }
-
-  const canContinue = audioConfirmed || !toneSupported
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 p-6 sm:p-8 shadow-sm">
-      <div className="flex items-center gap-2">
-        <span className="inline-block h-2 w-2 rounded-full bg-red-600" aria-hidden />
-        <span className="text-[11px] uppercase tracking-[0.18em] text-red-600 font-semibold">
-          {setTitle} — System check
-        </span>
-      </div>
-
-      <h2 className="text-2xl font-bold mt-1.5 text-slate-900">Before you begin</h2>
-      <p className="mt-1 text-sm text-slate-500">
-        A quick check, the same way a real test center checks your computer before you sit down —
-        just once, before Listening starts.
-      </p>
-
-      <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-block h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-red-600'}`}
-            aria-hidden
-          />
-          <span className="text-sm font-semibold text-slate-900">
-            {online ? "You're online" : 'You appear to be offline'}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          {online
-            ? 'A stable connection matters most for Listening, since the audio streams as it plays.'
-            : "Your browser reports no connection right now — check your wifi or data before starting. This can sometimes be wrong, so it won't stop you here, but a mock started offline may not save properly."}
-        </p>
-      </div>
-
-      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-        <p className="text-sm font-semibold text-slate-900">Sound check</p>
-        <p className="mt-1 text-xs text-slate-500">
-          Listening plays once, with no way to replay it — make sure you can hear it clearly now,
-          not partway through the real thing.
-        </p>
-
-        {toneSupported ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handlePlayTone}
-              disabled={toneStatus === 'playing'}
-              className="focus-ring rounded-full border border-slate-300 px-4 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-900 hover:text-slate-900 transition-colors disabled:opacity-60"
-            >
-              {toneStatus === 'playing' ? 'Playing…' : '▶ Play test sound'}
-            </button>
-
-            {toneStatus === 'asked' && !audioConfirmed && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-600">Did you hear it clearly?</span>
-                <button
-                  type="button"
-                  onClick={() => setAudioConfirmed(true)}
-                  className="focus-ring rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-700"
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePlayTone}
-                  className="focus-ring rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-600 hover:border-slate-900 hover:text-slate-900"
-                >
-                  No, play again
-                </button>
-              </div>
-            )}
-
-            {audioConfirmed && (
-              <span className="text-xs font-medium text-emerald-600">✓ Sound confirmed</span>
-            )}
-          </div>
-        ) : (
-          <p className="mt-2 text-xs text-amber-600">
-            This browser doesn't support the check itself — you can still continue, just make sure
-            your volume is up and unmuted before Listening starts.
-          </p>
-        )}
-      </div>
-
-      <div className="mt-6">
-        <button
-          type="button"
-          onClick={onContinue}
-          disabled={!canContinue}
-          className="focus-ring inline-flex items-center gap-2 rounded-full bg-slate-900 text-white px-6 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          Continue to instructions <span aria-hidden>→</span>
-        </button>
-        {!canContinue && (
-          <p className="mt-2 text-xs text-slate-400">Confirm you can hear the test sound to continue.</p>
-        )}
-      </div>
-    </div>
+    <PartGate
+      setTitle={setTitle}
+      sections={sittingSections}
+      attempt={activeAttempt.attempt}
+      noBreaks={noBreaks}
+      error={error}
+      confirmed={readyToStart || gateConfirmed}
+      onConfirm={setReadyToStart}
+      starting={gateConfirmed}
+      onStart={() => setGateConfirmed(true)}
+    />
   )
 }
