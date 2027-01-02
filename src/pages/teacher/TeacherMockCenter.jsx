@@ -69,12 +69,31 @@ const SECTIONS = [
   // Live Mocks (2026-09-29, migration_62) — pause/resume, extra time,
   // end/skip a section, void & retake, delete sittings. See LiveMocksPanel.jsx.
   { key: 'live', label: 'Live Mocks' },
-  { key: 'access', label: 'Requests & codes' },
-  { key: 'results', label: 'Results' },
   { key: 'students', label: 'Students' },
   { key: 'speaking', label: 'Speaking' },
   { key: 'content', label: 'Content' },
 ]
+
+// "Requests & codes" and "Results" were tabs until 2 January 2027. Their work
+// now sits in a closed box: codes inside Registration, releasing results on top
+// of Student Progress. Old links and a remembered old tab still land there.
+const MOVED_SECTIONS = { access: 'booking', results: 'progress', analytics: 'booking' }
+
+function FoldBox({ title, note, count, open, onToggle, children }) {
+  return (
+    <section className="rounded-[20px] border border-line bg-panel">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="focus-ring flex w-full items-center gap-3 rounded-[20px] px-5 py-4 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block font-brand text-[18px] font-semibold text-paper">{title}</span>
+          <span className="mt-0.5 block text-[13px] font-semibold text-mist">{note}</span>
+        </span>
+        {count > 0 && <span className="shrink-0 rounded-xl bg-coral/15 px-2.5 py-1 text-xs font-extrabold text-coral">{count}</span>}
+        <span className="shrink-0 text-[13px] font-extrabold text-brass">{open ? 'Close' : 'Open'}</span>
+      </button>
+      {open && <div className="border-t border-line p-4 sm:p-5">{children}</div>}
+    </section>
+  )
+}
 
 const CODE_FILTERS = [
   { key: 'unused', label: 'Unused' },
@@ -616,12 +635,16 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   const { profile } = useAuth()
   // Which tab you're on is remembered across a refresh (lib/sessionState.js).
   const [section, setSection] = useSessionState(`ielts:${profile?.id}:teacherMock:section`, 'progress')
-  // Results tab (2026-11-23): "Release students who finished everything".
+  // Results to release (2026-11-23): "Release students who finished everything".
   const [needSpeaking, setNeedSpeaking] = useState(true)
   // Home's "Waiting for you" links open straight onto the right tab.
+  const [openBox, setOpenBox] = useState('') // '' | 'access' | 'results'
   useEffect(() => {
-    if (initialSection) setSection(initialSection)
-    else if (section === 'analytics') setSection('booking') // tab removed
+    const wanted = initialSection || section
+    if (MOVED_SECTIONS[wanted]) {
+      setSection(MOVED_SECTIONS[wanted])
+      if (initialSection) setOpenBox(wanted)
+    } else if (initialSection) setSection(initialSection)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSection])
 
@@ -1821,7 +1844,7 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
       firstSectionRef.current = false
       return
     }
-    if (section === 'progress' || section === 'results' || section === 'students') {
+    if (section === 'progress' || section === 'students') {
       setDataVersion((v) => v + 1)
     }
   }, [section])
@@ -2023,9 +2046,9 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
   const badgeFor = (key) =>
     key === 'live'
       ? liveCount || 0
-      : key === 'results'
+      : key === 'progress'
       ? allPendingItems.filter((it) => !it.empty).length
-      : key === 'access'
+      : key === 'booking'
       ? pendingMockRequests.length
       : 0
 
@@ -3967,843 +3990,15 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
 
           {section === 'booking' && <MockBookingAdmin teacher selfId={profile?.id} />}
 
-          {loading && section !== 'booking' && <p className="text-sm text-mist">Loading mock progress…</p>}
-
-          {/* ======================================================
-              STUDENT PROGRESS — unchanged shape, no search/grouping.
-              Now with a Speaking column and a per-review essay toggle.
-             ====================================================== */}
-          {!loading && section === 'progress' && (
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="text-sm text-mist max-w-lg">
-                  Reading/listening scores from Mock Exams, writing mock bands once a writing
-                  examiner has marked them, and speaking bands once a speaking examiner has
-                  marked a completed session — one row per student.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => downloadStudentProgressCsv(studentBandSummary)}
-                  disabled={studentBandSummary.length === 0}
-                  title="Downloads every row below as a spreadsheet-ready CSV"
-                  className="focus-ring shrink-0 rounded-xl border border-line bg-panel-2 text-paper text-sm font-semibold px-4 py-2 shadow-sm hover:border-brass/40 hover:text-brass transition-colors disabled:opacity-40"
-                >
-                  <Icon name="download" className="h-4 w-4" /> Export CSV
-                </button>
-              </div>
-
-              {/* ==================================================
-                  SUMMARY TILES — Reading/Listening bands are an
-                  ESTIMATE from the raw percentage (same conversion the
-                  score report already uses); Writing/Speaking are the
-                  real examiner-given band, averaged. "Vs target"
-                  only counts students who have at least one band AND a
-                  target set.
-                 ================================================== */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Sat a mock</p>
-                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                    {progressSummary.total - progressSummary.notStarted}
-                    <span className="text-sm text-mist"> / {progressSummary.total}</span>
-                  </p>
-                  <p className="text-xs text-paper-dim mt-0.5">
-                    {progressSummary.notStarted} haven't yet
-                  </p>
-                </div>
-                {/* The class's overall estimated band — each student's own
-                    overall (an average of whichever of the 4 modules THEY
-                    have data for) averaged across everyone who has at
-                    least one. Given its own highlighted tile since it's
-                    the headline number, distinct from each single-module
-                    tile beside it. */}
-                <div className="rounded-[20px] border border-brass/30 bg-[color-mix(in_srgb,var(--color-brass)_10%,var(--color-panel))] px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-brass">Overall</p>
-                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                    {progressSummary.overallAvg != null ? formatBand(progressSummary.overallAvg) : '—'}
-                  </p>
-                  <p className="text-xs text-paper-dim mt-0.5">
-                    {progressSummary.overallCount} of {progressSummary.total} rated
-                  </p>
-                </div>
-                {progressSummary.modules.map((m) => (
-                  <div key={m.key} className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                    <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">{m.label}</p>
-                    <p className="font-brand text-[24px] font-semibold text-paper mt-1">
-                      {m.avgBand != null ? formatBand(m.avgBand) : '—'}
-                    </p>
-                    <p className="text-xs text-paper-dim mt-0.5">{m.attemptedPct}% attempted</p>
-                  </div>
-                ))}
-                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
-                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Vs target</p>
-                  <div className="flex flex-col gap-0.5 mt-1.5">
-                    <span className="text-sage text-sm font-semibold">{progressSummary.above} above</span>
-                    <span className="text-brass text-sm font-semibold">{progressSummary.at} at target</span>
-                    <span className="text-coral text-sm font-semibold">{progressSummary.below} below</span>
-                  </div>
-                </div>
-              </div>
-
-              {needsAttention.length > 0 && (
-                <div className="rounded-[20px] border border-coral/30 bg-coral/5 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-coral font-mono mb-2">
-                    A band or more below target · {needsAttention.length}
-                  </p>
-                  <div className="grid gap-x-6 sm:grid-cols-2">
-                    {needsAttention.slice(0, 10).map(({ student, reason }) => (
-                      <button
-                        key={student.id}
-                        type="button"
-                        onClick={() => setProfileStudentId(student.id)}
-                        className="focus-ring flex items-center justify-between gap-3 py-2 -mx-2 px-2 rounded-lg text-left hover:bg-panel/60 transition-colors"
-                      >
-                        <span className="text-sm text-paper truncate">{studentLabel(student)}</span>
-                        <span className="text-xs text-paper-dim shrink-0">{reason}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {needsAttention.length > 10 && (
-                    <p className="text-xs text-mist mt-2">+{needsAttention.length - 10} more — sort the list below by band to see them all</p>
-                  )}
-                </div>
-              )}
-
-              {/* Group chips + search (redesign 2026-11-02) */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setProgressGroup('')}
-                  aria-pressed={!progressGroup}
-                  className={`focus-ring inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-extrabold transition ${!progressGroup ? 'border-2 border-brass bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass' : 'border-line bg-panel text-paper hover:bg-panel-2'}`}
-                >
-                  All
-                </button>
-                {groupsByCreated.map((g, i) => {
-                  const c = groupColour(i)
-                  const on = progressGroup === g.id
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => setProgressGroup(on ? '' : g.id)}
-                      aria-pressed={on}
-                      className={`focus-ring inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-extrabold transition ${on ? `border-2 ${c.border} ${c.tint} ${c.text}` : 'border-line bg-panel text-paper hover:bg-panel-2'}`}
-                    >
-                      <span className={`h-2.5 w-2.5 rounded-[3px] ${c.bar}`} aria-hidden="true" />
-                      {/^\d+$/.test(g.name.trim()) ? `Group ${g.name}` : g.name}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="grid items-start gap-5 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
-                <section className="flex flex-col gap-2 rounded-[20px] border border-line bg-panel p-3">
-                  <input
-                    type="search"
-                    value={progressSearch}
-                    onChange={(e) => setProgressSearch(e.target.value)}
-                    placeholder="Search a student…"
-                    aria-label="Search a student"
-                    className="focus-ring h-11 w-full rounded-[14px] border border-line bg-panel-2 px-3.5 text-sm font-semibold text-paper placeholder:text-mist"
-                  />
-                  <label className="flex cursor-pointer items-center gap-2 px-1 text-[13px] font-bold text-mist">
-                    <input type="checkbox" checked={showNeverSat} onChange={(e) => setShowNeverSat(e.target.checked)} className="h-4 w-4 accent-brass" />
-                    Show students who never sat a mock ({progressSummary.notStarted})
-                  </label>
-                  <div className="flex justify-between px-2.5 pt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
-                    <span>{progressRows.length} students</span>
-                    <span>Overall</span>
-                  </div>
-                  {progressRows.length === 0 ? (
-                    <p className="px-2 py-6 text-center text-sm text-mist">
-                      {progressSummary.notStarted === progressSummary.total ? 'Nobody has sat a mock yet.' : 'No students match these filters.'}
-                    </p>
-                  ) : (
-                    <ul className="flex max-h-[720px] flex-col gap-1 overflow-y-auto pr-1">
-                      {progressRows.map((row) => {
-                        const sum = bandSummaryByStudentId[row.student.id]
-                        const pts = trendPoints(row)
-                        const first = pts[0]?.band
-                        const last = pts[pts.length - 1]?.band
-                        const diff = pts.length > 1 ? last - first : null
-                        const selected = (trendStudentId || progressRows[0]?.student.id) === row.student.id
-                        return (
-                          <li key={row.student.id}>
-                            <button
-                              type="button"
-                              onClick={() => setTrendStudentId(row.student.id)}
-                              aria-pressed={selected}
-                              className={`focus-ring grid w-full grid-cols-[minmax(0,1fr)_66px_48px] items-center gap-2.5 rounded-[14px] px-3 py-2.5 text-left transition ${selected ? 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] ring-2 ring-brass' : 'hover:bg-panel-2'}`}
-                            >
-                              <span className="min-w-0">
-                                <span className="block truncate text-sm font-extrabold text-paper">{studentLabel(row.student)}</span>
-                                <span className={`block text-xs font-extrabold ${diff == null ? 'text-mist' : diff > 0 ? 'text-reading' : diff < 0 ? 'text-coral' : 'text-mist'}`}>
-                                  {diff == null ? (sum?.hasAnyActivity ? 'One mock so far' : 'No mock yet') : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff).toFixed(1)} since first mock`}
-                                </span>
-                              </span>
-                              <Sparkline points={pts} className="text-brass" />
-                              <span className="text-right font-brand text-[17px] font-semibold text-brass">{formatBand(sum?.overallBand)}</span>
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </section>
-
-                {(() => {
-                  const row = progressRows.find((r) => r.student.id === (trendStudentId || progressRows[0]?.student.id))
-                  if (!row) return <div className="hidden lg:block" />
-                  const sum = bandSummaryByStudentId[row.student.id]
-                  const pts = trendPoints(row)
-                  const recent = [...pts].reverse().slice(0, 8)
-                  return (
-                    <div className="flex min-w-0 flex-col gap-5">
-                      <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel px-5 py-4 sm:px-6">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h2 className="font-brand text-[22px] font-semibold text-paper">{studentLabel(row.student)}</h2>
-                            <p className="mt-0.5 text-sm font-bold text-mist">
-                              {pts.length} marked {pts.length === 1 ? 'result' : 'results'}
-                              {sum?.overallBand != null && <> · overall {formatBand(sum.overallBand)}</>}
-                              {row.student.target_band != null && <> · target {formatTargetBand(row.student.target_band)}</>}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-3">
-                            {SKILL_LINES.map((s) => (
-                              <span key={s.key} className={`inline-flex items-center gap-1.5 text-[13px] font-extrabold ${s.text}`}>
-                                <span className="h-1 w-3.5 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
-                                {s.label}
-                              </span>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => setProfileStudentId(row.student.id)}
-                              className="focus-ring h-10 rounded-[14px] border border-line bg-panel px-3.5 text-[13px] font-extrabold text-paper hover:bg-panel-2"
-                            >
-                              Full profile
-                            </button>
-                          </div>
-                        </div>
-                        <StudentTrend points={pts} />
-                      </section>
-
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <section className="rounded-[20px] border border-line bg-panel px-5 py-4">
-                          <h3 className="mb-2 font-brand text-[17px] font-semibold text-paper">Bands by skill</h3>
-                          <div className="grid grid-cols-2 gap-2">
-                            {[
-                              ['Listening', sum?.listeningBand, 'bg-listening-tint text-listening'],
-                              ['Reading', sum?.readingBand, 'bg-reading-tint text-reading'],
-                              ['Writing', sum?.writingBand, 'bg-writing-tint text-writing'],
-                              ['Speaking', sum?.speakingBand, 'bg-speaking-tint text-speaking'],
-                            ].map(([label, band, cls]) => (
-                              <div key={label} className={`rounded-[14px] px-3 py-2.5 text-center ${cls}`}>
-                                <div className="font-brand text-[20px] font-semibold">{formatBand(band)}</div>
-                                <div className="text-xs font-extrabold">{label}</div>
-                              </div>
-                            ))}
-                          </div>
-                        </section>
-                        <section className="rounded-[20px] border border-line bg-panel px-5 py-4">
-                          <h3 className="mb-1 font-brand text-[17px] font-semibold text-paper">Latest results</h3>
-                          {recent.length === 0 ? (
-                            <p className="py-3 text-sm text-mist">Nothing marked yet.</p>
-                          ) : (
-                            <ul>
-                              {recent.map((p, i) => {
-                                const s = SKILL_LINES.find((x) => x.key === p.skill)
-                                return (
-                                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-3 border-t border-line py-2 text-sm first:border-t-0">
-                                    <span className="min-w-0 truncate font-bold text-paper">{p.title || s.label}</span>
-                                    <span className={`text-xs font-extrabold ${s.text}`}>
-                                      {s.label} · {new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                                    </span>
-                                    <span className={`text-right font-brand text-[15px] font-semibold ${s.text}`}>{formatBand(p.band)}</span>
-                                  </li>
-                                )
-                              })}
-                            </ul>
-                          )}
-                        </section>
-                      </div>
-                    </div>
-                  )
-                })()}
-              </div>
-            </div>
-          )}
-
-          {/* ======================================================
-              RESULTS — confirm & release (migration_48, 2026-09-26).
-              Nothing here is visible to a student until released, even
-              Reading/Listening's already-computed score — that's the
-              whole point of this tab existing.
-             ====================================================== */}
-          {!loading && section === 'live' && (
-            <LiveMocksPanel
-              students={students}
-              fullMockSets={fullMockSets}
-              groups={groups}
-              groupMembers={groupMembers}
-              onReissueCode={reissueAccessCode}
-              onDataChanged={() => setDataVersion((v) => v + 1)}
-            />
-          )}
-
-          {!loading && section === 'results' && (() => {
-            // 2026-10-14 upgrade: one table instead of a card per student,
-            // empty results (0 correct — ended early / skipped) kept apart
-            // so "Release all" no longer sends students a 0/40, filters,
-            // time taken, and a one-click clean-up of the empty ones.
-            const emptyItems = allPendingItems.filter((it) => it.empty)
-            const scoredItems = allPendingItems.filter((it) => !it.empty)
-            const q = resultsSearch.trim().toLowerCase()
-            const shownGroups = pendingRelease
-              .map(({ student, items }) => ({
-                student,
-                items: items.filter(
-                  (it) =>
-                    (resultsFilter === 'all' || (resultsFilter === 'empty' ? it.empty : !it.empty)) &&
-                    (!resultsSkill || it.skill === resultsSkill)
-                ),
-              }))
-              .filter((g) => g.items.length > 0)
-              .filter((g) => !q || studentLabel(g.student).toLowerCase().includes(q) || (g.student.username || '').toLowerCase().includes(q))
-            const shownItems = shownGroups.flatMap((g) => g.items.map((it) => ({ ...it, student: g.student })))
-              .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
-            const allShownSelected = shownItems.length > 0 && shownItems.every((it) => selectedReleaseKeys.has(it.key))
-            const selectedItems = allPendingItems.filter((it) => selectedReleaseKeys.has(it.key))
-            const confirmRelease = (items) => {
-              const empties = items.filter((it) => it.empty).length
-              setConfirmDialog({
-                title: `Release ${items.length} result${items.length === 1 ? '' : 's'}?`,
-                message: `Each student will see their score and band straight away.${
-                  empties ? ` ${empties} of these ${empties === 1 ? 'is' : 'are'} incomplete (ended early or 0 correct), so those students will see a very low score.` : ''
-                }`,
-                confirmLabel: `Release ${items.length}`,
-                onConfirm: () => releaseItems(items),
-              })
-            }
-            // Students who finished every section: a result for Listening, Reading
-            // and Writing (and Speaking, unless the box is unticked) — already
-            // released or waiting here with a real score. Their waiting results
-            // can be released together, and nobody else is touched.
-            const doneStudentIds = new Set(
-              rows
-                .filter((r) => {
-                  const hasReading = r.readingAttempts.some((a) => a.released_at || !isEmptyAttempt(a))
-                  const hasListening = r.listeningAttempts.some((a) => a.released_at || !isEmptyAttempt(a))
-                  const hasWriting = r.writingReviews.some((w) => w.examiner_reviewed_at)
-                  const hasSpeaking = r.speakingSlots.some((s) => s.status === 'completed' && s.examiner_band != null)
-                  return hasReading && hasListening && hasWriting && (!needSpeaking || hasSpeaking)
-                })
-                .map((r) => r.student.id)
-            )
-            const doneGroups = pendingRelease.filter((g) => doneStudentIds.has(g.student.id))
-            const doneItems = doneGroups.flatMap((g) => g.items).filter((it) => !it.empty)
-            const releaseDone = () =>
-              setConfirmDialog({
-                title: `Release results of ${doneGroups.length} student${doneGroups.length === 1 ? '' : 's'} who finished everything?`,
-                message: `${doneItems.length} waiting result${doneItems.length === 1 ? '' : 's'} (Listening, Reading, Writing${needSpeaking ? ', Speaking' : ''}) will be shown to ${doneGroups.length} student${doneGroups.length === 1 ? '' : 's'}, with their marks and feedback. Students who have not finished every section are not touched.`,
-                confirmLabel: `Release ${doneItems.length}`,
-                onConfirm: () => releaseItems(doneItems),
-              })
-            const pill = (active) =>
-              `focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'}`
-            return (
-              <div className="flex flex-col gap-4">
-                <p className="text-sm text-mist max-w-2xl">
-                  Nothing reaches a student until you release it here. Reading/Listening are scored automatically
-                  (you can change the band first); Writing/Speaking appear once an examiner has marked them.
-                </p>
-
-                {/* summary */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {[
-                    ['waiting to be released', allPendingItems.length, 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass'],
-                    ['with a score', scoredItems.length, 'bg-reading-tint text-reading'],
-                    ['incomplete', emptyItems.length, emptyItems.length ? 'bg-urgent-tint text-coral' : 'bg-panel-2 text-paper'],
-                    ['students', pendingRelease.length, 'bg-speaking-tint text-speaking'],
-                  ].map(([label, n, cls]) => (
-                    <div key={label} className={`rounded-[20px] px-5 py-4 ${cls}`}>
-                      <span className="block font-brand text-[30px] font-semibold leading-none">{n}</span>
-                      <span className="mt-1.5 block text-[13px] font-extrabold text-paper-dim">{label}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {emptyItems.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-paper-dim">
-                    <span className="flex-1 min-w-[14rem]">
-                      <b className="text-paper">{emptyItems.length} incomplete result{emptyItems.length === 1 ? '' : 's'}</b> — 0 correct or
-                      handed in within {INCOMPLETE_MINUTES} minutes, usually a section that was ended early, skipped or left. They don't
-                      count in Student Progress.
-                    </span>
-                    <button type="button" onClick={() => setResultsFilter('empty')} className="focus-ring rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-paper hover:border-brass">
-                      Review them
-                    </button>
-                    <button
-                      type="button"
-                      disabled={releasing}
-                      onClick={() => deleteResultItems(emptyItems)}
-                      className="focus-ring rounded-xl border border-coral/40 px-3 py-1.5 text-xs font-semibold text-coral hover:bg-coral/10 disabled:opacity-40"
-                    >
-                      Delete all incomplete ({emptyItems.length})
-                    </button>
-                  </div>
-                )}
-
-                {/* filters + actions */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex rounded-xl border border-line bg-panel-2 p-1">
-                    <button type="button" onClick={() => setResultsFilter('scored')} className={pill(resultsFilter === 'scored')}>With a score ({scoredItems.length})</button>
-                    <button type="button" onClick={() => setResultsFilter('empty')} className={pill(resultsFilter === 'empty')}>Incomplete ({emptyItems.length})</button>
-                    <button type="button" onClick={() => setResultsFilter('all')} className={pill(resultsFilter === 'all')}>All</button>
-                  </div>
-                  <select value={resultsSkill} onChange={(e) => setResultsSkill(e.target.value)} className="focus-ring rounded-xl border border-line bg-panel px-3 py-2 text-sm text-paper">
-                    <option value="">All skills</option>
-                    {['Listening', 'Reading', 'Writing', 'Speaking'].map((k) => (
-                      <option key={k} value={k}>{k}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="search"
-                    value={resultsSearch}
-                    onChange={(e) => setResultsSearch(e.target.value)}
-                    placeholder="Search a student…"
-                    className="focus-ring min-w-[10rem] flex-1 sm:max-w-xs rounded-xl border border-line bg-panel px-4 py-2 text-sm text-paper placeholder:text-mist"
-                  />
-                  <div className="ml-auto flex flex-wrap gap-2">
-                    {selectedItems.length > 0 && (
-                      <>
-                        <button type="button" disabled={releasing} onClick={() => deleteResultItems(selectedItems)} className="focus-ring rounded-xl border border-coral/30 text-coral text-sm font-semibold px-4 py-2 hover:bg-coral/10 disabled:opacity-40">
-                          Delete ({selectedItems.length})
-                        </button>
-                        <button type="button" disabled={releasing} onClick={() => confirmRelease(selectedItems)} className="focus-ring rounded-xl border border-brass/40 text-brass text-sm font-semibold px-4 py-2 disabled:opacity-40">
-                          Release selected ({selectedItems.length})
-                        </button>
-                      </>
-                    )}
-                    <label className="flex items-center gap-1.5 self-center text-xs font-semibold text-mist">
-                      <input type="checkbox" checked={needSpeaking} onChange={(e) => setNeedSpeaking(e.target.checked)} className="h-4 w-4 accent-[var(--color-brass)]" />
-                      Speaking too
-                    </label>
-                    <button
-                      type="button"
-                      disabled={releasing || doneItems.length === 0}
-                      onClick={releaseDone}
-                      className="focus-ring rounded-xl border border-brass/40 bg-panel text-brass text-sm font-semibold px-4 py-2 shadow-sm hover:bg-panel-2 disabled:opacity-40"
-                      title="Release the waiting results of students who finished all sections"
-                    >
-                      Release finished students ({doneGroups.length})
-                    </button>
-                    <button
-                      type="button"
-                      disabled={releasing || scoredItems.length === 0}
-                      onClick={() => confirmRelease(scoredItems)}
-                      className="focus-ring rounded-xl bg-brass text-onbrass text-sm font-semibold px-4 py-2 shadow-sm hover:bg-brass-dim disabled:opacity-40"
-                    >
-                      Release all with a score ({scoredItems.length})
-                    </button>
-                  </div>
-                </div>
-
-                {releaseError && <p className="text-sm text-coral">{releaseError}</p>}
-
-                {allPendingItems.length === 0 ? (
-                  <EmptyState icon="check" title="Nothing waiting" text="Every result is already released." />
-                ) : shownItems.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-6 py-10 text-center text-sm text-mist">
-                    Nothing matches these filters.
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2.5">
-                    <label className="flex items-center gap-2.5 px-2 text-[13px] font-bold text-mist">
-                      <input
-                        type="checkbox"
-                        checked={allShownSelected}
-                        onChange={() =>
-                          setSelectedReleaseKeys((prev) => {
-                            const next = new Set(prev)
-                            shownItems.forEach((it) => (allShownSelected ? next.delete(it.key) : next.add(it.key)))
-                            return next
-                          })
-                        }
-                        className="h-[18px] w-[18px] accent-brass"
-                      />
-                      Select all shown ({shownItems.length})
-                    </label>
-                    {shownItems.map((it) => {
-                      const p = it.maxScore ? Math.round((it.score / it.maxScore) * 100) : null
-                      const skillKey = String(it.skill || '').toLowerCase()
-                      const tone =
-                        skillKey === 'listening' ? { tint: 'bg-listening-tint text-listening', bar: 'bg-listening' }
-                          : skillKey === 'reading' ? { tint: 'bg-reading-tint text-reading', bar: 'bg-reading' }
-                            : skillKey === 'writing' ? { tint: 'bg-writing-tint text-writing', bar: 'bg-writing' }
-                              : { tint: 'bg-speaking-tint text-speaking', bar: 'bg-speaking' }
-                      return (
-                        <div
-                          key={it.key}
-                          className={`grid grid-cols-[22px_48px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 rounded-[20px] border bg-panel px-4 py-3.5 lg:grid-cols-[22px_48px_minmax(0,1.3fr)_minmax(0,1fr)_90px_auto] ${it.empty ? 'border-coral/40' : 'border-line'}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedReleaseKeys.has(it.key)}
-                            onChange={(e) =>
-                              setSelectedReleaseKeys((prev) => {
-                                const next = new Set(prev)
-                                if (e.target.checked) next.add(it.key)
-                                else next.delete(it.key)
-                                return next
-                              })
-                            }
-                            className="h-[18px] w-[18px] accent-brass"
-                            aria-label={`Select ${it.skill} result for ${studentLabel(it.student)}`}
-                          />
-                          <span className={`grid h-12 w-12 place-items-center rounded-2xl ${tone.tint}`} aria-hidden="true">
-                            <SkillIcon skill={skillKey} className="h-5 w-5" />
-                          </span>
-                          <button type="button" onClick={() => setProfileStudentId(it.student.id)} className="focus-ring min-w-0 rounded-lg text-left">
-                            <span className="block truncate text-[15px] font-extrabold text-paper hover:text-brass">{studentLabel(it.student)}</span>
-                            <span className="mt-1 flex flex-wrap gap-1.5 text-xs font-extrabold">
-                              <span className={`rounded-lg px-2 py-0.5 ${tone.tint}`}>{it.skill}</span>
-                              <span className="max-w-[220px] truncate rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.title}</span>
-                              {it.date && (
-                                <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">
-                                  {new Date(it.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              )}
-                              {it.minutes != null && <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.minutes} min</span>}
-                            </span>
-                          </button>
-                          <span className="col-span-3 col-start-1 lg:col-span-1 lg:col-start-auto">
-                            {it.scoreLabel ? (
-                              <span className="flex flex-col gap-1.5">
-                                <span className="flex items-baseline gap-2">
-                                  <span className={`font-brand text-[20px] font-semibold ${it.empty ? 'text-coral' : 'text-paper'}`}>{it.scoreLabel}</span>
-                                  {it.empty && <span className="text-xs font-extrabold uppercase text-coral">{it.score > 0 ? 'ended early' : 'empty'}</span>}
-                                </span>
-                                {p != null && (
-                                  <span className="block h-2 overflow-hidden rounded-full bg-panel-2">
-                                    <span className={`block h-full rounded-full ${it.empty ? 'bg-coral' : tone.bar}`} style={{ width: `${Math.max(2, p)}%` }} />
-                                  </span>
-                                )}
-                              </span>
-                            ) : (
-                              <span className="text-[13px] font-bold text-mist">Marked by the examiner</span>
-                            )}
-                          </span>
-                          <span className="col-span-1 col-start-2 lg:col-start-auto">
-                            {it.editableBand ? (
-                              <label className={`flex flex-col items-center rounded-2xl px-2 py-1.5 ${tone.tint}`}>
-                                <input
-                                  type="number"
-                                  step="0.5"
-                                  min="1"
-                                  max="9"
-                                  value={bandOverride(it.key, it.suggestedBand) ?? ''}
-                                  onChange={(e) =>
-                                    setBandDrafts((prev) => ({ ...prev, [it.key]: e.target.value === '' ? null : Number(e.target.value) }))
-                                  }
-                                  className="focus-ring w-16 rounded-lg bg-transparent text-center font-brand text-[20px] font-semibold outline-none"
-                                  aria-label={`Band for ${it.skill}, editable before release`}
-                                />
-                                <span className="text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">band</span>
-                              </label>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => openMarking(it.table === 'mock_speaking_slots' ? 'speaking' : 'writing', it.id)}
-                                className={`focus-ring flex w-full flex-col items-center rounded-2xl px-2 py-1.5 ${tone.tint}`}
-                                title={it.table === 'mock_speaking_slots' ? 'See or change the speaking marks' : 'See the essay with comments, or change the marks'}
-                              >
-                                <span className="font-brand text-[20px] font-semibold">{formatBand(it.suggestedBand)}</span>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">band <Icon name="pencil" className="h-2.5 w-2.5" /></span>
-                              </button>
-                            )}
-                          </span>
-                          <span className="col-span-1 col-start-3 flex min-w-0 flex-wrap justify-end gap-2 lg:col-span-1 lg:col-start-auto">
-                            {it.table !== 'mock_speaking_slots' && (
-                              <button
-                                type="button"
-                                disabled={releasing}
-                                onClick={() => deleteResultItems([it])}
-                                className="focus-ring h-10 rounded-[14px] px-3 text-[13px] font-extrabold text-coral hover:bg-urgent-tint disabled:opacity-40"
-                              >
-                                Delete
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={releasing}
-                              onClick={() => (it.empty ? confirmRelease([it]) : releaseItems([it]))}
-                              className="focus-ring h-10 rounded-[14px] bg-brass px-4 text-[13px] font-extrabold text-onbrass hover:brightness-110 disabled:opacity-40"
-                            >
-                              Release
-                            </button>
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          })()}
-
-          {/* ======================================================
-              STUDENTS — searchable, grouped-or-mixed view of the same
-              per-student data. Student Progress above is left alone.
-             ====================================================== */}
-          {!loading && section === 'students' && (
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search students by name…"
-                  aria-label="Search students"
-                  className="focus-ring h-[46px] w-full rounded-[14px] border border-line bg-panel px-4 text-sm font-semibold text-paper placeholder:text-mist sm:max-w-sm"
-                />
-
-                <div className="flex items-center gap-1 rounded-xl border border-line bg-panel p-1 self-start">
-                  <button
-                    type="button"
-                    onClick={() => setStudentsView('grouped')}
-                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      studentsView === 'grouped' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
-                    }`}
-                  >
-                    By group
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentsView('mixed')}
-                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      studentsView === 'mixed' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
-                    }`}
-                  >
-                    All mixed
-                  </button>
-                </div>
-              </div>
-
-              {studentsView === 'mixed' ? (
-                <StudentRowList
-                  rows={filteredRows}
-                  summaryById={bandSummaryByStudentId}
-                  onOpenProfile={setProfileStudentId}
-                  emptyLabel="No students match that search."
-                />
-              ) : groupSections.length === 0 && !hasUngroupedStudents ? (
-                <div className="rounded-[20px] border border-dashed border-line bg-panel/80 px-6 py-12 text-center text-sm text-mist">
-                  No groups yet.
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {groupSections
-                    .filter((s) => s.rows.length > 0 || !search.trim())
-                    .map(({ group, rows: groupRows }) => {
-                      const accent = getGroupAccent(group.id)
-                      const badge = getGroupBadge(group.name)
-                      // Same call GroupWorkspace.jsx makes for its own group
-                      // cards: a purely numeric name ("71") already shows in
-                      // full inside the badge, so a title right next to it
-                      // would just repeat the exact same text — skip it for
-                      // those, keep it for named groups ("EL STARS") where
-                      // the badge is only a one-letter monogram.
-                      const isNumericName = /^\d+$/.test(group.name.trim())
-                      // A search match forces the section open even if the
-                      // student never clicked it, so typing a name doesn't
-                      // also require hunting down and opening its group.
-                      const isOpen = expandedGroupIds.has(group.id) || (Boolean(search.trim()) && groupRows.length > 0)
-                      const groupAvg = getGroupAvgBand(groupRows)
-                      return (
-                        <div key={group.id} className="flex w-full flex-col gap-3">
-                          {(() => {
-                            const look = groupColour(Math.max(0, groupsByCreated.findIndex((g) => g.id === group.id)))
-                            const banded = groupRows.filter((r) => bandSummaryByStudentId[r.student.id]?.overallBand != null).length
-                            const pct = groupRows.length ? Math.round((banded / groupRows.length) * 100) : 0
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => toggleGroupExpanded(group.id)}
-                                aria-expanded={isOpen}
-                                className={`focus-ring relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 overflow-hidden rounded-[20px] border bg-panel py-4 pl-6 pr-4 text-left transition hover:-translate-y-0.5 sm:grid-cols-[180px_minmax(0,1fr)_auto_auto] ${isOpen ? `border-2 ${look.border}` : 'border-line'}`}
-                              >
-                                <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-2 ${look.bar}`} />
-                                <span className="min-w-0">
-                                  <span className={`block truncate font-brand font-semibold leading-tight ${look.text} ${isNumericName ? 'text-[30px]' : 'text-[22px]'}`}>
-                                    {isNumericName ? group.name.trim() : group.name}
-                                  </span>
-                                  <span className="mt-0.5 block text-[13px] font-bold text-mist">
-                                    {groupRows.length} student{groupRows.length === 1 ? '' : 's'}
-                                  </span>
-                                </span>
-                                <span className="hidden min-w-0 sm:block">
-                                  <span className="block h-2.5 overflow-hidden rounded-full bg-panel-2">
-                                    <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${pct}%` }} />
-                                  </span>
-                                  <span className="mt-1.5 block text-xs font-bold text-mist">{banded} of {groupRows.length} have a mock band</span>
-                                </span>
-                                <span className={`grid h-14 min-w-[64px] place-items-center rounded-2xl px-3 text-center ${look.tint}`}>
-                                  <span className={`font-brand text-[20px] font-semibold leading-none ${look.text}`}>{groupAvg != null ? formatBand(groupAvg) : '—'}</span>
-                                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">avg band</span>
-                                </span>
-                                <svg className={`hidden h-5 w-5 text-mist transition sm:block ${isOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-                              </button>
-                            )
-                          })()}
-
-                          {isOpen && (
-                            <StudentRowList
-                              rows={groupRows}
-                              summaryById={bandSummaryByStudentId}
-                              onOpenProfile={setProfileStudentId}
-                              emptyLabel="No students in this group match that search."
-                            />
-                          )}
-                        </div>
-                      )
-                    })}
-
-                  {(ungroupedRows.length > 0 || !search.trim()) && hasUngroupedStudents && (() => {
-                    const isOpen =
-                      expandedGroupIds.has('__none__') || (Boolean(search.trim()) && ungroupedRows.length > 0)
-                    const groupAvg = getGroupAvgBand(ungroupedRows)
-                    return (
-                      <div className="flex w-full flex-col gap-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleGroupExpanded('__none__')}
-                          className="focus-ring flex items-center gap-3 rounded-2xl border border-line bg-panel-2 px-4 py-3 text-left shadow-sm transition-colors hover:bg-panel"
-                        >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display font-semibold text-base bg-panel text-paper-dim ring-1 ring-inset ring-white/10">
-                            ?
-                          </div>
-                          <p className="font-display text-base text-paper">No group</p>
-                          <span className="text-sm text-paper-dim">
-                            {ungroupedRows.length} student{ungroupedRows.length === 1 ? '' : 's'}
-                          </span>
-                          {groupAvg != null && (
-                            <span className="text-xs font-mono text-mist">avg {formatBand(groupAvg)}</span>
-                          )}
-                          <span className="ml-auto text-xs text-mist">{isOpen ? '▲' : '▼'}</span>
-                        </button>
-
-                        {isOpen && (
-                          <StudentRowList
-                            rows={ungroupedRows}
-                            summaryById={bandSummaryByStudentId}
-                            onOpenProfile={setProfileStudentId}
-                            emptyLabel="No ungrouped students match that search."
-                          />
-                        )}
-                      </div>
-                    )
-                  })()}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ======================================================
-              SPEAKING — the full timetable across every examiner,
-              with band + feedback once a speaking examiner has marked
-              a completed slot (migration_35).
-             ====================================================== */}
-          {!loading && section === 'speaking' && (
-            <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {[
-                  { n: upcomingSpeaking.length, l: 'booked, coming up', c: 'bg-speaking-tint text-speaking' },
-                  { n: pastSpeaking.filter((s) => s.status === 'completed').length, l: 'done', c: 'bg-reading-tint text-reading' },
-                  { n: pastSpeaking.filter((s) => s.status === 'completed' && s.examiner_band == null).length, l: 'waiting for a band', c: 'bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] text-amber' },
-                  { n: pastSpeaking.filter((s) => s.status === 'no_show').length, l: 'no-shows', c: 'bg-urgent-tint text-coral' },
-                ].map((t) => (
-                  <div key={t.l} className={`rounded-[20px] px-5 py-4 ${t.c}`}>
-                    <div className="font-brand text-[30px] font-semibold leading-none">{t.n}</div>
-                    <div className="mt-1.5 text-[13px] font-extrabold text-paper-dim">{t.l}</div>
-                  </div>
-                ))}
-              </div>
-
-              {examinerWorkload.length > 0 && (
-                <div>
-                  <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Examiners</h3>
-                  <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {examinerWorkload.map((entry) => {
-                      const isOverloaded =
-                        examinerWorkloadAvgThisWeek != null &&
-                        entry.thisWeek - examinerWorkloadAvgThisWeek >= WORKLOAD_IMBALANCE_THRESHOLD
-                      const name = studentLabel(entry.examiner)
-                      const initials = String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('')
-                      return (
-                        <li key={entry.examinerId} className="flex flex-col gap-4 rounded-[20px] border border-line bg-panel p-5">
-                          <div className="flex items-center gap-3">
-                            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-speaking-tint font-brand text-base font-bold text-speaking">{initials}</span>
-                            <div className="min-w-0">
-                              <div className="line-clamp-2 text-[15px] font-extrabold leading-snug text-paper">{name}</div>
-                              {isOverloaded && <span className="mt-1 inline-block rounded-lg bg-[color-mix(in_srgb,var(--color-saffron)_18%,var(--color-panel))] px-2 py-0.5 text-xs font-extrabold text-amber">Busier than the others</span>}
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-3 gap-2 text-center">
-                            {[
-                              [entry.thisWeek, 'this week', 'text-speaking'],
-                              [entry.total, 'all time', 'text-paper'],
-                              [entry.noShows, 'no-shows', entry.noShows ? 'text-coral' : 'text-mist'],
-                            ].map(([v, l, c]) => (
-                              <div key={l} className="rounded-[14px] bg-panel-2 px-2 py-2.5">
-                                <div className={`font-brand text-[18px] font-semibold ${c}`}>{v}</div>
-                                <div className="text-[11px] font-extrabold text-mist">{l}</div>
-                              </div>
-                            ))}
-                          </div>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              <div>
-                <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Coming up</h3>
-                {upcomingSpeaking.length === 0 ? (
-                  <EmptyState icon="people" title="Nothing booked yet" text="New speaking bookings will show here." />
-                ) : (
-                  <div className="space-y-2.5">
-                    {upcomingSpeaking.map((slot) => (
-                      <SpeakingSlotRow key={slot.id} slot={slot} onMessage={openChat} onMarks={() => openMarking('speaking', slot.id)} />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Earlier</h3>
-                {pastSpeaking.length === 0 ? (
-                  <div className="rounded-[20px] border border-line bg-panel px-5 py-6 text-center text-sm font-semibold text-mist">No speaking exams yet.</div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {pastSpeaking.map((slot) => (
-                      <SpeakingSlotRow key={slot.id} slot={slot} onMessage={openChat} onMarks={() => openMarking('speaking', slot.id)} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ======================================================
-              REQUESTS & CODES (2026-10-14) — Jasur: "too complicated to
-              find requests, I have to go to two sections". Student
-              requests, access codes and scheduled sessions used to sit
-              under Content → Full Mocks; now one tab with a badge.
-             ====================================================== */}
-          {!loading && section === 'access' && (
+          {/* OLD REQUESTS AND CODES: the way in before registration, still needed while it is closed. */}
+          {!loading && section === 'booking' && (
+            <FoldBox
+              title="Old requests and codes"
+              note="Students ask here while registration is closed. Unused codes still work."
+              count={pendingMockRequests.length}
+              open={openBox === 'access'}
+              onToggle={() => setOpenBox(openBox === 'access' ? '' : 'access')}
+            >
             <div className="flex flex-col gap-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
@@ -5233,7 +4428,845 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                 )}
               </div>
             </div>
+            </FoldBox>
           )}
+
+          {/* RESULTS TO RELEASE: nothing reaches a student before it is released here. */}
+          {!loading && section === 'progress' && (
+            <FoldBox
+              title="Results to release"
+              note="Students see their bands only after you release them here."
+              count={allPendingItems.filter((it) => !it.empty).length}
+              open={openBox === 'results'}
+              onToggle={() => setOpenBox(openBox === 'results' ? '' : 'results')}
+            >
+              {(() => {
+            // 2026-10-14 upgrade: one table instead of a card per student,
+            // empty results (0 correct — ended early / skipped) kept apart
+            // so "Release all" no longer sends students a 0/40, filters,
+            // time taken, and a one-click clean-up of the empty ones.
+            const emptyItems = allPendingItems.filter((it) => it.empty)
+            const scoredItems = allPendingItems.filter((it) => !it.empty)
+            const q = resultsSearch.trim().toLowerCase()
+            const shownGroups = pendingRelease
+              .map(({ student, items }) => ({
+                student,
+                items: items.filter(
+                  (it) =>
+                    (resultsFilter === 'all' || (resultsFilter === 'empty' ? it.empty : !it.empty)) &&
+                    (!resultsSkill || it.skill === resultsSkill)
+                ),
+              }))
+              .filter((g) => g.items.length > 0)
+              .filter((g) => !q || studentLabel(g.student).toLowerCase().includes(q) || (g.student.username || '').toLowerCase().includes(q))
+            const shownItems = shownGroups.flatMap((g) => g.items.map((it) => ({ ...it, student: g.student })))
+              .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+            const allShownSelected = shownItems.length > 0 && shownItems.every((it) => selectedReleaseKeys.has(it.key))
+            const selectedItems = allPendingItems.filter((it) => selectedReleaseKeys.has(it.key))
+            const confirmRelease = (items) => {
+              const empties = items.filter((it) => it.empty).length
+              setConfirmDialog({
+                title: `Release ${items.length} result${items.length === 1 ? '' : 's'}?`,
+                message: `Each student will see their score and band straight away.${
+                  empties ? ` ${empties} of these ${empties === 1 ? 'is' : 'are'} incomplete (ended early or 0 correct), so those students will see a very low score.` : ''
+                }`,
+                confirmLabel: `Release ${items.length}`,
+                onConfirm: () => releaseItems(items),
+              })
+            }
+            // Students who finished every section: a result for Listening, Reading
+            // and Writing (and Speaking, unless the box is unticked) — already
+            // released or waiting here with a real score. Their waiting results
+            // can be released together, and nobody else is touched.
+            const doneStudentIds = new Set(
+              rows
+                .filter((r) => {
+                  const hasReading = r.readingAttempts.some((a) => a.released_at || !isEmptyAttempt(a))
+                  const hasListening = r.listeningAttempts.some((a) => a.released_at || !isEmptyAttempt(a))
+                  const hasWriting = r.writingReviews.some((w) => w.examiner_reviewed_at)
+                  const hasSpeaking = r.speakingSlots.some((s) => s.status === 'completed' && s.examiner_band != null)
+                  return hasReading && hasListening && hasWriting && (!needSpeaking || hasSpeaking)
+                })
+                .map((r) => r.student.id)
+            )
+            const doneGroups = pendingRelease.filter((g) => doneStudentIds.has(g.student.id))
+            const doneItems = doneGroups.flatMap((g) => g.items).filter((it) => !it.empty)
+            const releaseDone = () =>
+              setConfirmDialog({
+                title: `Release results of ${doneGroups.length} student${doneGroups.length === 1 ? '' : 's'} who finished everything?`,
+                message: `${doneItems.length} waiting result${doneItems.length === 1 ? '' : 's'} (Listening, Reading, Writing${needSpeaking ? ', Speaking' : ''}) will be shown to ${doneGroups.length} student${doneGroups.length === 1 ? '' : 's'}, with their marks and feedback. Students who have not finished every section are not touched.`,
+                confirmLabel: `Release ${doneItems.length}`,
+                onConfirm: () => releaseItems(doneItems),
+              })
+            const pill = (active) =>
+              `focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'}`
+            return (
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-mist max-w-2xl">
+                  Nothing reaches a student until you release it here. Reading/Listening are scored automatically
+                  (you can change the band first); Writing/Speaking appear once an examiner has marked them.
+                </p>
+
+                {/* summary */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[
+                    ['waiting to be released', allPendingItems.length, 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass'],
+                    ['with a score', scoredItems.length, 'bg-reading-tint text-reading'],
+                    ['incomplete', emptyItems.length, emptyItems.length ? 'bg-urgent-tint text-coral' : 'bg-panel-2 text-paper'],
+                    ['students', pendingRelease.length, 'bg-speaking-tint text-speaking'],
+                  ].map(([label, n, cls]) => (
+                    <div key={label} className={`rounded-[20px] px-5 py-4 ${cls}`}>
+                      <span className="block font-brand text-[30px] font-semibold leading-none">{n}</span>
+                      <span className="mt-1.5 block text-[13px] font-extrabold text-paper-dim">{label}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {emptyItems.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-paper-dim">
+                    <span className="flex-1 min-w-[14rem]">
+                      <b className="text-paper">{emptyItems.length} incomplete result{emptyItems.length === 1 ? '' : 's'}</b> — 0 correct or
+                      handed in within {INCOMPLETE_MINUTES} minutes, usually a section that was ended early, skipped or left. They don't
+                      count in Student Progress.
+                    </span>
+                    <button type="button" onClick={() => setResultsFilter('empty')} className="focus-ring rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-paper hover:border-brass">
+                      Review them
+                    </button>
+                    <button
+                      type="button"
+                      disabled={releasing}
+                      onClick={() => deleteResultItems(emptyItems)}
+                      className="focus-ring rounded-xl border border-coral/40 px-3 py-1.5 text-xs font-semibold text-coral hover:bg-coral/10 disabled:opacity-40"
+                    >
+                      Delete all incomplete ({emptyItems.length})
+                    </button>
+                  </div>
+                )}
+
+                {/* filters + actions */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex rounded-xl border border-line bg-panel-2 p-1">
+                    <button type="button" onClick={() => setResultsFilter('scored')} className={pill(resultsFilter === 'scored')}>With a score ({scoredItems.length})</button>
+                    <button type="button" onClick={() => setResultsFilter('empty')} className={pill(resultsFilter === 'empty')}>Incomplete ({emptyItems.length})</button>
+                    <button type="button" onClick={() => setResultsFilter('all')} className={pill(resultsFilter === 'all')}>All</button>
+                  </div>
+                  <select value={resultsSkill} onChange={(e) => setResultsSkill(e.target.value)} className="focus-ring rounded-xl border border-line bg-panel px-3 py-2 text-sm text-paper">
+                    <option value="">All skills</option>
+                    {['Listening', 'Reading', 'Writing', 'Speaking'].map((k) => (
+                      <option key={k} value={k}>{k}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="search"
+                    value={resultsSearch}
+                    onChange={(e) => setResultsSearch(e.target.value)}
+                    placeholder="Search a student…"
+                    className="focus-ring min-w-[10rem] flex-1 sm:max-w-xs rounded-xl border border-line bg-panel px-4 py-2 text-sm text-paper placeholder:text-mist"
+                  />
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    {selectedItems.length > 0 && (
+                      <>
+                        <button type="button" disabled={releasing} onClick={() => deleteResultItems(selectedItems)} className="focus-ring rounded-xl border border-coral/30 text-coral text-sm font-semibold px-4 py-2 hover:bg-coral/10 disabled:opacity-40">
+                          Delete ({selectedItems.length})
+                        </button>
+                        <button type="button" disabled={releasing} onClick={() => confirmRelease(selectedItems)} className="focus-ring rounded-xl border border-brass/40 text-brass text-sm font-semibold px-4 py-2 disabled:opacity-40">
+                          Release selected ({selectedItems.length})
+                        </button>
+                      </>
+                    )}
+                    <label className="flex items-center gap-1.5 self-center text-xs font-semibold text-mist">
+                      <input type="checkbox" checked={needSpeaking} onChange={(e) => setNeedSpeaking(e.target.checked)} className="h-4 w-4 accent-[var(--color-brass)]" />
+                      Speaking too
+                    </label>
+                    <button
+                      type="button"
+                      disabled={releasing || doneItems.length === 0}
+                      onClick={releaseDone}
+                      className="focus-ring rounded-xl border border-brass/40 bg-panel text-brass text-sm font-semibold px-4 py-2 shadow-sm hover:bg-panel-2 disabled:opacity-40"
+                      title="Release the waiting results of students who finished all sections"
+                    >
+                      Release finished students ({doneGroups.length})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={releasing || scoredItems.length === 0}
+                      onClick={() => confirmRelease(scoredItems)}
+                      className="focus-ring rounded-xl bg-brass text-onbrass text-sm font-semibold px-4 py-2 shadow-sm hover:bg-brass-dim disabled:opacity-40"
+                    >
+                      Release all with a score ({scoredItems.length})
+                    </button>
+                  </div>
+                </div>
+
+                {releaseError && <p className="text-sm text-coral">{releaseError}</p>}
+
+                {allPendingItems.length === 0 ? (
+                  <EmptyState icon="check" title="Nothing waiting" text="Every result is already released." />
+                ) : shownItems.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-6 py-10 text-center text-sm text-mist">
+                    Nothing matches these filters.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    <label className="flex items-center gap-2.5 px-2 text-[13px] font-bold text-mist">
+                      <input
+                        type="checkbox"
+                        checked={allShownSelected}
+                        onChange={() =>
+                          setSelectedReleaseKeys((prev) => {
+                            const next = new Set(prev)
+                            shownItems.forEach((it) => (allShownSelected ? next.delete(it.key) : next.add(it.key)))
+                            return next
+                          })
+                        }
+                        className="h-[18px] w-[18px] accent-brass"
+                      />
+                      Select all shown ({shownItems.length})
+                    </label>
+                    {shownItems.map((it) => {
+                      const p = it.maxScore ? Math.round((it.score / it.maxScore) * 100) : null
+                      const skillKey = String(it.skill || '').toLowerCase()
+                      const tone =
+                        skillKey === 'listening' ? { tint: 'bg-listening-tint text-listening', bar: 'bg-listening' }
+                          : skillKey === 'reading' ? { tint: 'bg-reading-tint text-reading', bar: 'bg-reading' }
+                            : skillKey === 'writing' ? { tint: 'bg-writing-tint text-writing', bar: 'bg-writing' }
+                              : { tint: 'bg-speaking-tint text-speaking', bar: 'bg-speaking' }
+                      return (
+                        <div
+                          key={it.key}
+                          className={`grid grid-cols-[22px_48px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 rounded-[20px] border bg-panel px-4 py-3.5 lg:grid-cols-[22px_48px_minmax(0,1.3fr)_minmax(0,1fr)_90px_auto] ${it.empty ? 'border-coral/40' : 'border-line'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedReleaseKeys.has(it.key)}
+                            onChange={(e) =>
+                              setSelectedReleaseKeys((prev) => {
+                                const next = new Set(prev)
+                                if (e.target.checked) next.add(it.key)
+                                else next.delete(it.key)
+                                return next
+                              })
+                            }
+                            className="h-[18px] w-[18px] accent-brass"
+                            aria-label={`Select ${it.skill} result for ${studentLabel(it.student)}`}
+                          />
+                          <span className={`grid h-12 w-12 place-items-center rounded-2xl ${tone.tint}`} aria-hidden="true">
+                            <SkillIcon skill={skillKey} className="h-5 w-5" />
+                          </span>
+                          <button type="button" onClick={() => setProfileStudentId(it.student.id)} className="focus-ring min-w-0 rounded-lg text-left">
+                            <span className="block truncate text-[15px] font-extrabold text-paper hover:text-brass">{studentLabel(it.student)}</span>
+                            <span className="mt-1 flex flex-wrap gap-1.5 text-xs font-extrabold">
+                              <span className={`rounded-lg px-2 py-0.5 ${tone.tint}`}>{it.skill}</span>
+                              <span className="max-w-[220px] truncate rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.title}</span>
+                              {it.date && (
+                                <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">
+                                  {new Date(it.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              )}
+                              {it.minutes != null && <span className="rounded-lg bg-panel-2 px-2 py-0.5 text-paper-dim">{it.minutes} min</span>}
+                            </span>
+                          </button>
+                          <span className="col-span-3 col-start-1 lg:col-span-1 lg:col-start-auto">
+                            {it.scoreLabel ? (
+                              <span className="flex flex-col gap-1.5">
+                                <span className="flex items-baseline gap-2">
+                                  <span className={`font-brand text-[20px] font-semibold ${it.empty ? 'text-coral' : 'text-paper'}`}>{it.scoreLabel}</span>
+                                  {it.empty && <span className="text-xs font-extrabold uppercase text-coral">{it.score > 0 ? 'ended early' : 'empty'}</span>}
+                                </span>
+                                {p != null && (
+                                  <span className="block h-2 overflow-hidden rounded-full bg-panel-2">
+                                    <span className={`block h-full rounded-full ${it.empty ? 'bg-coral' : tone.bar}`} style={{ width: `${Math.max(2, p)}%` }} />
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-[13px] font-bold text-mist">Marked by the examiner</span>
+                            )}
+                          </span>
+                          <span className="col-span-1 col-start-2 lg:col-start-auto">
+                            {it.editableBand ? (
+                              <label className={`flex flex-col items-center rounded-2xl px-2 py-1.5 ${tone.tint}`}>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="1"
+                                  max="9"
+                                  value={bandOverride(it.key, it.suggestedBand) ?? ''}
+                                  onChange={(e) =>
+                                    setBandDrafts((prev) => ({ ...prev, [it.key]: e.target.value === '' ? null : Number(e.target.value) }))
+                                  }
+                                  className="focus-ring w-16 rounded-lg bg-transparent text-center font-brand text-[20px] font-semibold outline-none"
+                                  aria-label={`Band for ${it.skill}, editable before release`}
+                                />
+                                <span className="text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">band</span>
+                              </label>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openMarking(it.table === 'mock_speaking_slots' ? 'speaking' : 'writing', it.id)}
+                                className={`focus-ring flex w-full flex-col items-center rounded-2xl px-2 py-1.5 ${tone.tint}`}
+                                title={it.table === 'mock_speaking_slots' ? 'See or change the speaking marks' : 'See the essay with comments, or change the marks'}
+                              >
+                                <span className="font-brand text-[20px] font-semibold">{formatBand(it.suggestedBand)}</span>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">band <Icon name="pencil" className="h-2.5 w-2.5" /></span>
+                              </button>
+                            )}
+                          </span>
+                          <span className="col-span-1 col-start-3 flex min-w-0 flex-wrap justify-end gap-2 lg:col-span-1 lg:col-start-auto">
+                            {it.table !== 'mock_speaking_slots' && (
+                              <button
+                                type="button"
+                                disabled={releasing}
+                                onClick={() => deleteResultItems([it])}
+                                className="focus-ring h-10 rounded-[14px] px-3 text-[13px] font-extrabold text-coral hover:bg-urgent-tint disabled:opacity-40"
+                              >
+                                Delete
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={releasing}
+                              onClick={() => (it.empty ? confirmRelease([it]) : releaseItems([it]))}
+                              className="focus-ring h-10 rounded-[14px] bg-brass px-4 text-[13px] font-extrabold text-onbrass hover:brightness-110 disabled:opacity-40"
+                            >
+                              Release
+                            </button>
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+              })()}
+            </FoldBox>
+          )}
+
+          {loading && section !== 'booking' && <p className="text-sm text-mist">Loading mock progress…</p>}
+
+          {/* ======================================================
+              STUDENT PROGRESS — unchanged shape, no search/grouping.
+              Now with a Speaking column and a per-review essay toggle.
+             ====================================================== */}
+          {!loading && section === 'progress' && (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <p className="text-sm text-mist max-w-lg">
+                  Reading/listening scores from Mock Exams, writing mock bands once a writing
+                  examiner has marked them, and speaking bands once a speaking examiner has
+                  marked a completed session — one row per student.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => downloadStudentProgressCsv(studentBandSummary)}
+                  disabled={studentBandSummary.length === 0}
+                  title="Downloads every row below as a spreadsheet-ready CSV"
+                  className="focus-ring shrink-0 rounded-xl border border-line bg-panel-2 text-paper text-sm font-semibold px-4 py-2 shadow-sm hover:border-brass/40 hover:text-brass transition-colors disabled:opacity-40"
+                >
+                  <Icon name="download" className="h-4 w-4" /> Export CSV
+                </button>
+              </div>
+
+              {/* ==================================================
+                  SUMMARY TILES — Reading/Listening bands are an
+                  ESTIMATE from the raw percentage (same conversion the
+                  score report already uses); Writing/Speaking are the
+                  real examiner-given band, averaged. "Vs target"
+                  only counts students who have at least one band AND a
+                  target set.
+                 ================================================== */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Sat a mock</p>
+                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
+                    {progressSummary.total - progressSummary.notStarted}
+                    <span className="text-sm text-mist"> / {progressSummary.total}</span>
+                  </p>
+                  <p className="text-xs text-paper-dim mt-0.5">
+                    {progressSummary.notStarted} haven't yet
+                  </p>
+                </div>
+                {/* The class's overall estimated band — each student's own
+                    overall (an average of whichever of the 4 modules THEY
+                    have data for) averaged across everyone who has at
+                    least one. Given its own highlighted tile since it's
+                    the headline number, distinct from each single-module
+                    tile beside it. */}
+                <div className="rounded-[20px] border border-brass/30 bg-[color-mix(in_srgb,var(--color-brass)_10%,var(--color-panel))] px-4 py-3">
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-brass">Overall</p>
+                  <p className="font-brand text-[24px] font-semibold text-paper mt-1">
+                    {progressSummary.overallAvg != null ? formatBand(progressSummary.overallAvg) : '—'}
+                  </p>
+                  <p className="text-xs text-paper-dim mt-0.5">
+                    {progressSummary.overallCount} of {progressSummary.total} rated
+                  </p>
+                </div>
+                {progressSummary.modules.map((m) => (
+                  <div key={m.key} className="rounded-[20px] border border-line bg-panel px-4 py-3">
+                    <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">{m.label}</p>
+                    <p className="font-brand text-[24px] font-semibold text-paper mt-1">
+                      {m.avgBand != null ? formatBand(m.avgBand) : '—'}
+                    </p>
+                    <p className="text-xs text-paper-dim mt-0.5">{m.attemptedPct}% attempted</p>
+                  </div>
+                ))}
+                <div className="rounded-[20px] border border-line bg-panel px-4 py-3">
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-mist">Vs target</p>
+                  <div className="flex flex-col gap-0.5 mt-1.5">
+                    <span className="text-sage text-sm font-semibold">{progressSummary.above} above</span>
+                    <span className="text-brass text-sm font-semibold">{progressSummary.at} at target</span>
+                    <span className="text-coral text-sm font-semibold">{progressSummary.below} below</span>
+                  </div>
+                </div>
+              </div>
+
+              {needsAttention.length > 0 && (
+                <div className="rounded-[20px] border border-coral/30 bg-coral/5 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-coral font-mono mb-2">
+                    A band or more below target · {needsAttention.length}
+                  </p>
+                  <div className="grid gap-x-6 sm:grid-cols-2">
+                    {needsAttention.slice(0, 10).map(({ student, reason }) => (
+                      <button
+                        key={student.id}
+                        type="button"
+                        onClick={() => setProfileStudentId(student.id)}
+                        className="focus-ring flex items-center justify-between gap-3 py-2 -mx-2 px-2 rounded-lg text-left hover:bg-panel/60 transition-colors"
+                      >
+                        <span className="text-sm text-paper truncate">{studentLabel(student)}</span>
+                        <span className="text-xs text-paper-dim shrink-0">{reason}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {needsAttention.length > 10 && (
+                    <p className="text-xs text-mist mt-2">+{needsAttention.length - 10} more — sort the list below by band to see them all</p>
+                  )}
+                </div>
+              )}
+
+              {/* Group chips + search (redesign 2026-11-02) */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProgressGroup('')}
+                  aria-pressed={!progressGroup}
+                  className={`focus-ring inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-extrabold transition ${!progressGroup ? 'border-2 border-brass bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass' : 'border-line bg-panel text-paper hover:bg-panel-2'}`}
+                >
+                  All
+                </button>
+                {groupsByCreated.map((g, i) => {
+                  const c = groupColour(i)
+                  const on = progressGroup === g.id
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setProgressGroup(on ? '' : g.id)}
+                      aria-pressed={on}
+                      className={`focus-ring inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-extrabold transition ${on ? `border-2 ${c.border} ${c.tint} ${c.text}` : 'border-line bg-panel text-paper hover:bg-panel-2'}`}
+                    >
+                      <span className={`h-2.5 w-2.5 rounded-[3px] ${c.bar}`} aria-hidden="true" />
+                      {/^\d+$/.test(g.name.trim()) ? `Group ${g.name}` : g.name}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="grid items-start gap-5 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+                <section className="flex flex-col gap-2 rounded-[20px] border border-line bg-panel p-3">
+                  <input
+                    type="search"
+                    value={progressSearch}
+                    onChange={(e) => setProgressSearch(e.target.value)}
+                    placeholder="Search a student…"
+                    aria-label="Search a student"
+                    className="focus-ring h-11 w-full rounded-[14px] border border-line bg-panel-2 px-3.5 text-sm font-semibold text-paper placeholder:text-mist"
+                  />
+                  <label className="flex cursor-pointer items-center gap-2 px-1 text-[13px] font-bold text-mist">
+                    <input type="checkbox" checked={showNeverSat} onChange={(e) => setShowNeverSat(e.target.checked)} className="h-4 w-4 accent-brass" />
+                    Show students who never sat a mock ({progressSummary.notStarted})
+                  </label>
+                  <div className="flex justify-between px-2.5 pt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-mist">
+                    <span>{progressRows.length} students</span>
+                    <span>Overall</span>
+                  </div>
+                  {progressRows.length === 0 ? (
+                    <p className="px-2 py-6 text-center text-sm text-mist">
+                      {progressSummary.notStarted === progressSummary.total ? 'Nobody has sat a mock yet.' : 'No students match these filters.'}
+                    </p>
+                  ) : (
+                    <ul className="flex max-h-[720px] flex-col gap-1 overflow-y-auto pr-1">
+                      {progressRows.map((row) => {
+                        const sum = bandSummaryByStudentId[row.student.id]
+                        const pts = trendPoints(row)
+                        const first = pts[0]?.band
+                        const last = pts[pts.length - 1]?.band
+                        const diff = pts.length > 1 ? last - first : null
+                        const selected = (trendStudentId || progressRows[0]?.student.id) === row.student.id
+                        return (
+                          <li key={row.student.id}>
+                            <button
+                              type="button"
+                              onClick={() => setTrendStudentId(row.student.id)}
+                              aria-pressed={selected}
+                              className={`focus-ring grid w-full grid-cols-[minmax(0,1fr)_66px_48px] items-center gap-2.5 rounded-[14px] px-3 py-2.5 text-left transition ${selected ? 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] ring-2 ring-brass' : 'hover:bg-panel-2'}`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-extrabold text-paper">{studentLabel(row.student)}</span>
+                                <span className={`block text-xs font-extrabold ${diff == null ? 'text-mist' : diff > 0 ? 'text-reading' : diff < 0 ? 'text-coral' : 'text-mist'}`}>
+                                  {diff == null ? (sum?.hasAnyActivity ? 'One mock so far' : 'No mock yet') : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff).toFixed(1)} since first mock`}
+                                </span>
+                              </span>
+                              <Sparkline points={pts} className="text-brass" />
+                              <span className="text-right font-brand text-[17px] font-semibold text-brass">{formatBand(sum?.overallBand)}</span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                {(() => {
+                  const row = progressRows.find((r) => r.student.id === (trendStudentId || progressRows[0]?.student.id))
+                  if (!row) return <div className="hidden lg:block" />
+                  const sum = bandSummaryByStudentId[row.student.id]
+                  const pts = trendPoints(row)
+                  const recent = [...pts].reverse().slice(0, 8)
+                  return (
+                    <div className="flex min-w-0 flex-col gap-5">
+                      <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel px-5 py-4 sm:px-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h2 className="font-brand text-[22px] font-semibold text-paper">{studentLabel(row.student)}</h2>
+                            <p className="mt-0.5 text-sm font-bold text-mist">
+                              {pts.length} marked {pts.length === 1 ? 'result' : 'results'}
+                              {sum?.overallBand != null && <> · overall {formatBand(sum.overallBand)}</>}
+                              {row.student.target_band != null && <> · target {formatTargetBand(row.student.target_band)}</>}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {SKILL_LINES.map((s) => (
+                              <span key={s.key} className={`inline-flex items-center gap-1.5 text-[13px] font-extrabold ${s.text}`}>
+                                <span className="h-1 w-3.5 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
+                                {s.label}
+                              </span>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setProfileStudentId(row.student.id)}
+                              className="focus-ring h-10 rounded-[14px] border border-line bg-panel px-3.5 text-[13px] font-extrabold text-paper hover:bg-panel-2"
+                            >
+                              Full profile
+                            </button>
+                          </div>
+                        </div>
+                        <StudentTrend points={pts} />
+                      </section>
+
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <section className="rounded-[20px] border border-line bg-panel px-5 py-4">
+                          <h3 className="mb-2 font-brand text-[17px] font-semibold text-paper">Bands by skill</h3>
+                          <div className="grid grid-cols-2 gap-2">
+                            {[
+                              ['Listening', sum?.listeningBand, 'bg-listening-tint text-listening'],
+                              ['Reading', sum?.readingBand, 'bg-reading-tint text-reading'],
+                              ['Writing', sum?.writingBand, 'bg-writing-tint text-writing'],
+                              ['Speaking', sum?.speakingBand, 'bg-speaking-tint text-speaking'],
+                            ].map(([label, band, cls]) => (
+                              <div key={label} className={`rounded-[14px] px-3 py-2.5 text-center ${cls}`}>
+                                <div className="font-brand text-[20px] font-semibold">{formatBand(band)}</div>
+                                <div className="text-xs font-extrabold">{label}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                        <section className="rounded-[20px] border border-line bg-panel px-5 py-4">
+                          <h3 className="mb-1 font-brand text-[17px] font-semibold text-paper">Latest results</h3>
+                          {recent.length === 0 ? (
+                            <p className="py-3 text-sm text-mist">Nothing marked yet.</p>
+                          ) : (
+                            <ul>
+                              {recent.map((p, i) => {
+                                const s = SKILL_LINES.find((x) => x.key === p.skill)
+                                return (
+                                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-3 border-t border-line py-2 text-sm first:border-t-0">
+                                    <span className="min-w-0 truncate font-bold text-paper">{p.title || s.label}</span>
+                                    <span className={`text-xs font-extrabold ${s.text}`}>
+                                      {s.label} · {new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                                    </span>
+                                    <span className={`text-right font-brand text-[15px] font-semibold ${s.text}`}>{formatBand(p.band)}</span>
+                                  </li>
+                                )
+                              })}
+                            </ul>
+                          )}
+                        </section>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </div>
+            </div>
+          )}
+
+          {!loading && section === 'live' && (
+            <LiveMocksPanel
+              students={students}
+              fullMockSets={fullMockSets}
+              groups={groups}
+              groupMembers={groupMembers}
+              onReissueCode={reissueAccessCode}
+              onDataChanged={() => setDataVersion((v) => v + 1)}
+            />
+          )}
+
+
+          {/* ======================================================
+              STUDENTS — searchable, grouped-or-mixed view of the same
+              per-student data. Student Progress above is left alone.
+             ====================================================== */}
+          {!loading && section === 'students' && (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search students by name…"
+                  aria-label="Search students"
+                  className="focus-ring h-[46px] w-full rounded-[14px] border border-line bg-panel px-4 text-sm font-semibold text-paper placeholder:text-mist sm:max-w-sm"
+                />
+
+                <div className="flex items-center gap-1 rounded-xl border border-line bg-panel p-1 self-start">
+                  <button
+                    type="button"
+                    onClick={() => setStudentsView('grouped')}
+                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      studentsView === 'grouped' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
+                    }`}
+                  >
+                    By group
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudentsView('mixed')}
+                    className={`focus-ring rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      studentsView === 'mixed' ? 'bg-brass text-onbrass' : 'text-mist hover:text-paper'
+                    }`}
+                  >
+                    All mixed
+                  </button>
+                </div>
+              </div>
+
+              {studentsView === 'mixed' ? (
+                <StudentRowList
+                  rows={filteredRows}
+                  summaryById={bandSummaryByStudentId}
+                  onOpenProfile={setProfileStudentId}
+                  emptyLabel="No students match that search."
+                />
+              ) : groupSections.length === 0 && !hasUngroupedStudents ? (
+                <div className="rounded-[20px] border border-dashed border-line bg-panel/80 px-6 py-12 text-center text-sm text-mist">
+                  No groups yet.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {groupSections
+                    .filter((s) => s.rows.length > 0 || !search.trim())
+                    .map(({ group, rows: groupRows }) => {
+                      const accent = getGroupAccent(group.id)
+                      const badge = getGroupBadge(group.name)
+                      // Same call GroupWorkspace.jsx makes for its own group
+                      // cards: a purely numeric name ("71") already shows in
+                      // full inside the badge, so a title right next to it
+                      // would just repeat the exact same text — skip it for
+                      // those, keep it for named groups ("EL STARS") where
+                      // the badge is only a one-letter monogram.
+                      const isNumericName = /^\d+$/.test(group.name.trim())
+                      // A search match forces the section open even if the
+                      // student never clicked it, so typing a name doesn't
+                      // also require hunting down and opening its group.
+                      const isOpen = expandedGroupIds.has(group.id) || (Boolean(search.trim()) && groupRows.length > 0)
+                      const groupAvg = getGroupAvgBand(groupRows)
+                      return (
+                        <div key={group.id} className="flex w-full flex-col gap-3">
+                          {(() => {
+                            const look = groupColour(Math.max(0, groupsByCreated.findIndex((g) => g.id === group.id)))
+                            const banded = groupRows.filter((r) => bandSummaryByStudentId[r.student.id]?.overallBand != null).length
+                            const pct = groupRows.length ? Math.round((banded / groupRows.length) * 100) : 0
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => toggleGroupExpanded(group.id)}
+                                aria-expanded={isOpen}
+                                className={`focus-ring relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 overflow-hidden rounded-[20px] border bg-panel py-4 pl-6 pr-4 text-left transition hover:-translate-y-0.5 sm:grid-cols-[180px_minmax(0,1fr)_auto_auto] ${isOpen ? `border-2 ${look.border}` : 'border-line'}`}
+                              >
+                                <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-2 ${look.bar}`} />
+                                <span className="min-w-0">
+                                  <span className={`block truncate font-brand font-semibold leading-tight ${look.text} ${isNumericName ? 'text-[30px]' : 'text-[22px]'}`}>
+                                    {isNumericName ? group.name.trim() : group.name}
+                                  </span>
+                                  <span className="mt-0.5 block text-[13px] font-bold text-mist">
+                                    {groupRows.length} student{groupRows.length === 1 ? '' : 's'}
+                                  </span>
+                                </span>
+                                <span className="hidden min-w-0 sm:block">
+                                  <span className="block h-2.5 overflow-hidden rounded-full bg-panel-2">
+                                    <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${pct}%` }} />
+                                  </span>
+                                  <span className="mt-1.5 block text-xs font-bold text-mist">{banded} of {groupRows.length} have a mock band</span>
+                                </span>
+                                <span className={`grid h-14 min-w-[64px] place-items-center rounded-2xl px-3 text-center ${look.tint}`}>
+                                  <span className={`font-brand text-[20px] font-semibold leading-none ${look.text}`}>{groupAvg != null ? formatBand(groupAvg) : '—'}</span>
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-paper-dim">avg band</span>
+                                </span>
+                                <svg className={`hidden h-5 w-5 text-mist transition sm:block ${isOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                              </button>
+                            )
+                          })()}
+
+                          {isOpen && (
+                            <StudentRowList
+                              rows={groupRows}
+                              summaryById={bandSummaryByStudentId}
+                              onOpenProfile={setProfileStudentId}
+                              emptyLabel="No students in this group match that search."
+                            />
+                          )}
+                        </div>
+                      )
+                    })}
+
+                  {(ungroupedRows.length > 0 || !search.trim()) && hasUngroupedStudents && (() => {
+                    const isOpen =
+                      expandedGroupIds.has('__none__') || (Boolean(search.trim()) && ungroupedRows.length > 0)
+                    const groupAvg = getGroupAvgBand(ungroupedRows)
+                    return (
+                      <div className="flex w-full flex-col gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroupExpanded('__none__')}
+                          className="focus-ring flex items-center gap-3 rounded-2xl border border-line bg-panel-2 px-4 py-3 text-left shadow-sm transition-colors hover:bg-panel"
+                        >
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display font-semibold text-base bg-panel text-paper-dim ring-1 ring-inset ring-white/10">
+                            ?
+                          </div>
+                          <p className="font-display text-base text-paper">No group</p>
+                          <span className="text-sm text-paper-dim">
+                            {ungroupedRows.length} student{ungroupedRows.length === 1 ? '' : 's'}
+                          </span>
+                          {groupAvg != null && (
+                            <span className="text-xs font-mono text-mist">avg {formatBand(groupAvg)}</span>
+                          )}
+                          <span className="ml-auto text-xs text-mist">{isOpen ? '▲' : '▼'}</span>
+                        </button>
+
+                        {isOpen && (
+                          <StudentRowList
+                            rows={ungroupedRows}
+                            summaryById={bandSummaryByStudentId}
+                            onOpenProfile={setProfileStudentId}
+                            emptyLabel="No ungrouped students match that search."
+                          />
+                        )}
+                      </div>
+                    )
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ======================================================
+              SPEAKING — the full timetable across every examiner,
+              with band + feedback once a speaking examiner has marked
+              a completed slot (migration_35).
+             ====================================================== */}
+          {!loading && section === 'speaking' && (
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  { n: upcomingSpeaking.length, l: 'booked, coming up', c: 'bg-speaking-tint text-speaking' },
+                  { n: pastSpeaking.filter((s) => s.status === 'completed').length, l: 'done', c: 'bg-reading-tint text-reading' },
+                  { n: pastSpeaking.filter((s) => s.status === 'completed' && s.examiner_band == null).length, l: 'waiting for a band', c: 'bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] text-amber' },
+                  { n: pastSpeaking.filter((s) => s.status === 'no_show').length, l: 'no-shows', c: 'bg-urgent-tint text-coral' },
+                ].map((t) => (
+                  <div key={t.l} className={`rounded-[20px] px-5 py-4 ${t.c}`}>
+                    <div className="font-brand text-[30px] font-semibold leading-none">{t.n}</div>
+                    <div className="mt-1.5 text-[13px] font-extrabold text-paper-dim">{t.l}</div>
+                  </div>
+                ))}
+              </div>
+
+              {examinerWorkload.length > 0 && (
+                <div>
+                  <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Examiners</h3>
+                  <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {examinerWorkload.map((entry) => {
+                      const isOverloaded =
+                        examinerWorkloadAvgThisWeek != null &&
+                        entry.thisWeek - examinerWorkloadAvgThisWeek >= WORKLOAD_IMBALANCE_THRESHOLD
+                      const name = studentLabel(entry.examiner)
+                      const initials = String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('')
+                      return (
+                        <li key={entry.examinerId} className="flex flex-col gap-4 rounded-[20px] border border-line bg-panel p-5">
+                          <div className="flex items-center gap-3">
+                            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-speaking-tint font-brand text-base font-bold text-speaking">{initials}</span>
+                            <div className="min-w-0">
+                              <div className="line-clamp-2 text-[15px] font-extrabold leading-snug text-paper">{name}</div>
+                              {isOverloaded && <span className="mt-1 inline-block rounded-lg bg-[color-mix(in_srgb,var(--color-saffron)_18%,var(--color-panel))] px-2 py-0.5 text-xs font-extrabold text-amber">Busier than the others</span>}
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-center">
+                            {[
+                              [entry.thisWeek, 'this week', 'text-speaking'],
+                              [entry.total, 'all time', 'text-paper'],
+                              [entry.noShows, 'no-shows', entry.noShows ? 'text-coral' : 'text-mist'],
+                            ].map(([v, l, c]) => (
+                              <div key={l} className="rounded-[14px] bg-panel-2 px-2 py-2.5">
+                                <div className={`font-brand text-[18px] font-semibold ${c}`}>{v}</div>
+                                <div className="text-[11px] font-extrabold text-mist">{l}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Coming up</h3>
+                {upcomingSpeaking.length === 0 ? (
+                  <EmptyState icon="people" title="Nothing booked yet" text="New speaking bookings will show here." />
+                ) : (
+                  <div className="space-y-2.5">
+                    {upcomingSpeaking.map((slot) => (
+                      <SpeakingSlotRow key={slot.id} slot={slot} onMessage={openChat} onMarks={() => openMarking('speaking', slot.id)} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 className="mb-3 font-brand text-[18px] font-semibold text-paper">Earlier</h3>
+                {pastSpeaking.length === 0 ? (
+                  <div className="rounded-[20px] border border-line bg-panel px-5 py-6 text-center text-sm font-semibold text-mist">No speaking exams yet.</div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {pastSpeaking.map((slot) => (
+                      <SpeakingSlotRow key={slot.id} slot={slot} onMessage={openChat} onMarks={() => openMarking('speaking', slot.id)} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
 
           {/* ======================================================
               CONTENT — Jasur's "next level" ask 2026-09-25: no more
@@ -6070,17 +6103,6 @@ export default function TeacherMockCenter({ onExit, initialSection }) {
                       })}
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => setSection('access')}
-                    className="focus-ring flex items-center justify-between gap-3 rounded-2xl border border-line bg-panel-2 px-5 py-3.5 text-left hover:border-brass/50"
-                  >
-                    <span className="text-sm text-paper-dim">
-                      Requests, access codes and scheduled sessions now live in their own tab.
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold text-brass">Open Requests &amp; codes →</span>
-                  </button>
                 </div>
               )}
             </div>
