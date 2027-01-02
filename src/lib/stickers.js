@@ -40,6 +40,19 @@ export const STICKERS = [
   ['toy_xylo', 'Xylophone', 'Play the xylophone'],
   ['toy_car', 'Toy car', 'Play with the toy car'],
   ['toy_kite', 'Kite', 'Fly the kite'],
+  ['snack', 'Word snack', 'Answer the words before a meal'],
+  ['talk', 'Brave speaker', 'Talk with your buddy'],
+  ['monster', 'Monster beaten', 'Beat the mistake monster'],
+  ['calm', 'Calm and ready', 'Breathe with your buddy before a mock'],
+  ['band', 'Higher band', 'Get a higher band in a mock'],
+  ['hide', 'Hide and seek', 'Find your buddy in the garden'],
+  ['toy_rope', 'Skipping rope', 'Jump over the rope'],
+  ['toy_disc', 'Flying disc', 'Throw the flying disc'],
+  ['toy_sand', 'Sand box', 'Build a sand castle'],
+  ['toy_hoop', 'Hoop', 'Turn the hoop'],
+  ['toy_skate', 'Skateboard', 'Ride the skateboard'],
+  ['toy_pool', 'Paddling pool', 'Splash in the pool'],
+  ['toy_tramp', 'Trampoline', 'Jump on the trampoline'],
 ].map(([id, name, how]) => ({ id, name, how }))
 
 const SAFE = /^\/stickers\/(luna|rex)\/[a-z_]{2,30}\.webp$/

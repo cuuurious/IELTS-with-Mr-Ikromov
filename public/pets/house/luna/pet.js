@@ -99,9 +99,9 @@ void main(){
   }
   // the light of the room: its colour over the whole body, the floor's colour from below, a bright rim on the side of the window and a soft shade on the other
   if (litRim.a > 0. && c.a > .01) {
-    vec2 o = litDir * .016; float near = texture2D(tex, t + o).a, wide2 = texture2D(tex, t + o * 2.2).a, away = texture2D(tex, t - o * 2.6).a, far = texture2D(tex, t - o * 1.3).a;
+    vec2 o = litDir * .016; float edge = 0.; for (int i = 1; i < 9; i++) edge += (1. - texture2D(tex, t + o * .22 * float(i)).a) / 8.; edge *= edge; float away = texture2D(tex, t - o * 2.6).a, far = texture2D(tex, t - o * 1.3).a;
     c.rgb *= litMul * mix(vec3(1.), litFloor, smoothstep(.62, .95, uv.y) * .75) * (1. + .09 * dot(uv - vec2(.5, .6), litDir) * 2.);
-    c.rgb *= 1. - .10 * (2. - away - far) * .5 * c.a; c.rgb += litRim.rgb * litRim.a * ((1. - near) * .6 + (1. - wide2) * .4) * c.a; c.rgb = min(c.rgb, vec3(c.a));
+    c.rgb *= 1. - .10 * (2. - away - far) * .5 * c.a; c.rgb += litRim.rgb * litRim.a * edge * c.a; c.rgb = min(c.rgb, vec3(c.a));
   }
   gl_FragColor = c * alpha;
 }`;
@@ -198,7 +198,7 @@ function Pet(canvas, { info, load, face }) {
       const E = face.eye, ex = (E[0] + E[2]) / 2, ey = (E[1] + E[3]) / 2, [hx, hy, hs, ht] = p.head, cs = Math.cos(ht) * hs, sn = Math.sin(ht) * hs;
       gl.uniform4fv(U['acc'], wearing.flatMap((w, i) => { if (!w) return [0, 0, 1, 1]; const tu = face.turned?.[cur], x = w[0] - ex + (tu ? tu[i] : 0), y = w[1] - ey; return [hx + cs * x - sn * y, hy + sn * x + cs * y, w[2] * hs * (tu && i ? .9 : 1), w[3] * hs]; })); gl.uniform2fv(U['accA'], wearing.flatMap(w => [ht, w ? 1 : 0])); const hr = face.head || [.022, .185, .142]; gl.uniform2f(U.headC, hx, hy + hr[0]); gl.uniform2f(U.neckR, hr[1], hr[2]);
     } else gl.uniform2fv(U['accA'], [0, 0, 0, 0, 0, 0]);
-    const L = me.light; gl.uniform4fv(U.litRim, L ? L.rim : [0, 0, 0, 0]); if (L) { gl.uniform3fv(U.litMul, L.mul); gl.uniform3fv(U.litFloor, L.floor); gl.uniform2f(U.litDir, L.dir[0] * me.flip, L.dir[1]); }
+    const L = me.light; gl.uniform4fv(U.litRim, L ? [L.rim[0], L.rim[1], L.rim[2], Math.max(.001, L.rim[3] * (1 - .9 * (me.dim || 0)))] : [0, 0, 0, 0]); if (L) { gl.uniform3fv(U.litMul, L.mul); gl.uniform3fv(U.litFloor, L.floor); gl.uniform2f(U.litDir, L.dir[0] * me.flip, L.dir[1]); }
     const e = p.eyes || [], q = [...(e[0] || [0, 0, 0, 0]), ...(e[1] || [0, 0, 0, 0])];
     gl.uniform4fv(U['eye'], p.blink === false ? new Array(8).fill(0) : q);
     gl.uniform2fv(U['baseEye'], face.eye); gl.uniform1f(U.headW, face.headW); gl.uniform3fv(U['tint'], (p.tint?.length === 2 ? p.tint : [[1, 1, 1], [1, 1, 1]]).flat());

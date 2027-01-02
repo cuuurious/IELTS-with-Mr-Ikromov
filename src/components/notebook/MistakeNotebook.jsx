@@ -139,7 +139,7 @@ function NotebookList({ pages, studentId, onClose }) {
   )
 }
 
-function NotebookPlayer(props) {
+export function NotebookPlayer(props) {
   // The pages with a screen of the site are marked by the server; the old frame is only for a page without one.
   const native = NATIVE_RE.test(props.page.url)
   return native ? <NativeNotebook {...props} /> : <HtmlNotebook {...props} />

@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { nameBuddy, rpc } from '../../lib/fcourse'
 import { withCoinName } from '../../lib/coinName'
 import CoinPurse from '../coins/CoinPurse'
+import { petLearn } from './petLearn'
 import { SUITS, buyClothes, clothesNow, petKey, refreshClothes, wearClothes } from './pets'
+
+const NotebookPlayer = lazy(() => import('../notebook/MistakeNotebook').then((m) => ({ default: m.NotebookPlayer })))
 
 /*
  * THE PET'S HOUSE (2 Jan 2027, migration_221): kitchen, bathroom, bedroom, garden, toys, trips, clothes.
@@ -62,6 +65,7 @@ export default function PetHouse({ pet, name, onRename, onClose }) {
   const key = petKey(pet)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const [fight, setFight] = useState(null) // the mistake monster: one page of the notebook, opened over the house
   const frame = useRef(null)
   const first = useRef({ name, onRename }) // the house opens once; a new name must not open it again
   first.current.onRename = onRename
@@ -77,6 +81,7 @@ export default function PetHouse({ pet, name, onRename, onClose }) {
       house = h
       window.petHouse = {
         ...h,
+        learn: { ...petLearn(h.user), fight: (page) => new Promise((done) => setFight({ page, user: h.user, done })) },
         rename: async (n) => { const saved = (await nameBuddy(n)) || ''; first.current.onRename?.(saved); return saved },
       }
       setReady(true)
@@ -96,10 +101,10 @@ export default function PetHouse({ pet, name, onRename, onClose }) {
 
   const close = () => { frame.current?.contentWindow?.petKeep?.(); onClose() }
   useEffect(() => {
-    const esc = (e) => { if (e.key === 'Escape') onClose() }
+    const esc = (e) => { if (e.key === 'Escape' && !fight) onClose() }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+  }, [onClose, fight])
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`${name}'s home`} className="fixed inset-0 z-[95] flex flex-col bg-panel">
@@ -113,6 +118,11 @@ export default function PetHouse({ pet, name, onRename, onClose }) {
       {error ? <p role="alert" className="m-4 rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>
         : ready ? <iframe ref={frame} src={`/pets/house/${key}/index.html`} title={`${name}'s home`} allow="microphone; autoplay" className="min-h-0 w-full flex-1 border-0" />
           : <p className="m-auto text-[15px] font-semibold text-mist">Opening the door…</p>}
+      {fight && (
+        <Suspense fallback={<p className="absolute inset-0 z-10 grid place-items-center bg-panel text-[15px] font-semibold text-mist">Opening the page…</p>}>
+          <NotebookPlayer page={fight.page} studentId={fight.user} onClose={(left) => { setFight(null); fight.done(left ? left.length : null) }} />
+        </Suspense>
+      )}
     </div>,
     document.body
   )

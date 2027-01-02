@@ -39,12 +39,13 @@ const FOOD = [['Carrot', 2, 18, 2, '#f08a2c', true], ['Apple', 2, 14, 2, '#fff1c
 // a table or a bath that stands in front of her: where it is (parts of the room picture), its top edge, where the plate or the tool lies
 const PROPS = { table: { front: 'table', x0: .20, y0: .775, x1: .80, y1: 1.209, top: .80, plate: [.5, .84] }, tub: { front: 'tub_front', back: 'tub', x0: .19, y0: .60, x1: .81, y1: 1.085, top: .69, seat: [.5, .90, .84], tool: [.86, .52] } };
 // what answers a tap: left, top, right, bottom in the room picture, what it does, its sound. The first one that fits is used.
+const NOOKS = {"hide": [{"at": [0.075, 1.03, 0.52], "see": [[0, 605], [18, 600], [38, 612], [46, 628], [70, 616], [95, 613], [103, 630], [100, 652], [125, 652], [150, 660], [178, 682], [190, 690], [188, 705], [215, 712], [232, 722], [262, 752], [265, 756], [1344, 756], [1344, 0], [0, 0]]}, {"at": [0.945, 1.03, 0.52], "see": [[0, 0], [1344, 0], [1344, 595], [1300, 597], [1280, 625], [1262, 625], [1235, 620], [1218, 632], [1225, 645], [1195, 650], [1195, 668], [1155, 672], [1140, 688], [1110, 700], [1118, 716], [1095, 735], [1090, 756], [0, 756]]}, {"at": [0.48, 0.505, 0.36], "see": [[500, 0], [800, 0], [800, 277], [500, 277]]}, {"at": [0.62, 0.505, 0.36], "see": [[700, 0], [960, 0], [960, 277], [700, 277]]}], "stones": [[45, 588], [130, 608], [285, 586], [442, 563], [567, 539], [664, 512], [761, 490]]};      // places for rooms.js
 const THINGS = {
-  living: [[616, 0, 726, 110, 'light', 'ceiling'], [490, 130, 858, 468, 'window', 'birds'], [42, 377, 402, 655, 'sofa'], [380, 390, 412, 448, 'water', 'bloom'], [1164, 190, 1192, 260, 'water', 'bloom'], [1154, 294, 1194, 370, 'water', 'bloom'], [1062, 110, 1297, 650, 'book']],
+  living: [[1096, 290, 1152, 366, 'globe', 'pop'], [616, 0, 726, 110, 'light', 'ceiling'], [490, 130, 858, 468, 'window', 'birds'], [42, 377, 402, 655, 'sofa'], [380, 390, 412, 448, 'water', 'bloom'], [1164, 190, 1192, 260, 'water', 'bloom'], [1154, 294, 1194, 370, 'water', 'bloom'], [1062, 110, 1297, 650, 'book']],
   kitchen: [[108, 42, 188, 222, 'clock', 'tick'], [55, 346, 200, 452, 'fridge', 'pop'], [200, 410, 342, 634, 'cook', 'fire'], [245, 336, 320, 412, 'hands', 'water'], [222, 142, 360, 330, 'tea', 'glass'], [392, 158, 562, 300, 'tea', 'glass'], [320, 352, 400, 402, 'tea', 'glass'], [432, 308, 530, 376, 'cook', 'glass'], [590, 162, 722, 218, 'water', 'bloom'], [582, 252, 722, 300, 'cook', 'glass'], [604, 308, 720, 366, 'cook', 'pop'], [776, 120, 990, 368, 'window', 'birds'], [566, 370, 700, 400, 'tea', 'glass'], [420, 420, 700, 540, 'tea', 'pop'], [868, 460, 974, 540, 'bin', 'pop'], [968, 350, 1034, 482, 'water', 'bloom'], [1020, 160, 1296, 658, 'fridge']],
   bath: [[278, 442, 332, 490, 'tub', 'squeak'], [62, 372, 406, 678, 'tub'], [1076, 190, 1130, 264, 'light', 'wall'], [1248, 150, 1322, 252, 'light', 'wall'], [1140, 102, 1264, 372, 'mirror', 'glass'], [1000, 372, 1302, 500, 'brush'], [1000, 500, 1302, 684, 'hands', 'water'], [630, 86, 724, 436, 'shower'], [792, 64, 856, 566, 'shower', 'pop'], [56, 144, 244, 276, 'tub', 'pop'], [316, 146, 378, 222, 'water', 'bloom'], [380, 146, 462, 268, 'hands', 'squeak'], [966, 146, 1030, 222, 'water', 'bloom'], [882, 148, 964, 268, 'hands', 'squeak'], [432, 384, 476, 444, 'water', 'bloom'], [410, 446, 528, 584, 'tub', 'pop'], [646, 584, 698, 602, 'shower', 'water']],
   bedroom: [[274, 332, 336, 452, 'light', 'lamp'], [0, 0, 1344, 160, 'light', 'string'], [836, 156, 932, 252, 'clock', 'tick'], [336, 392, 366, 450, 'water', 'bloom'], [384, 370, 962, 606, 'sleep'], [346, 174, 404, 244, 'hug', 'squeak'], [404, 174, 462, 264, 'hug', 'squeak'], [516, 252, 572, 304, 'ball', 'pop'], [574, 232, 622, 304, 'water', 'bloom'], [1030, 228, 1102, 290, 'blocks', 'pop'], [1102, 224, 1154, 290, 'water', 'bloom'], [1018, 382, 1094, 448, 'blocks', 'pop'], [1096, 370, 1146, 448, 'blocks', 'glass'], [1132, 406, 1208, 450, 'hug', 'squeak'], [1046, 532, 1142, 582, 'blocks', 'pop'], [1018, 470, 1156, 536, 'blocks', 'pop'], [1146, 434, 1320, 596, 'study', 'pop'], [248, 446, 384, 560, 'light', 'lamp'], [42, 70, 230, 458, 'stars', 'glass']],
-  garden: [[150, 176, 420, 460, 'swing'], [66, 158, 522, 540, 'swing'], [1106, 496, 1206, 594, 'ball'], [896, 242, 1276, 566, 'slide'], [448, 612, 912, 706, 'mud'], [506, 336, 700, 420, 'carrots'], [800, 340, 980, 404, 'water', 'bloom'], [856, 680, 926, 716, 'mud'], [0, 350, 110, 474, 'water', 'bloom'], [150, 350, 310, 430, 'water', 'bloom'], [1270, 350, 1344, 470, 'water', 'bloom'], [0, 0, 232, 274, 'window', 'birds'], [1106, 0, 1344, 270, 'window', 'birds']],
+  garden: [[150, 176, 420, 460, 'swing'], [66, 158, 522, 540, 'swing'], [1106, 496, 1206, 594, 'ball'], [896, 242, 1276, 566, 'slide'], [448, 612, 912, 706, 'mud'], [506, 336, 700, 420, 'carrots'], [800, 340, 980, 404, 'water', 'bloom'], [856, 680, 926, 716, 'mud'], [0, 350, 110, 474, 'water', 'bloom'], [150, 350, 310, 430, 'water', 'bloom'], [1270, 350, 1344, 470, 'water', 'bloom'], [0, 0, 232, 274, 'window', 'birds'], [1106, 0, 1344, 270, 'window', 'birds'], [0, 573.0, 93, 602.0, 'stones', 'pop'], [78, 592.0, 182, 623.0, 'stones', 'pop'], [215, 564.0, 355, 607.0, 'stones', 'pop'], [374, 542.0, 510, 583.0, 'stones', 'pop'], [513, 522.0, 621, 555.0, 'stones', 'pop'], [616, 497.0, 712, 526.0, 'stones', 'pop'], [716, 476.0, 806, 503.0, 'stones', 'pop'], [0, 640, 130, 756, 'hide', 'squeak'], [1200, 640, 1344, 756, 'hide', 'squeak']],
 };
 // the wardrobe: name, price, slot (0 head, 1 eyes, 2 neck), middle and half size in the normal picture
 const HEAD = { laugh: [.557, .434, 1, -.05], sleepy: [.479, .440, .98, .05] };
@@ -81,4 +82,40 @@ const LINES = {
   dirty: "I'm so dirty! I need a shower.", towel: 'Mmm, so warm and soft!',
   swing: 'Wheee! Higher, higher!', slide: 'Wheee! Again, again!', ball: 'Catch!', book: "Let's read a story!", dark: 'Hey! Who turned off the light?', light: "That's better!",
   water: "Drink, little flowers, drink!", window: "Look! A butterfly!", stars: "Wow, so many stars!", cook: "Let's cook pancakes!", tea: "Mmm, tea time!", hands: "Wash, wash, wash my paws!", mirror: "Do I look pretty?", hug: "My soft little carrot!", blocks: "Let's build a tower!", clock: "What time is it?", bin: "Let's clean up!", warm: "Ahh, so warm!",
+  /* learning lines */
+snack_ask: "Word snack! What does this word mean?",
+  right1: "Yes! You got it!",
+  right2: "Correct! You are so clever!",
+  wrong1: "Oh, not this one. Look at the answer!",
+  snack_end: "Yum! New words make me strong!",
+  talk_start: "Let's have a chat! I ask, and you answer.",
+  q0: "Do you work, or are you a student?",
+  q1: "What do you like about your hometown?",
+  q2: "What do you usually do at the weekend?",
+  q3: "What kind of food do you like?",
+  q4: "Do you like reading books?",
+  q5: "How often do you listen to music?",
+  q6: "Do you prefer mornings or evenings?",
+  q7: "What is your favourite season, and why?",
+  q8: "Do you use your phone a lot?",
+  q9: "Who do you like spending time with?",
+  q10: "What sports do you enjoy?",
+  q11: "Would you like to travel abroad one day?",
+  more: "Can you tell me a little more?",
+  great: "What a great answer! I love listening to you.",
+  mon_start: "Look! A mistake monster! Let's beat it together!",
+  mon_hit: "Great hit! It is getting smaller!",
+  mon_win: "We did it! The monster is gone!",
+  mon_none: "No mistakes to fix. You are amazing!",
+  ex_today: "Your mock is today. Breathe in. And breathe out. You can do it!",
+  ex_soon: "Your mock is coming soon. Let's get ready together!",
+  ex_none: "No mock yet. Choose a day, and I will help you!",
+  ex_up: "Your band is higher! I am so proud of you!",
+  tree: "Welcome to my tree house!",
+  scope: "Wow! I can see so far from here!",
+  found: "You found it! Great eyes!",
+  peek: "Peekaboo! Here I am!",
+  stones: "Hop! Hop! Hop! Catch me!",
+  globe: "Where shall we go today?",
+  /* learning lines end */
 };

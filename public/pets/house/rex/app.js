@@ -78,7 +78,7 @@ const flat = (u, v) => { const W = room.clientWidth, H = room.clientHeight, k = 
 let lens = [1, .5, .5];                                // the camera: how close it is, and the point it looks at
 const at = (u, v) => { const p = flat(u, v), z = lens[0]; if (z === 1) return p; const o = flat(lens[1], lens[2]); return { x: o.x + (p.x - o.x) * z, y: o.y + (p.y - o.y) * z, k: p.k * z }; };
 async function zoomTo(z, u = lens[1], v = lens[2], ms = 620) { const a = lens[0], u0 = a === 1 ? u : lens[1], v0 = a === 1 ? v : lens[2], t0 = performance.now(); for (let k = 0; k < 1;) { k = Math.min(1, (performance.now() - t0) / ms); const e = k * k * (3 - 2 * k); lens = [a + (z - a) * e, u0 + (u - u0) * e, v0 + (v - v0) * e]; stand(); await new Promise(requestAnimationFrame); } }
-function stand() { pet.light = FACE.light[place]; pet.bare = prop === 'tub' || spot === FACE.wash; const [u, y, s] = spot || PLACES[place], p = at(u >= 0 ? u : .5, y); pet.cx = p.x / room.clientWidth; room.style.setProperty('--cam', cam * 100 + '%'); { const o = flat(lens[1], lens[2]); room.style.setProperty('--z', lens[0]); room.style.setProperty('--ox', o.x + 'px'); room.style.setProperty('--oy', o.y + 'px'); } pet.floor = p.y / room.clientHeight; pet.size = s * p.k / room.clientHeight; const f = at(FACE.fridge[0], FACE.fridge[1]), g = at(FACE.fridge[2], FACE.fridge[3]); Object.assign($('fridge').style, { left: f.x + 'px', top: f.y + 'px', width: g.x - f.x + 'px', height: g.y - f.y + 'px' }); setProp(); room.classList.toggle('near', prop === 'tub' ); if (job && !hold) home(); drawDecor(); }
+function stand() { pet.light = FACE.light[place]; pet.bare = prop === 'tub' || spot === FACE.wash; const [u, y, s] = spot || PLACES[place], p = at(u >= 0 ? u : .5, y); pet.cx = p.x / room.clientWidth; room.style.setProperty('--cam', cam * 100 + '%'); { const o = flat(lens[1], lens[2]); room.style.setProperty('--z', lens[0]); room.style.setProperty('--ox', o.x + 'px'); room.style.setProperty('--oy', o.y + 'px'); } pet.floor = p.y / room.clientHeight; pet.size = s * p.k / room.clientHeight; const f = at(FACE.fridge[0], FACE.fridge[1]), g = at(FACE.fridge[2], FACE.fridge[3]); Object.assign($('fridge').style, { left: f.x + 'px', top: f.y + 'px', width: g.x - f.x + 'px', height: g.y - f.y + 'px' }); setProp(); drawHole(); room.classList.toggle('near', prop === 'tub' ); if (job && !hold) home(); drawDecor(); }
 async function go(p) {
   if (p === place) return; arrange(false); const back = $('back'); $('fade').classList.add('on'); pop(); await wait(200);
   leave(); place = p; spot = null; cam = .5; lens = [1, .5, .5]; if (p === 'kitchen') { spot = FACE.seat; prop = 'table'; } back.src = `img/room_${p}.webp`; try { await back.decode(); } catch {} room.dataset.place = p; stand(); tabs(); drawLights(); if (p === 'kitchen' && meal) setJob(meal); $('fade').classList.remove('on'); await wait(160);
@@ -168,7 +168,7 @@ async function refuse() {                              // hungry, bored or grump
 async function comfort() {                             // the only things that end the sadness: a hug on the head, food, or playing together
   if (!missed) return false; T().headY = 0; await shake('headR', .05, 3, 260); missed = false; need.fun = clamp(need.fun + 30); save.last = Date.now(); note(); await show('love'); return true;
 }
-function note() { $('note').textContent = missed ? `${title()} missed you. Tap the head to comfort ${FACE.him}.` : ''; }
+let dayNote = ''; function note() { $('note').textContent = missed ? `${title()} missed you. Tap the head to comfort ${FACE.him}.` : dayNote; }
 
 async function wake() { asleep = false; $('bedin').hidden = $('bedup').hidden = true; canvas.style.opacity = 1; drawLights(); clearInterval(zzz); pet.breathe = 1; pet.breathRate = 1.9; }
 let zzz;
@@ -186,7 +186,7 @@ let asked = -1e9;
 async function dirty() { asked = performance.now(); T().gazeY = .8; T().turnY = .5; T().headY = .6; const s = say('dirty'); await shake('bend', .14, 5, 160); await s; const h = place === 'bath' ? 'Tap "Take a shower".' : 'Take ' + FACE.him + ' to the bathroom for a shower.'; hint(h); setTimeout(() => { if ($('hint').textContent === h) hint(''); }, 9000); }   // she says it herself and goes to wash
 async function feed(i) {
   const [name, price, fill, w] = FOOD[i]; if (need.hunger > 94) return show('full');
-  cross = 0; if (save.free?.[i]) save.free[i]--; else if (!await pay(`${FACE.id}_food_${i}`, price)) return; ding(); sliders(); await go('kitchen'); meal = eating(i); setJob(meal); T().gazeY = .8; T().turnY = .5; T().smile = 1; await say('table');
+  cross = 0; if (save.free?.[i]) save.free[i]--; else if (!await pay(`${FACE.id}_food_${i}`, price)) return; ding(); sliders(); await go('kitchen'); if (snackTime()) await wordSnack(); meal = eating(i); setJob(meal); T().gazeY = .8; T().turnY = .5; T().smile = 1; await say('table');
 }
 async function snack(i) {                               // a free carrot from the garden, eaten from the hand
   const [, , fill, w] = FOOD[i], f = $('food'), src0 = `img/food_${i}.webp`; if (need.hunger > 94) return show('full');
@@ -205,7 +205,7 @@ function drawLights() {
   const L = FACE.lights[place] || {}; $('off').innerHTML = Object.entries(L).flatMap(([n, l]) => l.off.map(f => `<img src="img/${f}.webp" alt="" data-off="${isOn(n) ? 0 : 1}">`)).join('');
   const bed = gear('frame')?.slice(5), own = gear({ bedroom: bed ? 'frame' : 'cover', living: 'couch' }[place]), b = gear('cover')?.slice(5) || ''; if (own) $('off').insertAdjacentHTML('beforeend', `<img src="img/${own}.webp" alt="">`); for (const [e, f] of [['bedin', 'bed'], ['bedup', 'bed_up']]) { const s = `img/${bed ? { bed: 'framein', bed_up: 'frameup' }[f] + bed : f + b}.webp`; if ($(e).getAttribute('src') !== s) $(e).src = s; }
   let d = asleep ? -.10 : 0, hole = ''; for (const [n, l] of Object.entries(L)) if (!isOn(n)) d += l.dark; else if (l.glow) { const p = at(l.glow[0], l.glow[1]), r = p.k * .55; hole = `radial-gradient(circle ${r}px at ${p.x}px ${p.y}px, rgba(0,0,0,.05) 12%, rgba(0,0,0,.55) 45%, #000)`; }
-  const s = $('dark').style; s.opacity = Math.min(.66, d); s.webkitMaskImage = s.maskImage = hole || 'none';
+  const s = $('dark').style; s.opacity = Math.min(.66, d); if (pet) pet.dim = Math.min(1, d / .5); s.webkitMaskImage = s.maskImage = hole || 'none';
 }
 function light(n) { if (!FACE.lights[place]?.[n]) return; audio(); lights[n] = !isOn(n); noise(.03, 2400, .7); tone(isOn(n) ? 620 : 420, isOn(n) ? 900 : 300, .07, .06); drawLights(); keep(); if (!busy && !asleep && !job) act(async () => { const p = FACE.lights[place][n].look; look(p[0], p[1], 0); await say(isOn(n) ? 'light' : 'dark'); }); }
 
@@ -234,7 +234,7 @@ async function setJob(j, hand) { const o = job; job = j; if (!hand) { hold = nul
 function plain(i) { tg.clearRect(0, 0, 256, 256); tg.drawImage(i, 0, 0, 256, 256); }
 const middle = () => { T().x = pet.val.x = pet.vel.x = 0; };          // forget the steps to the side
 const plant = () => { if (!spot && Math.abs(pet.val.x) > .004) { const [, y, s] = PLACES[place]; spot = [.5 + pet.val.x * s * 756 / 1344, y, s]; } if (pet.val.x || T().x) { middle(); stand(); } };      // the steps become a real place in the room
-function leave() { middle(); if (job?.open) { pet.talking = false; T().mouth = 0; } setJob(null); prop = null; foam = []; rain = null; $('food').hidden = true; if (lens[0] !== 1) { lens = [1, .5, .5]; cam = .5; } setProp(); }
+function leave() { hole = null; middle(); if (job?.open) { pet.talking = false; T().mouth = 0; } setJob(null); prop = null; foam = []; rain = null; $('food').hidden = true; if (lens[0] !== 1) { lens = [1, .5, .5]; cam = .5; } setProp(); }
 tool.addEventListener('pointerdown', (e) => { if (!job || job.auto) return; audio(); tool.setPointerCapture(e.pointerId); hold = { x: e.clientX, y: e.clientY, far: 0 }; lastTouch = performance.now(); });
 tool.addEventListener('pointermove', (e) => { if (!hold || !job) return; const r = room.getBoundingClientRect(); hold.far = Math.max(hold.far, Math.hypot(e.clientX - hold.x, e.clientY - hold.y)); if (hold.far < 8) return; lastTouch = performance.now(); placeTool(e.clientX - r.left, e.clientY - r.top); job.use(job.x, job.y); });
 const drop = () => { if (!hold) return; const h = hold; hold = null; rain = null; if (!job) return; if (h.far < 8) return hint('Hold it and drag. ' + job.hint); home(260); if (!busy && !speaking) { pet.talking = !!job.open; T().mouth = job.open ? .8 : 0; T().gazeX = T().gazeY = T().turnX = T().turnY = 0; } };
@@ -480,8 +480,8 @@ const ACTS = {
   swing: ['Swing', swing], slide: ['Slide', slide], ball: ['Play ball', ball2],
   fridge: ['Open the fridge', null],
   shower: ['Take a shower', shower],
-  sleep: ['Go to sleep', async () => { await go('bedroom'); await show('sleepy'); await say('night'); await jump(.8); $('fade').classList.add('on'); await wait(220); canvas.style.opacity = 0; $('bedin').hidden = $('bedup').hidden = false; asleep = true; cam = camFor(FACE.bedAt || .48); stand(); const str = lights.string; lights.string = false; drawLights(); lights.string = str; await wait(60); $('fade').classList.remove('on'); z(); zzz = setInterval(z, 1500); for (let i = 0; i < 18 && asleep; i++) { if (i % 5 === 1) noise(1.3, 260, .18); await wait(500); }
-    need.energy = 100; $('fade').classList.add('on'); await wait(220); cam = .5; stand(); await wake(); await pet.pose(body = careBody(), .01); await wait(60); $('fade').classList.remove('on'); T().lid = .6; await wait(500); T().lid = 0; T().sq = .08; await wait(350); T().sq = 0; const s = say('morning'); await jump(.8); await s; }],
+  sleep: ['Go to sleep', async () => { await go('bedroom'); await show('sleepy'); await say('night'); if (!missed && !touchy()) await jump(.8); $('fade').classList.add('on'); await wait(220); canvas.style.opacity = 0; $('bedin').hidden = $('bedup').hidden = false; asleep = true; cam = camFor(FACE.bedAt || .48); stand(); const str = lights.string; lights.string = false; drawLights(); lights.string = str; await wait(60); $('fade').classList.remove('on'); z(); zzz = setInterval(z, 1500); for (let i = 0; i < 18 && asleep; i++) { if (i % 5 === 1) noise(1.3, 260, .18); await wait(500); }
+    need.energy = 100; $('fade').classList.add('on'); await wait(220); cam = .5; stand(); await wake(); await pet.pose(body = careBody(), .01); await wait(60); $('fade').classList.remove('on'); T().lid = .6; await wait(500); T().lid = 0; T().sq = .08; await wait(350); T().sq = 0; const low = missed ? 'sad' : need.hunger < 15 ? 'starving' : need.hunger < 30 ? 'hungry' : need.clean < 20 ? 'dirty' : need.fun < 25 ? 'look' : null, s = say(low || 'morning'); if (!low) await jump(.8); await s; }],      // the words fit how the pet really feels
   carrots: [FACE.dig || 'Pull a carrot', garden],
   mud: ['Jump in the mud', async () => { await go('garden'); if (missed) await comfort(); const splash = () => { const b = petBox(); splat(); spray(26, pick(['#7a4f2c', '#8a5b34', '#6b4325']), b.x, b.y - 4, 420); };
     await hop(FACE.mud); splash(); await pet.pose('dirty', .1); const s = say('mud'); let jumps = 0; await play(`Tap ${FACE.him} to jump in the mud.`, async () => { await jump(1); splash(); return ++jumps > 5; }, 7000); await flap(.3, 6, 120); await s; need.clean = 8; T().mud = pet.val.mud = 1; need.fun = clamp(need.fun + 30); need.hunger = clamp(need.hunger - 6); save.weight = Math.max(25, save.weight - 5); sliders(); await pet.pose('neutral', .2); T().smile = 1; await wait(500); await dirty(); }],
@@ -517,7 +517,7 @@ for (const k of [...Object.keys(need), 'weight']) $('need-' + k).addEventListene
 const tabs = () => { $('places').innerHTML = (away() ? [['living', ['Fly home']]] : Object.entries(PLACES).filter(([k]) => !away(k))).map(([k, v]) => `<button data-go="${k}" aria-pressed="${k === place}">${v[0]}</button>`).join(''); $('acts').innerHTML = (HERE[place] || ['hello', 'dance', 'jump', 'photo']).filter(k => k !== 'gift' || giftReady()).map(k => `<button id="act-${k}" ${save.coins < (PRICE[k] || 0) ? 'disabled' : ''}>${ACTS[k][0]}${PRICE[k] ? ` · ${PRICE[k]} IkroCoin` : ''}</button>`).join(''); };
 $('places').onclick = (e) => { const p = e.target.dataset.go; if (!p) return; audio(); if (busy) { wish = () => go(p); seat = 0; shut(); } else act(() => go(p)); };
 $('acts').onclick = (e) => run(e.target.id.slice(4));
-function run(k) { if (!ACTS[k]) return; audio(); arrange(false); if (k === 'fridge') openFridge(); else if (k === 'lamp') light('lamp'); else if (OPEN[k]) { OPEN[k](); } else if (k === 'clothes') { ask(async () => { wardrobe(); if (!$('closet').open) $('closet').showModal(); tone(300, 500, .12, .1); }); } else if (save.coins < (PRICE[k] || 0)) { bubble.textContent = `Not enough IkroCoin. This costs ${PRICE[k]}.`; bubble.classList.add('on'); setTimeout(() => { if (!speaking) bubble.classList.remove('on'); }, 2200); } else if (valve && k === 'shower') { const v = valve; valve = null; v(true); } else { const doIt = async () => { await stepOut(); if (PRICE[k]) { save.coins -= PRICE[k]; ding(); sliders(); } await ACTS[k][1](); }; if (valve) { wish = doIt; shut(); } else if (busy && !using) { wish = doIt; seat = 0; } else act(doIt); } }
+function run(k) { if (!ACTS[k]) return; audio(); arrange(false); if (k === 'fridge') openFridge(); else if (k === 'lamp') light('lamp'); else if (OPEN[k]) { OPEN[k](); } else if (k === 'clothes') { ask(async () => { wardrobe(); if (!$('closet').open) $('closet').showModal(); tone(300, 500, .12, .1); }); } else if (save.coins < (PRICE[k] || 0)) { bubble.textContent = `Not enough IkroCoin. This costs ${PRICE[k]}.`; bubble.classList.add('on'); setTimeout(() => { if (!speaking) bubble.classList.remove('on'); }, 2200); } else if (valve && k === 'shower') { const v = valve; valve = null; v(true); } else { const doIt = async () => { await stepOut(); if (missed && k !== 'sleep' && k !== 'hello') await comfort(); if (PRICE[k]) { save.coins -= PRICE[k]; ding(); sliders(); } await ACTS[k][1](); }; if (valve) { wish = doIt; shut(); } else if (busy && !using) { wish = doIt; seat = 0; } else act(doIt); } }
 // out of the bath, or back from the close look at her teeth
 async function stepOut() { if (place !== 'bath' || !(prop || job || spot)) return; $('fade').classList.add('on'); await wait(200); leave(); spot = null; stand(); await pet.pose(body = careBody(), .01); $('fade').classList.remove('on'); }
 window.petRun = run;
@@ -726,7 +726,7 @@ async function market(k = shopOf) {
   shopOf = k; $('marketName').textContent = SHOP[k][0]; $('coins4').textContent = save.coins; $('goods').innerHTML = SHOP[k][1]().map(([id, n, p, im, on, put, is]) => { const have = save.things.includes(id); return `<button data-buy="${id}" aria-pressed="${on}" ${!have && save.coins < p ? 'disabled' : ''}>${im.includes('@') ? `<img src="img/${im.split('@')[0]}.webp" style="filter:hue-rotate(${im.split('@')[1]}deg) saturate(1.25)" alt="">` : `<img src="img/${im}.webp" alt="">`}<b>${n}</b><span>${on ? is : have ? put : p + ' IkroCoin'}</span></button>`; }).join(''); $('move').hidden = k !== 'home' || !(save.decor[place] || []).length;
 }
 $('goods').onclick = async (e) => {
-  const id = e.target.closest('[data-buy]')?.dataset.buy; if (!id) return; audio(); if (TOYS[id]) { if (save.things.includes(id)) { $('market').close(); ask(async () => { await stepOut(); await playToy(id); }); return; } if (!await pay(id, TOYS[id][1])) return; save.things.push(id); gain('buy'); ding(); sliders(); market(); keep(); document.querySelector(`[data-buy="${id}"]`)?.focus(); return; }
+  const id = e.target.closest('[data-buy]')?.dataset.buy; if (!id) return; audio(); if (TOYS[id]) { if (save.things.includes(id)) { $('market').close(); ask(async () => { await stepOut(); await (BIG[id] || playToy)(id); }); return; } if (!await pay(id, TOYS[id][1])) return; save.things.push(id); gain('buy'); ding(); sliders(); market(); keep(); document.querySelector(`[data-buy="${id}"]`)?.focus(); return; }
   const shelf = Object.keys(SHELF).find(k => SHELF[k][id]), p = shelf ? SHELF[shelf][id][1] : DECOR[id][1], had = save.things.includes(id);
   if (!had) { if (!await pay(id, p)) return; save.things.push(id); gain('buy'); }
   if (shelf) { save.use[shelf] = had && save.use[shelf] === id ? null : id; if (save.use[shelf]) { if (shelf === 'frame') save.use.cover = null; if (shelf === 'cover') save.use.frame = null; } drawLights(); } else { const L = save.decor[place] ??= [], i = L.findIndex(d => d.k === id); if (i >= 0 && had) L.splice(i, 1); else if (i < 0) { for (const r in save.decor) save.decor[r] = save.decor[r].filter(d => d.k !== id); const s = START[DECOR[id][2]]; save.decor[place].push({ k: id, u: s[0], v: s[1] }); } drawDecor(); }
@@ -789,6 +789,307 @@ if (SITE) {                                             // the prices of the web
 const OPEN = { toys: () => { market('toys'); $('market').showModal(); }, home: () => { market('home'); $('market').showModal(); }, things: () => { market('things'); $('market').showModal(); }, trip: trips, album };
 for (const k of ['dance', 'book', 'swing', 'slide', 'ball', 'sleep', 'carrots']) { const f = ACTS[k][1]; ACTS[k][1] = async () => { await f(); gain(k); }; }
 
+/* LEARN: made from learn.js by tools/learn.py */
+/* LEARNING WITH THE PET: word snack, speaking friend, mistake monster, exam coach (3 Jan 2027).
+   This block is put inside app.js by tools/learn.py (between the LEARN marks). It never gives IkroCoins.
+   On the website the words, the mistakes and the mock come from SITE.learn; on the test page there are samples. */
+const LEARN = SITE ? SITE.learn || null : {
+  words: async () => [['journey', 'sayohat'], ['purchase', 'xarid qilmoq'], ['huge', 'ulkan'], ['borrow', 'qarzga olmoq'], ['delicious', 'mazali'], ['crowded', 'gavjum'], ['improve', 'yaxshilamoq'], ['weather', 'ob-havo'], ['neighbour', "qo'shni"], ['ancient', 'qadimiy'], ['healthy', "sog'lom"], ['arrive', 'yetib kelmoq']].map(([word, uz], i) => ({ id: i, word, uz })).sort(() => Math.random() - .5),
+  answer: () => {},
+  mistakes: async () => [{ title: 'Sample homework', n: 3, left: 3, ask: [['She ___ to school every day.', 'goes', 'go', 'going'], ['There ___ many people in the park.', 'are', 'is', 'be'], ['I have lived here ___ 2020.', 'since', 'for', 'from']] }],
+  mock: async () => window.petMock || null,
+};
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), mix = (a) => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
+
+/* the card under the room: the pet stays in full view. It answers with the number of the button, or -1 for the way out */
+let cardDone = null;
+function card({ top = '', q = '', a = [], out = 'Skip', hear = null }) {
+  document.body.classList.add('learning'); const box = $('quiz'); box.hidden = false; $('quizTop').textContent = top; $('quizQ').innerHTML = q; $('quizHear').hidden = !hear || !window.speechSynthesis; $('quizHear').onclick = () => { const u = new SpeechSynthesisUtterance(hear); u.lang = 'en-GB'; u.rate = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
+  $('quizA').dataset.n = a.length; $('quizA').innerHTML = a.map((t, i) => `<button data-a="${i}">${esc(t)}</button>`).join(''); $('quizOut').textContent = out; $('quizOut').hidden = !out; (box.getBoundingClientRect().bottom > innerHeight || room.getBoundingClientRect().top < 0) && room.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  return new Promise(r => cardDone = (i) => { cardDone = null; lastTouch = performance.now(); r(i); });
+}
+function closeCard() { cardDone?.(-1); document.body.classList.remove('learning'); $('quiz').hidden = true; window.speechSynthesis?.cancel(); }
+$('quizA').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { audio(); cardDone?.(+b.dataset.a); } };
+$('quizOut').onclick = () => cardDone?.(-1);
+const freeze = (right, chosen) => { for (const b of $('quizA').children) { b.disabled = true; if (+b.dataset.a === right) b.className = 'right'; else if (+b.dataset.a === chosen) b.className = 'wrong'; } $('quizOut').hidden = true; };
+async function cheer(k) { T().smile = 1; T().lid = 1; ding(); sparkle(6); const s = say(k); await jump(.7); T().lid = 0; await s; }
+async function oops(k) { T().curve = .5; T().sad = .5; tone(330, 240, .18, .07); const s = say(k); await shake('headR', .05, 4, 170); await s; T().curve = 0; mood(); }
+
+/* 1. word snack: three words from the student's own list. A right answer makes the pet happier. */
+let larder = null;
+async function wordSnack(byHand) {
+  if (!LEARN) return; larder ||= await LEARN.words().catch(() => null); const L = larder || [];
+  if (L.length < 4) { larder = null; if (byHand) { hint('No words in your list yet. They come from your lessons.'); await wait(3200); hint(''); } return; }
+  const three = L.slice(0, 3); let good = 0, done = 0; T().gazeY = .5; T().smile = .5; const first = say('snack_ask');
+  for (const w of three) {
+    const wrong = mix(L.filter(o => o !== w && o.uz.toLowerCase() !== w.uz.toLowerCase() && o.word.toLowerCase() !== w.word.toLowerCase())).filter((o, i, a) => a.findIndex(x => x.uz.toLowerCase() === o.uz.toLowerCase()) === i).slice(0, 2), all = mix([w, ...wrong]), right = all.indexOf(w);
+    const i = await card({ top: `Word ${done + 1} of 3`, q: esc(w.word), a: all.map(o => o.uz), hear: w.word }); if (i < 0) break;
+    hush(); freeze(right, i); done++; L.splice(L.indexOf(w), 1); LEARN.answer(w, i === right);
+    if (i === right) { good++; need.fun = clamp(need.fun + 5); sliders(); await cheer(pick(['right1', 'right2'])); await wait(200); } else { await oops('wrong1'); await wait(900); }
+  }
+  closeCard(); hush(); await first; rest(); if (L.length < 6) larder = null; if (!done) return;
+  const fresh = Date.now() - (save.snack || 0) > SNACK; save.snack = Date.now(); if (done === 3) { if (fresh) gain('snack'); need.fun = clamp(need.fun + 4); sliders(); toast(`${good} of 3 words right`, good === 3 ? 'happy' : 'food_0'); await say('snack_end'); } keep();
+}
+const SNACK = 30 * 60e3, snackTime = () => LEARN && !missed && Date.now() - (save.snack || 0) > SNACK;
+
+/* 2. speaking friend: a Part 1 question, the pet listens and answers with a reaction. Nothing is recorded or sent: only how long the student speaks is counted. */
+const ASKS = 12;
+async function listen(line) {
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return null; }
+  const an = ac.createAnalyser(), mic = ac.createMediaStreamSource(st), d = new Float32Array(an.fftSize); mic.connect(an); let stop = false, spoke = 0, loud = 0, floor = .008, prev = performance.now(); const t0 = prev;
+  card({ top: 'I am listening', q: `${line}<small id="heard">Speak now</small>`, a: ["I'm finished"], out: '' }).then(() => stop = true); T().earL = -.12; T().earR = .12; T().headR = .05; T().smile = .6;
+  try {
+    while (!stop) {
+      await wait(60); an.getFloatTimeDomainData(d); const v = Math.sqrt(d.reduce((a, b) => a + b * b, 0) / d.length), n = performance.now(), dt = n - prev; prev = n; if (v < floor * 2) floor = floor * .97 + v * .03;
+      if (v > Math.max(.012, floor * 2.6)) { loud = n; spoke += dt; } else if (loud && n - loud < 500) spoke += dt;      // the short gaps between words belong to the speech
+      const s = Math.floor(spoke / 1000), e = $('heard'); if (e && s) e.textContent = `${s} second${s === 1 ? '' : 's'}`; T().headY = loud && n - loud < 400 ? (Math.floor(n / 420) % 2 ? .18 : -.06) : 0; lastTouch = n;
+      if ((spoke > 1000 && n - loud > 3500) || n - t0 > 60000 || (!loud && n - t0 > 12000)) break;
+    }
+  } finally { st.getTracks().forEach(x => x.stop()); mic.disconnect(); cardDone = null; rest(); }
+  return spoke / 1000;
+}
+async function chatting() {
+  if (missed) await comfort(); if (touchy()) return refuse(); await go('living'); await pet.pose(body = 'neutral'); T().smile = .6; await say('talk_start'); let total = 0, done = 0;
+  for (let n = save.talk || 0; done < 3; n++) {
+    const id = 'q' + n % ASKS, line = esc(LINES[id]); save.talk = (n + 1) % ASKS; T().headR = .05; T().turnX = .15; say(id);
+    let i = await card({ top: `Question ${done + 1} of 3. Your voice is not recorded.`, q: line, a: ['Answer', 'Another question'], out: 'Finish' }); if (i < 0) break; hush(); if (i === 1) continue;
+    let t = await listen(line); if (t === null) { closeCard(); hint(`${title()} can't hear you. Allow the microphone for this page.`); await wait(4200); hint(''); return; }
+    if (t < 4) { const more = say('more'); i = await card({ top: t < 1 ? "I didn't hear you well" : 'A good start', q: line + '<small>Add one reason or one example.</small>', a: ['Say more', 'Next question'], out: 'Finish' }); await more; if (i < 0) break; if (i === 0) t += await listen(line) || 0; if (t < 1) continue; }
+    done++; total += t; $('quiz').hidden = true; need.fun = clamp(need.fun + 6); sliders(); await show(pick(['love', 'proud']), 'great'); await pet.pose('neutral'); rest();
+  }
+  closeCard(); hush(); if (!done) return; const s = Math.round(total), best = s > (save.talked || 0); if (best) save.talked = s; toast(`You spoke for ${s} seconds${best && done > 1 ? '. Your best!' : ''}`, 'wave'); if (done === 3) gain('talk'); await show('happy'); keep();
+}
+
+/* 3. mistake monster: it is as strong as the number of mistakes on one page of the notebook; every mistake put right hits it */
+const beast = { n: 0, left: 0 }; new ResizeObserver(() => $('monster').hidden || setTimeout(drawBeast, 30)).observe(room);
+function drawBeast(pop) { if (!beast.n) return; const e = $('monster'), b = petBox(), w = room.clientWidth, s = b.s * (w < 600 ? .27 + .17 * beast.left / beast.n : .34 + .24 * beast.left / beast.n); Object.assign(e.style, { width: s + 'px', left: Math.min(w - s - 6, w * .5 + b.s * (w < 600 ? .02 : .16)) + 'px', top: b.y - s * 1.06 + 'px' }); e.querySelector('b').textContent = beast.left ? `${beast.left} mistake${beast.left === 1 ? '' : 's'}` : ''; e.querySelector('u').style.width = beast.left / beast.n * 100 + '%'; if (pop) e.animate([{ transform: 'scale(0) rotate(-12deg)' }, { transform: 'scale(1.1)' , offset: .7 }, { transform: 'none' }], 420); }
+async function hitBeast() {
+  T().turnX = T().gazeX = .8; T().sq = -.08; await wait(140); T().sq = 0; T().armL = .35; T().armR = -.3; pet.jump(.7); await wait(240); beast.left--; splat(); const e = $('monster'); e.animate([{ transform: 'none' }, { transform: 'translateX(26px) rotate(14deg)' }, { transform: 'translateX(-10px) rotate(-8deg)' }, { transform: 'none' }], 460);
+  const r = e.getBoundingClientRect(), o = room.getBoundingClientRect(); for (let i = 0; i < 9; i++) add({ k: 'spark', x: r.left - o.left + rnd(.1, .9) * r.width, y: r.top - o.top + rnd(.2, .9) * r.height, r: rnd(8, 16), life: .7 }); if (!beast.left) e.querySelector('img').src = 'img/monster_out.webp'; drawBeast(); T().armL = T().armR = 0; await wait(420);
+}
+async function monster() {
+  if (missed) await comfort(); if (need.hunger < 15) return refuse(); cross = 0; await go('living'); await pet.pose(body = 'neutral'); let L = []; try { L = (await LEARN.mistakes()).filter(p => p.left > 0); } catch { hint('The notebook could not open. Try again.'); await wait(3000); hint(''); return; }
+  if (!L.length) { await cheer('mon_none'); return; }
+  const e = $('monster'), W = room.clientWidth, a = at(0, 0).x, z = at(1, 0).x, [, y, s] = PLACES.living; await stroll([(W * .5 - petBox().s * (W < 600 ? .31 : .24) - a) / (z - a), y, s]); const all = L.reduce((n, p) => n + p.left, 0);
+  try {
+    for (let k = 0, i; ; k = (k + 1) % L.length) {
+      const p = L[k]; beast.n = beast.left = p.left; e.querySelector('img').src = 'img/monster.webp'; e.hidden = false; drawBeast(true); noise(.3, 300, .5); T().turnX = T().gazeX = .6; const s0 = say('mon_start');
+      i = await card({ top: SITE ? `${all} question${all === 1 ? '' : 's'} to put right in your notebook` : 'Sample mistakes', q: `${esc(p.title || 'Practice page')}<small>${p.left} mistake${p.left === 1 ? '' : 's'} on this page. Every one you put right hits the monster.</small>`, a: L.length > 1 ? ['Fight', 'Another monster'] : ['Fight'], out: 'Not now' }); hush(); await s0; if (i < 0) break; if (i === 1) continue;
+      let hits = 0;
+      if (p.ask) { for (const [q, ...o] of p.ask) { const m = mix(o), r = m.indexOf(o[0]), c = await card({ top: `${beast.left} to go`, q: esc(q), a: m, out: 'Stop' }); if (c < 0) break; freeze(r, c); if (c === r) { hits++; await hitBeast(); if (beast.left) await cheer('mon_hit'); } else { await oops('wrong1'); await wait(900); } } }
+      else { $('quiz').hidden = true; const left = await LEARN.fight(p); hits = Math.max(0, p.left - (left ?? p.left)); for (let n = 0; n < hits; n++) await hitBeast(); if (hits && beast.left) await cheer('mon_hit'); }
+      document.body.classList.add('learning'); $('quiz').hidden = true; if (hits) { need.fun = clamp(need.fun + Math.min(25, hits * 5)); sliders(); }
+      if (!beast.left) { T().turnX = .5; await wait(300); await show('happy', 'mon_win'); e.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(30px) scale(.4) rotate(40deg)' }], 620); await wait(600); e.hidden = true; gain('monster'); await pet.pose('neutral'); }
+      else { const s1 = hits ? `${hits} hit${hits === 1 ? '' : 's'}! ${beast.left} left for next time.` : 'The monster is still here. Try again later.'; hint(s1); await wait(2600); hint(''); }
+      break;
+    }
+  } finally { closeCard(); e.hidden = true; }
+  await backHome();
+}
+
+/* 4. exam coach: counts the days to the mock, calms the student on the day, and is proud of a higher band */
+const TZ = 'Asia/Tashkent', dayKey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(t)), daysTo = (k) => Math.round((Date.parse(k + 'T12:00Z') - Date.parse(dayKey(Date.now()) + 'T12:00Z')) / 864e5);
+const TIPS = [[6, 'Do one Reading and one Listening page today, and time yourself.'], [3, 'Write one Task 2 essay. Look at your old mistakes, not at new books.'], [1, 'Do only easy practice today. Prepare your pens and passport, and go to bed early.']];
+let mock = null; const readMock = async () => { mock = LEARN ? await LEARN.mock().catch(() => null) : null; if (mock) { mock.day = mock.at ? dayKey(mock.at) : mock.due || null; mock.days = mock.day ? daysTo(mock.day) : null; if (mock.days < 0) mock.day = mock.days = null; } return mock; };
+const inDays = (n) => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`, whenMock = () => mock.at ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(mock.at)) : new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(mock.day + 'T12:00Z'));
+async function breathing() {                            // the pet breathes with the student: the ball grows, then gets smaller
+  const c = $('calm'); c.hidden = false; try { for (let n = 0; n < 3; n++) for (const [t, big] of [['Breathe in', 1], ['Breathe out', 0]]) { c.firstChild.textContent = t; c.dataset.big = big; T().sq = big ? .06 : -.04; T().lid = big ? .3 : 1; T().headY = big ? -.3 : .2; for (let k = 0; k < 40; k++) { if (!cardDone) return false; await wait(100); } } return true; } finally { c.hidden = true; rest(); }
+}
+async function coach() {
+  if (missed) await comfort(); await go('living'); await pet.pose(body = 'neutral'); await readMock(); if (mock?.up && save.cheered !== mock.up.id) await cheerBand(mock.up);
+  if (!mock?.day) { const s = say('ex_none'); await card({ top: 'My mock', q: 'You have no mock yet.<small>Choose a day on the Mock page. I will count the days with you.</small>', out: 'Close' }); closeCard(); hush(); return s; }
+  const d = mock.days, s = say(d === 0 ? 'ex_today' : 'ex_soon'), tip = (TIPS.find(t => d >= t[0]) || [0, 'Eat well, drink water, and read every question twice. You are ready.'])[1];
+  for (;;) { const i = await card({ top: whenMock(), q: `Your mock is ${inDays(d)}<small>${tip}</small>`, a: ['Breathe with me'], out: 'Close' }); hush(); if (i < 0) break; card({ top: 'Slowly, with me', q: 'Breathe in and out 3 times', out: 'Stop' }); const ok = await breathing(); if (ok) { await cheer('better'); gain('calm'); } }
+  closeCard(); await s;
+}
+async function cheerBand(up) { save.cheered = up.id; keep(); toast(`${up.skill}: ${up.from} to ${up.to}`, 'proud'); await show('proud', 'ex_up'); for (let i = 0; i < 3; i++) { sparkle(6); await jump(.9); } gain('band'); await pet.pose('neutral'); rest(); }
+// when the house opens: a higher band first, then the day of the mock
+async function coachHello() { if (!LEARN || window.PET_TEST) return; await readMock(); if (!mock) return; if (mock.day && mock.days <= 7 && !missed) dayNote = `Your mock is ${inDays(mock.days)}: ${whenMock()}`; note(); if (mock.up && save.cheered !== mock.up.id && !missed) { while (busy) await wait(300); act(async () => { await cheerBand(mock.up); }); } }
+
+Object.assign(STICKERS, { snack: ['Word snack', 'food_2'], talk: ['Brave speaker', 'wave'], monster: ['Monster beaten', 'monster_out'], calm: ['Calm and ready', 'neutral'], band: ['Higher band', 'proud'] }); Object.assign(XP, { snack: 10, talk: 15, monster: 20, calm: 6, band: 25 });
+Object.assign(ACTS, { snack: ['Word snack', async () => { if (missed) await comfort(); await go('kitchen'); await wordSnack(true); }], talk: ['Talk with me', chatting], monster: ['Mistake monster', monster], coach: ['My mock', coach] });
+if (LEARN) { HERE.living.splice(HERE.living.indexOf('repeat') + 1, 0, 'talk', 'monster', 'coach'); HERE.kitchen.splice(1, 0, 'snack'); }
+if (!SITE) { const day = (n) => new Date(Date.now() + n * 864e5).toISOString(), M = { 'No mock': null, 'Mock today': { at: day(0) }, 'Mock in 3 days': { at: day(3) }, 'Higher band': { at: day(9), up: { id: 'test' + Date.now(), skill: 'Reading', from: '5.5', to: '6.0' } } }; const b = document.createElement('div'); b.className = 'bar'; b.innerHTML = Object.keys(M).map(k => `<button>${k}</button>`).join(''); $('moods').before(b); b.onclick = (e) => { if (!(e.target.textContent in M)) return; audio(); window.petMock = M[e.target.textContent]; if (window.petMock?.up) window.petMock.up.id = 'test' + Date.now(); ask(coach); }; }
+/* LEARN ends */
+/* ROOMS: made from rooms.js by tools/rooms.py */
+// Things that were only drawn in the rooms, now played by hand: hide and seek, stepping stones, tree house, telescope, tent, globe.
+// NOOKS (who.js) holds the places in the pictures, in picture points (1344 x 756).
+var hole = null;                                       // the pet is seen only inside this shape (behind a bush, in the tent)
+function drawHole() { canvas.style.clipPath = hole ? `polygon(${hole.map(([x, y]) => { const p = at(x / 1344, y / 756); return p.x.toFixed(1) + 'px ' + p.y.toFixed(1) + 'px'; }).join(',')})` : ''; }
+const spotAt = (e) => { const r = room.getBoundingClientRect(), o = at(0, 0); return [(e.clientX - r.left - o.x) / o.k * 756, (e.clientY - r.top - o.y) / o.k * 756]; };
+const inBox = ([x, y], b, m = 0) => x > b[0] - m && x < b[2] + m && y > b[1] - m && y < b[3] + m;
+const glide = (ms, f) => new Promise(done => { const t0 = performance.now(); (function g() { const k = Math.min(1, (performance.now() - t0) / ms); f(k * k * (3 - 2 * k)); stand(); k < 1 ? requestAnimationFrame(g) : done(); })(); });
+const gladder = (o, n = 4, top = 20) => { if (o.fun < top) { o.fun += n; need.fun = clamp(need.fun + n); sliders(); } };
+const veil = async (f) => { $('fade').classList.add('on'); await wait(220); await f(); stand(); await wait(40); $('fade').classList.remove('on'); await wait(180); };
+
+/* hide and seek in the garden: count to three, then find the pet four times */
+async function hide() {
+  await go('garden'); if (missed) await comfort(); const o = { fun: 0 }; let found = 0, last = -1, quiet = 0, hit = false;
+  for (const n of ['One', 'Two', 'Three']) { hint(`Close your eyes. ${n}!`); T().lid = 1; tone(520, 520, .12, .08); await wait(700); } T().lid = 0;
+  await veil(() => { spot = [.5, 2, .5]; }); hint(`Find ${FACE.him} and tap!`);
+  try {
+    while (found < 4 && quiet < 5 && !wish) {
+      let i; do i = Math.floor(Math.random() * NOOKS.hide.length); while (i === last); last = i; const h = NOOKS.hide[i], low = h.at[1] + h.at[2] * .62; hit = false;
+      spot = [h.at[0], low, h.at[2]]; hole = h.see; cam = camFor(h.at[0]); stand(); drawLights(); T().smile = 1; T().turnX = h.at[0] < .5 ? .3 : -.3; await wait(rnd(300, 900)); if (wish) break; pop(); noise(.15, 2600, .12);
+      pushIt = (e) => { const r = room.getBoundingClientRect(), b = petBox(); if (Math.abs(e.clientX - r.left - b.x) < b.s * .34 && e.clientY - r.top > b.y - b.s * 1.02) { hit = true; lastTouch = performance.now(); } };
+      await glide(320, k => { spot[1] = low + (h.at[1] - low) * k; }); for (let k = 0; k < 26 && !hit && !wish; k++) await wait(100); pushIt = null;
+      if (hit) { found++; quiet = 0; gladder(o, 5); ding(); T().lid = 1; pet.vel.sq -= 1.4; const b = petBox(); for (let k = 0; k < 7; k++) add({ k: 'spark', x: b.x + rnd(-.3, .3) * b.s, y: b.y - rnd(.5, .95) * b.s, r: rnd(8, 15), life: .8 }); hint(`Found ${found} of 4`); const s = found % 2 ? say('peek') : say('haha'); await wait(650); T().lid = 0; await s; }
+      else { quiet++; hint(`${title()} is hiding again. Look!`); }
+      await glide(260, k => { spot[1] = h.at[1] + (low - h.at[1]) * k; });
+    }
+  } finally { pushIt = null; hole = null; T().turnX = T().lid = 0; hint(''); }
+  await veil(() => { spot = null; cam = .5; }); drawLights(); if (found > 3) { await show('happy'); gain('hide'); }
+}
+
+/* stepping stones: the pet hops to the stone the student taps, every stone has its own note */
+async function stones() {
+  await go('garden'); if (missed) await comfort(); const S = NOOKS.stones, N = [523, 587, 659, 784, 880, 1047, 1175], o = { fun: 0 }, seen = new Set(), to = (i) => { const [x, y] = S[i]; return [x / 1344, y / 756, .56 * Math.max(.3, (y / 756 - .40) / .385)]; }; let n = 0, all = false;
+  const land = async (i) => { T().turnX = Math.sign(S[i][0] - S[n][0]) * .6; T().sq = -.08; await wait(80); T().sq = .05; await slideTo(to(i), 340, .09); n = i; thud(); tone(N[i % 7], N[i % 7], .3, .1, 0, 'triangle'); pet.vel.sq -= 1.3; T().sq = 0; seen.add(i); const b = petBox(); add({ k: 'spark', x: b.x + b.s * .2, y: b.y - b.s * .8, r: 10, life: .7 }); };
+  await hop(to(0)); seen.add(0); tone(N[0], N[0], .3, .1, 0, 'triangle'); T().smile = 1; say('stones');
+  await play(`Tap a stone. ${title()} hops there.`, async (e) => {
+    const [x, y] = spotAt(e), i = S.reduce((b, p, k) => Math.hypot(p[0] - x, (p[1] - y) * 1.6) < Math.hypot(S[b][0] - x, (S[b][1] - y) * 1.6) ? k : b, 0);
+    if (i === n) { await pet.jump(.6); tone(N[i % 7], N[i % 7] * 2, .2, .08); } while (i !== n && !wish) await land(n + Math.sign(i - n)); T().turnX = 0; gladder(o);
+    if (seen.size === S.length && !all) { all = true; gain('stones'); sparkle(8); ding(); await say('yay'); }
+  });
+  T().turnX = 0; await hop(null); T().smile = 1;
+}
+
+/* the globe or the compass: where to go today */
+async function globe() { await say('globe'); setTimeout(() => run('trip'), 60); }
+
+/* the telescope: move it with the finger and find the thing in the far place */
+const FAR = {
+  sea: [['the sandcastle', 160, 300, 278, 450], ['the umbrella', 5, 210, 240, 325], ['the bucket', 98, 412, 155, 475], ['the pink shell', 245, 450, 280, 476]],
+  snow: [['the chimney', 115, 130, 165, 195], ['the sledge', 690, 408, 948, 505], ['the top of the mountain', 590, 105, 710, 175], ['the wooden fence', 765, 330, 1000, 402]],
+  samarkand: [['the big blue dome', 868, 118, 936, 232], ['the gate in the middle', 445, 240, 572, 360]],
+  london: [['the clock tower', 612, 40, 675, 300], ['the red phone box', 30, 168, 188, 488], ['the red bus', 232, 285, 278, 306], ['the pink flowers', 180, 375, 242, 422]],
+};
+async function scope() {
+  const box = document.createElement('div'), D = Math.min(room.clientWidth, room.clientHeight) * .92, W = D * 3.1, H = W * 756 / 1344, o = { fun: 0 }; box.id = 'scope';
+  box.innerHTML = '<div id="lensView" tabindex="0" role="application" aria-label="Telescope. Move with the arrow keys, press Enter to choose the middle."><i></i></div><p role="status"></p><button>Stop looking</button>';
+  const v = box.firstChild, say1 = (t) => { box.querySelector('p').textContent = t; }; let x = .5, y = .5, stop = false, aim = null, got = false, down = null, seen = performance.now();
+  v.style.width = v.style.height = D + 'px'; v.style.backgroundSize = `${W}px ${H}px`;
+  const draw = () => { const mx = D / 2 / W, my = D / 2 / H; x = Math.max(mx, Math.min(1 - mx, x)); y = Math.max(my, Math.min(1 - my, y)); v.style.backgroundPosition = `${D / 2 - x * W}px ${D / 2 - y * H}px`; };
+  const choose = (px, py) => { if (!aim || got) return; if (inBox([px * 1000, py * 565], aim.slice(1), 14)) { got = true; ding(); v.firstChild.animate([{ opacity: 1, transform: 'scale(.2)' }, { opacity: 0, transform: 'scale(1.1)' }], 620); } else { pop(); say1(`Not that one. Find ${aim[0]}.`); } };
+  v.onpointerdown = (e) => { v.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, a: x, b: y, far: 0 }; seen = lastTouch = performance.now(); };
+  v.onpointermove = (e) => { if (!down) return; const a = e.clientX - down.x, b = e.clientY - down.y; down.far = Math.max(down.far, Math.hypot(a, b)); x = down.a - a / W; y = down.b - b / H; draw(); };
+  v.onpointerup = (e) => { const d = down; down = null; if (!d || d.far > 9) return; const r = v.getBoundingClientRect(); choose(x + (e.clientX - r.left - D / 2) / W, y + (e.clientY - r.top - D / 2) / H); }; v.onpointercancel = () => { down = null; };
+  v.onkeydown = (e) => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!k && e.key !== 'Enter') return; e.preventDefault(); seen = lastTouch = performance.now(); if (k) { x += k[0] * .05; y += k[1] * .08; draw(); } else choose(x, y); };
+  box.lastChild.onclick = () => { stop = true; }; hint(''); room.append(box); v.focus({ preventScroll: true }); const places = Object.keys(FAR).sort(() => Math.random() - .5); let n = 0; const s = say('scope');
+  try {
+    for (const p of places.slice(0, 3)) {
+      v.style.backgroundImage = `url(img/room_${p}.webp)`; aim = pick(FAR[p]); got = false; const cx = (aim[1] + aim[3]) / 2000, cy = (aim[2] + aim[4]) / 1130; x = cx < .5 ? .84 : .16; y = .5; draw(); say1(`Find ${aim[0]}.`); seen = performance.now(); let told = seen;
+      while (!got && !stop && !wish && performance.now() - seen < 40000) { await wait(100); if (performance.now() - told > 9000) { told = performance.now(); const a = cx - x, b = cy - y; say1(`Find ${aim[0]}. ${Math.abs(a) > .12 ? (a < 0 ? 'Look left.' : 'Look right.') : Math.abs(b) > .14 ? (b < 0 ? 'Look up.' : 'Look down.') : 'It is very near.'}`); } }
+      if (!got) break; n++; gladder(o, 6); say1(`Yes! That is ${aim[0]}.`); hush(); await say('found'); await wait(300);
+    }
+  } finally { box.remove(); } await s; if (n > 2) gain('scope');
+}
+
+/* the tree house: the student helps the pet climb; up there are the window, the telescope and the way down */
+async function tree() {
+  await go('garden'); if (missed) await comfort(); const G = NOOKS.tree, [top, low] = FACE.slide, o = { fun: 0 }, side = Math.sign(top[0] - low[0]), on = (k) => low.map((n, i) => n + (top[i] - n) * k);
+  await hop(low); await zoomTo(extra() > 20 ? 1.3 : 1.6, G.look[0], G.look[1], 600); T().smile = 1; let k = 0;
+  await play(`Tap to help ${FACE.him} climb.`, async () => { const a = k; k = Math.min(1, k + .25); pop(); T().armL = k * 4 % 2 ? .3 : -.1; T().armR = k * 4 % 2 ? .1 : -.3; T().rot = side * .1; const c = camFor(G.look[0]), c0 = cam; await glide(300, e => { spot = on(a + (k - a) * e); spot[1] -= Math.sin(e * Math.PI) * .02; cam = c0 + (c - c0) * e; }); thud(); T().armL = T().armR = 0; return k >= 1; }, 12000);
+  T().rot = 0;
+  if (k >= 1) {
+    await slideTo(G.porch, 420, .05); thud(); await zoomTo(extra() > 20 ? 1.7 : 2.3, G.look[0], G.look[1], 500); T().smile = 1; flap(.28, 4, 200); await say('tree'); gladder(o, 8); gain('tree');
+    const peek = async () => { await glide(260, e => { spot = [G.porch[0], G.porch[1], G.porch[2] * (1 - e * .25)]; }); hole = G.door; await glide(260, e => { spot = [G.porch[0] - .05 * e, G.porch[1], G.porch[2] * .75]; }); hole = G.window; const w = G.in; spot = [w[0], w[1] + .10, w[2]]; stand(); await wait(250); pop(); await glide(300, e => { spot = [w[0], w[1] + .10 * (1 - e), w[2]]; }); T().lid = 0; const s = say('peek'); gladder(o); await wait(900); await s; await glide(250, e => { spot = [w[0], w[1] + .10 * e, w[2]]; }); hole = G.door; await glide(260, e => { spot = [G.porch[0] - .05 * (1 - e), G.porch[1], G.porch[2] * .75]; }); hole = null; await glide(240, e => { spot = [G.porch[0], G.porch[1], G.porch[2] * (.75 + .25 * e)]; }); };
+    await play(`Tap the window or the telescope. Tap ${FACE.him} to slide down.`, async (e) => { const q = spotAt(e); if (inBox(q, G.scope, 8)) { await scope(); return; } if (inBox(q, G.pane, 10)) { await peek(); return; } const r = room.getBoundingClientRect(), b = petBox(); return Math.abs(e.clientX - r.left - b.x) < b.s * .36 && e.clientY - r.top < b.y + 20 && e.clientY - r.top > b.y - b.s; }, 15000);
+    hole = null; await slideTo(top, 300, .03); k = 1;
+  }
+  if (k > 0) { noise(.7, 1400, .25); T().earL = -.4; T().earR = .4; T().rot = side * .13; say('slide'); const a = k; await glide(700 * a + 150, e => { spot = on(a * (1 - e * e)); }); thud(); pet.vel.sq -= 2; T().rot = T().earL = T().earR = 0; }
+  await zoomTo(1, lens[1], lens[2], 500); await hop(null); T().smile = 1;
+}
+
+/* the tent: the pet hides inside, the student taps, and it looks out from another side each time */
+async function tent(t) {
+  const G = NOOKS.tent, o = { fun: 0 }, [u, v, s] = G.in; await stroll([u - .12, PLACES.bedroom[1] - .04, PLACES.bedroom[2] * .86]); await zoomTo(extra() > 20 ? 1.3 : 1.7, G.look[0], G.look[1], 600); T().sq = -.08; await wait(120); T().sq = 0; pop(); await slideTo([u, v, s], 480, .05); hole = G.see; stand(); await glide(380, e => { spot = [u + .13 * e, v, s]; }); noise(.3, 1800, .14);
+  const WAYS = [[-.13, 0, .18], [.13, 0, -.18], [0, .30, 0], [-.13, .05, .25], [0, .30, 0]]; let n = 0;
+  try {
+    await play(`Where is ${title()}? Tap the tent.`, async () => { const [dx, dy, r] = WAYS[n % 5], f = (e) => { spot = [u + dx * (1 - e * .62), v + dy * (1 - e * .55), s]; }; f(0); stand(); T().rot = r; T().smile = 1; T().lid = 0; pop(); noise(.12, 2400, .14); await glide(280, f); gladder(o, 4, 24); const q = n === 0 || n === 3 ? say('peek') : say(pick(['haha', 'yay'])); await wait(700); await q; await glide(240, e => f(1 - e)); T().rot = 0; return ++n > 4; }, 12000);
+    await glide(360, e => { spot = [u + .13 * (1 - e), v, s]; });
+  } finally { hole = null; T().rot = 0; stand(); }
+  pop(); await slideTo([u - .12, PLACES.bedroom[1] - .04, PLACES.bedroom[2] * .86], 460, .06); thud(); await zoomTo(1, lens[1], lens[2], 500); if (n) await USE.hug(t);
+}
+
+Object.assign(USE, { tent }); STICKERS.hide = ['Hide and seek', 'surprised']; Object.assign(XP, { hide: 8, stones: 6, scope: 8, tree: 8, tent: 6 });
+Object.assign(ACTS, { hide: ['Hide and seek', hide], stones: ['Stepping stones', stones], globe: ['Globe', globe], scope: ['Telescope', async () => { await scope(); }], tree: ['Tree house', tree] });
+if (!NOOKS.tree) delete ACTS.tree;
+HERE.garden.splice(1, 0, ...(NOOKS.tree ? ['tree'] : []), 'hide', 'stones'); if (NOOKS.tree) HERE.garden.splice(HERE.garden.indexOf('slide'), 0, 'scope');
+if (!SITE) window.petLab = { toy: (id) => ask(() => (BIG[id] || playToy)(id)), at, petBox, canvas, room, use, save, things: () => THINGS, pushing: () => !!pushIt };
+// The bigger toys for the garden. Nothing moves before the student's hand: every jump, push and throw is a tap or a pull.
+const bigB = Object.assign(document.createElement('div'), { id: 'bigB' }), bigF = Object.assign(document.createElement('div'), { id: 'bigF' }); for (const e of [bigB, bigF]) { e.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; e.setAttribute('aria-hidden', 'true'); } room.insertBefore(bigB, $('shadow')); canvas.after(bigF);
+const bigPic = async (n, box = bigB, css = '') => { const i = (await pic('big_' + n)).cloneNode(); i.alt = ''; i.style.cssText = 'position:absolute;transform-origin:50% 100%;' + css; i.ratio = i.naturalHeight / i.naturalWidth || (await pic('big_' + n)).naturalHeight / (await pic('big_' + n)).naturalWidth; box.append(i); return i; };
+const bigAt = (i, u, v, w, turn = '') => { const p = at(u, v), W = w * p.k * 1344 / 756, H = W * i.ratio; Object.assign(i.style, { width: W + 'px', left: p.x - W / 2 + 'px', top: p.y - H + 'px', transform: turn }); };      // middle of the picture and its lowest point
+const bigEnd = async (id, n) => { bigB.replaceChildren(); bigF.replaceChildren(); pushIt = grab = null; canvas.style.touchAction = ''; hint(''); rest(); if (n) gain(id); sliders(); await hop(null); T().smile = 1; };
+const bigStart = async () => { await go('garden'); if (missed) await comfort(); middle(); cross = 0; await pet.pose(body = careBody()); rest(); };
+// runs f(dt) for every picture until nobody has played for a while or another button is pressed
+const bigRun = (o, f, idle = 11000) => new Promise(done => { let was = performance.now(); o.last = was; (function g() { const now = performance.now(), dt = Math.min(.04, (now - was) / 1000); was = now; if (f(dt) !== true && (wish || now - o.last > idle)) return done(); requestAnimationFrame(g); })(); });
+const bigTap = (o, f) => { pushIt = (e) => { o.last = lastTouch = performance.now(); f(e); }; };
+const splashAt = (x, y, n = 18) => { noise(.35, 1500, .3); for (let i = 0; i < n; i++) add({ k: 'dot', x: x + rnd(-40, 40), y, vx: rnd(-190, 190), vy: rnd(-330, -120), g: 800, r: rnd(2, 5), life: .8, c: pick(['#bfe6fa', '#8fcdf0', '#ffffff']) }); };
+const BIG = {
+  async toy_tramp() {                                          // tap when the pet lands: every good push is higher
+    await bigStart(); const i = await bigPic('tramp'), V = .70, S = .50, o = { fun: 0 }; let y = 0, vy = 0, n = 0, sink = 0, want = 0, high = 0; bigAt(i, .5, .90, .32); await hop([.5, V, S]); hint(`Tap ${FACE.him} to jump. Tap again when ${FACE.him === 'her' ? 'she' : 'he'} lands!`); T().smile = 1;
+    bigTap(o, () => { want = performance.now(); });
+    await bigRun(o, (dt) => {
+      const now = performance.now(), fresh = now - want < 380;
+      if (y <= 0 && vy <= 0) { if (fresh) { const back = vy < -.1; vy = back ? Math.min(1.55, -vy + .22) : .75; want = 0; n++; sink = 1; tone(150 + vy * 60, 330 + vy * 260, .16, .13); T().armL = .34; T().armR = -.34; gladder(o, 3); if (vy > 1.4 && !speaking) say('haha'); high = vy; if (n % 4 === 0) sparkle(3); } else if (vy < -.35) { vy *= -.45; sink = .6; thud(); T().armL = T().armR = 0; } else { vy = 0; T().armL = T().armR = 0; } y = 0; }
+      if (vy || y > 0) { y += vy * dt; vy -= 2.6 * dt; if (y < 0) y = 0; }
+      sink *= 1 - Math.min(1, dt * 7); spot = [.5, V - y * .33 + sink * .018, S]; T().sq = y > .02 ? .05 : -.05 * sink; T().headY = vy > 0 ? -.3 : vy < -.2 ? .3 : 0; T().earL = -vy * .25; T().earR = vy * .25; stand(); bigAt(i, .5, .90, .32, `scaleY(${1 - sink * .05})`); return y > 0;
+    });
+    await bigEnd('toy_tramp', n);
+  },
+  async toy_pool() {                                           // tap the pet to jump, tap the water to splash
+    await bigStart(); const X = [], o = { fun: 0 }; for (let a = 0; a <= 12; a++) { const t = Math.PI * (1 - a / 12); X.push(`${((132 + 103 * Math.cos(t)) / 2.68).toFixed(1)}% ${((78 + 38 * Math.sin(t)) / 1.8).toFixed(1)}%`); }
+    const i = await bigPic('pool'), f = await bigPic('pool', bigF, `clip-path:polygon(0% 43.3%,${X.join(',')},100% 43.3%,100% 100%,0% 100%);`), put = (sy = 1) => { for (const e of [i, f]) bigAt(e, .5, .94, .36, `scaleY(${sy})`); }; put(); let n = 0, busyJump = false; await hop([.5, .84, .50]); { const b = petBox(); splashAt(b.x, b.y - b.s * .1); } say('haha'); T().smile = 1; hint(`Tap ${FACE.him} to jump. Tap the water to splash!`);
+    bigTap(o, async (e) => { const r = room.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, b = petBox(); n++; gladder(o, 4, 24); need.clean = clamp(need.clean + 2); if (y < b.y - b.s * .22 && Math.abs(x - b.x) < b.s * .3) { if (busyJump) return; busyJump = true; await pet.jump(.9); const q = petBox(); splashAt(q.x, q.y - q.s * .12, 26); thud(); if (n % 3 === 0 && !speaking) say('yay'); busyJump = false; } else { splashAt(near1(x, b.x - b.s * .5, b.x + b.s * .5), b.y - b.s * .1, 14); T().lid = 1; T().turnX = x < b.x ? -.5 : .5; T().armL = .25; T().armR = -.25; setTimeout(() => { T().lid = T().turnX = T().armL = T().armR = 0; }, 420); } });
+    await bigRun(o, () => { put(); return busyJump; }); T().lid = 0; await bigEnd('toy_pool', n);
+  },
+  async toy_hoop() {                                           // every tap keeps the hoop turning; without taps it slowly falls
+    await bigStart(); const o = { fun: 0 }, NS = 'http://www.w3.org/2000/svg', R = [bigB, bigF].map(box => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%'); s.innerHTML = '<g fill="none"><path stroke="#5b2c83"/><path stroke="#8b4bc0"/><path stroke="#ffc93c"/><path stroke="rgba(255,255,255,.45)"/></g>'; box.append(s); return s.firstChild; });
+    let e = 0, ph = 0, a = 0, n = 0, turns = 0, best = 0; const H = `Tap to turn the hoop. Keep it up!`; hint(H); spot = [.5, PLACES.garden[1], PLACES.garden[2]]; bigTap(o, () => { if (e < .05) { noise(.12, 1800, .2); } e = Math.min(1, e + .24); n++; gladder(o, 2); tone(400 + e * 300, 500 + e * 300, .06, .05); });
+    await bigRun(o, (dt) => {
+      e = Math.max(0, e - dt * .2); const spin = e > .01 ? 2.5 + e * 6 : 0, was = Math.floor(ph / 6.283); ph += spin * dt; a += spin * dt * 50; if (Math.floor(ph / 6.283) > was) { turns++; noise(.1, 900, .07); hint(`${turns} turn${turns === 1 ? '' : 's'}!`); if (turns === 10 && !speaking) { say('yay'); sparkle(6); } } if (!e && turns) { best = Math.max(best, turns); turns = 0; hint(`${best} turns! Tap to try again.`); }
+      const up = Math.min(1, e * 2.2), b = petBox(), w = b.s * .60, h = w * .26, x = b.x + Math.cos(ph) * b.s * .05 * up, y = b.y - b.s * (.02 + .27 * up) + Math.sin(ph) * b.s * .012 * up; T().bend = Math.sin(ph) * .26 * up; T().armL = .30 * up; T().armR = -.30 * up; T().smile = up; T().headR = -Math.sin(ph) * .03 * up;
+      R.forEach((g, k) => { const d = `M${-w / 2} 0 A${w / 2} ${h / 2} 0 0 ${k ? 0 : 1} ${w / 2} 0`; g.setAttribute('transform', `translate(${x} ${y}) rotate(${Math.cos(ph) * 5 * up})`); [...g.children].forEach((q, n) => { q.setAttribute('d', d); q.setAttribute('stroke-width', b.s * [.034, .026, .026, .007][n]); if (n === 3) q.setAttribute('transform', `translate(0 ${-b.s * .007})`); if (n === 2) { q.setAttribute('stroke-dasharray', `${w * .075} ${w * .075}`); q.setAttribute('stroke-dashoffset', (k ? -1 : 1) * a / 360 * w * 3); } }); }); return e > .02;
+    });
+    await bigEnd('toy_hoop', n);
+  },
+  async toy_rope() {                                           // the first tap starts the rope, then a tap for every jump
+    await bigStart(); const o = { fun: 0 }, NS = 'http://www.w3.org/2000/svg', L = [bigB, bigF].map(box => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%'); s.innerHTML = '<path fill="none" stroke="#2f6fa8" stroke-linecap="round"/><path fill="none" stroke="#a9d4f2" stroke-linecap="round" stroke-dasharray="7 9"/><g stroke="#cf3b35" stroke-linecap="round"><line/><line/></g>'; box.append(s); return s; });
+    let ph = 3.3, on = false, y = 0, vy = 0, n = 0, all = 0, best = 0, speed = 3.6; const P0 = PLACES.garden; hint('Tap to start. Then tap to jump over the rope!'); spot = [.5, P0[1], P0[2]];
+    bigTap(o, () => { if (!on) { on = true; ph = 0; n = 0; speed = 3.6; hint('Jump when the rope comes down!'); return; } if (y <= 0) { vy = .92; y = .001; pop(); } });
+    await bigRun(o, (dt) => {
+      const b0 = petBox(); if (on) { const was = ph; ph += speed * dt; if (was < Math.PI && ph >= Math.PI) { noise(.07, 2200, .22); if (y > .022) { n++; all++; best = Math.max(best, n); speed = Math.min(5.4, speed + .1); gladder(o, 3); hint(`${n} jump${n === 1 ? '' : 's'}!`); tone(600 + n * 25, 700 + n * 25, .08, .07); if (n % 5 === 0) { sparkle(5); if (!speaking) say('yay'); } } else { on = false; thud(); T().headR = .07; setTimeout(() => { T().headR = 0; }, 500); hint(`Oh! ${n} jump${n === 1 ? '' : 's'}. Tap to try again.`); ph = Math.PI + .12; } } if (ph > Math.PI * 2) ph -= Math.PI * 2; }
+      if (y > 0) { y += vy * dt; vy -= 3.0 * dt; if (y <= 0) { y = vy = 0; thud(); pet.vel.sq -= 1; } } spot = [.5, P0[1] - y * P0[2], P0[2]]; stand(); T().armL = .16; T().armR = -.16; T().smile = on ? 1 : .4;
+      const b = petBox(), fl = b.y + y * b.s, hx = b.s * .205, hy = b.y - b.s * .245, c = Math.cos(ph), mid = c > 0 ? hy - c * b.s * .78 : hy - c * (fl - hy + b.s * .012), front = Math.sin(ph) > -.15 && Math.sin(ph) < .15 ? c < 0 : Math.sin(ph) > 0, cy = (mid - hy) * 4 / 3 + hy, wide = b.s * .16, d = `M${b.x - hx} ${hy} C${b.x - hx - wide} ${cy} ${b.x + hx + wide} ${cy} ${b.x + hx} ${hy}`;
+      L.forEach((s, k) => { const [p, q, g] = s.children, show = k === (front ? 1 : 0); for (const [e, w] of [[p, .016], [q, .008]]) { e.style.display = show ? '' : 'none'; e.setAttribute('d', d); e.setAttribute('stroke-width', b.s * w); } g.style.display = k ? '' : 'none'; g.setAttribute('stroke-width', b.s * .024); [...g.children].forEach((l, j) => { const X = b.x + (j ? hx : -hx); for (const [a, v] of [['x1', X], ['y1', hy + b.s * .02], ['x2', X + (j ? 1 : -1) * b.s * .012], ['y2', hy - b.s * .045]]) l.setAttribute(a, v); }); }); return y > 0;
+    });
+    await bigEnd('toy_rope', all);
+  },
+  async toy_skate() {                                          // a push with the finger rolls the board, a tap makes a jump
+    await bigStart(); const i = await bigPic('skate'), o = { fun: 0 }, V = .745, S = .46; let u = .5, v = 0, y = 0, vy = 0, n = 0, face = 1, h = null, hum = 0; await hop([.5, V, S]); T().smile = 1; hint(`Push ${FACE.him} left or right. Tap to jump!`);
+    const play1 = () => { o.last = lastTouch = performance.now(); n++; gladder(o, 3); }, width = () => at(1, 0).x - at(0, 0).x;
+    pushIt = () => {}; canvas.style.touchAction = 'none'; grab = { down(e) { h = { x: e.clientX, t: performance.now(), far: 0 }; o.last = h.t; return true; }, move(e) { if (!h) return; h.far = Math.max(h.far, Math.abs(e.clientX - h.x)); h.to = e.clientX; }, up() { const d = h; h = null; if (!d) return; if (d.far < 9) { if (y <= 0) { vy = 1.0; y = .001; noise(.08, 700, .4); play1(); } return; } const s = (d.to - d.x) / width() / Math.max(.06, (performance.now() - d.t) / 1000); v = near1(v + s * .6, -.75, .75); noise(.3, 500, .2); play1(); if (Math.abs(v) > .5 && !speaking) say('slide'); } };
+    await bigRun(o, (dt) => {
+      u += v * dt; v *= 1 - Math.min(1, dt * .55); if (Math.abs(v) < .012) v = 0; if (u < .13 || u > .87) { u = near1(u, .13, .87); if (Math.abs(v) > .1) { thud(); pet.vel.sq -= 1; } v *= -.6; } if (v) face = v > 0 ? 1 : -1;
+      if (y > 0) { y += vy * dt; vy -= 3.0 * dt; if (y <= 0) { y = vy = 0; thud(); pet.vel.sq -= 1.2; } } const now = performance.now(); if (Math.abs(v) > .05 && y <= 0 && now - hum > 130) { hum = now; noise(.12, 260, .05 + Math.abs(v) * .16, 0, true); }
+      spot = [u, V - y * S, S]; cam += (camFor(u) - cam) * Math.min(1, dt * 7); stand(); T().rot = near1(v * .22, -.13, .13); T().armL = .12 + Math.abs(v) * .35; T().armR = -.12 - Math.abs(v) * .35; T().turnX = near1(v * 2, -.8, .8); T().earL = T().earR = near1(-v * .5, -.35, .35); bigAt(i, u, .875 - y * S, .25, `scaleX(${face}) rotate(${y > .02 ? -vy * 7 : 0}deg)`); return Math.abs(v) > .02 || y > 0;
+    });
+    await bigEnd('toy_skate', n); cam = .5; stand(); drawLights();
+  },
+  async toy_sand() { await bigStart(); setTimeout(() => use([0, 0, 0, 0, 'sand']), 60); },
+};
+USE.sand = async () => {                                       // four buckets of sand make a castle
+  const o = { fun: 0 }, box = await bigPic('sand'), cas = await bigPic('castle', bigF), small = extra() > 20, A = small ? .385 : .27, C = small ? .62 : .72, w = small ? .15 : .18; spot = [.5, .76, .52]; stand(); let n = 0; const put = () => { bigAt(box, A, .95, small ? .20 : .26); bigAt(cas, C, .97, w); cas.style.clipPath = `inset(${100 - n * 25}% 0 0 0)`; }; put(); const keepPut = setInterval(put, 200);
+  const ok = await hands(done => ({ pic: 'big_bucket', size: .24, home: [A, .74], hint: 'Bring the sand here. Build a castle!', draw(i) { tg.clearRect(0, 0, 256, 256); const k = 250 / i.naturalHeight, W = i.naturalWidth * k; tg.drawImage(i, (256 - W) / 2, 3, W, 250); }, path: () => { const p = at(C, .86); return { x: p.x, y: p.y, ms: 620, back: true }; },
+    use(x, y) { watch(x, y); const p = at(C, .86), s = petBox().s; if (job.wait || Math.abs(x - p.x) > s * .24 || Math.abs(y - p.y) > s * .34) return; n++; put(); noise(.4, 900, .35); gladder(o, 5); for (let k = 0; k < 16; k++) add({ k: 'dot', x: p.x + rnd(-.1, .1) * s, y: p.y + rnd(-.1, .05) * s, vx: rnd(-90, 90), vy: rnd(-150, -30), g: 700, r: rnd(1.5, 3.5), life: .7, c: pick(['#e6c88c', '#cfa968', '#f3deb0']) }); T().smile = 1; if (n > 3) return done(); hint(`${4 - n} more`); const j = job; j.wait = true; hold = null; home(); setTimeout(() => { j.wait = false; }, 250); } }));
+  if (ok) { gain('toy_sand'); ding(); for (let k = 0; k < 10; k++) { const p = at(C + rnd(-.08, .08), rnd(.62, .95)); add({ k: 'spark', x: p.x, y: p.y, r: rnd(8, 15), life: .9, t: -k * .07 }); } await show('happy', 'proud'); await wait(900); } clearInterval(keepPut); bigB.replaceChildren(); bigF.replaceChildren();
+};
+TOY.toy_disc = { out: 1, w: .24, x: .55, y: .13, g: .9, b: .25, text: 'Pull the disc and let it fly.' }; PLAY.toy_disc = PLAY.ball;
+Object.assign(TOYS, { toy_rope: ['Skipping rope', 30], toy_disc: ['Flying disc', 30], toy_sand: ['Sand box', 70], toy_hoop: ['Hoop', 70], toy_skate: ['Skateboard', 120], toy_pool: ['Paddling pool', 150], toy_tramp: ['Trampoline', 200] });
+for (const k of ['rope', 'disc', 'sand', 'hoop', 'skate', 'pool', 'tramp']) { const id = 'toy_' + k; STICKERS[id] = [TOYS[id][0], id]; XP[id] = 8; if (SITE) { if (SITE.prices?.[id] != null) TOYS[id][1] = SITE.prices[id]; else delete TOYS[id]; } }      // on the site a toy is shown only when the database has its price
+/* ROOMS end */
 /* ---------- start ---------- */
 const load = async (n) => createImageBitmap(await (await fetch('img/' + n + '.webp')).blob(), { premultiplyAlpha: 'premultiply' });
 async function start() {
@@ -798,7 +1099,7 @@ async function start() {
   cameBack(Date.now() - save.last); named(); tabs(); drawLights(); sliders(); drawLevel(); await dress().catch(() => {}); body = careBody(); await pet.pose(body); rest(); if (missed) pet.breathRate = 1.2; else keep();
   let last = performance.now(); const loop = (now) => { const dt = Math.min(.1, (now - last) / 1000); last = now; pet.render(dt, now / 1000); drawSwing(); fxStep(dt); const s = $('shadow').style, b = petBox(), w = b.s * .62; s.width = w + 'px'; s.height = w * .15 + 'px'; s.transform = `translate(${b.x - w * (.5 + FACE.light[place].dir[0] * .09)}px, ${pet.floor * room.clientHeight - w * .085}px) scale(${1 - pet.y * 1.6})`; s.opacity = spot || asleep ? 0 : 1 - pet.y * 2; requestAnimationFrame(loop); };
   requestAnimationFrame(loop); life(); setInterval(keep, 20000); setInterval(() => { if (need.clean > 92 && !asleep && !document.hidden) sparkle(3); }, 2600); addEventListener('pagehide', keep);
-  window.petKeep = keep; if (!save.name && !window.PET_TEST && !SITE) $('naming').showModal();
+  coachHello().catch(() => {}); window.petKeep = keep; if (!save.name && !window.PET_TEST && !SITE) $('naming').showModal();
   for (const p of [...Object.keys(PLACES).filter(p => !away(p)).map(p => 'room_' + p), 'table', 'tub', 'tub_front', 'sponge', 'shower', 'brush', 'ball', 'bed', 'bed_up', ...Object.values(FACE.lights).flatMap(Object.values).flat().filter(n => typeof n === 'string')]) new Image().src = `img/${p}.webp`;
   for (const n of Object.keys(pet.info)) { await pet.need(n); for (const k of ['alt', 'shut', 'talk', 'sad']) if (pet.info[n][k]) await pet.need(pet.info[n][k]); }   // the rest loads quietly
 }
