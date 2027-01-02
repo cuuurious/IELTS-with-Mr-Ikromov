@@ -221,7 +221,9 @@ function passageText(p) {
     if (onlyEm && !paras.length && !subtitle) subtitle = text
     else paras.push({ key: /^[A-Z]$/.test(letter) ? letter : '', text })
   })
-  const lettered = paras.length > 0 && paras.every((x) => x.key)
+  // An introduction may come before paragraph A without a letter of its own.
+  const firstKey = paras.findIndex((x) => x.key)
+  const lettered = firstKey >= 0 && firstKey <= 2 && paras.slice(firstKey).every((x) => x.key)
   let body
   if (lettered) {
     const blocks = []
@@ -230,13 +232,52 @@ function passageText(p) {
       if (last && last.key === x.key) last.texts.push(x.text)
       else blocks.push({ key: x.key, texts: [x.text] })
     })
-    body = blocks.map((b) => `${b.key}\n\n${b.texts.join('\n\n')}`).join('\n\n')
+    body = blocks.map((b) => (b.key ? `${b.key}\n\n` : '') + b.texts.join('\n\n')).join('\n\n')
   } else body = paras.map((x) => x.text).join('\n\n')
   return subtitle ? `${subtitle}\n\n${body}` : body
 }
 
 // "…the royal antelope? 9 _____" — the number and underline are the old gap.
 const tidyLabel = (h) => String(h || '').replace(/\s*\d+\s*_{2,}\s*$/, '')
+
+// One question of a notes/summary task as html, with [[ ]] where the gap is.
+// "remove almost all the 6 _____ from the air" has the gap inside the label.
+const withGap = (it) => {
+  const label = tidyLabel(it.label)
+  const inside = /\d*\s*_{2,}/
+  return inside.test(label) ? `${label.replace(inside, ' [[ ]] ')} ${it.after || ''}` : `${label} [[ ]] ${it.after || ''}`
+}
+
+// Html with <br> lines, bold headings and typed bullets → body lines.
+function noteLines(html, bullets) {
+  const lines = []
+  htmlLines(html).forEach((l) => {
+    const text = line(l.text)
+    if (!text) return
+    const typed = /^[•–-]\s*(?=\S)/.exec(text)
+    const last = lines[lines.length - 1]
+    if (l.bold && !/\[\[/.test(text)) lines.push(`## ${text}`)
+    else if (typed) lines.push(`- ${text.slice(typed[0].length)}`)
+    else if (bullets) lines.push(`- ${text}`)
+    else if (last && !/^## /.test(last) && /^[a-z]/.test(text) && !/[.:!?]$/.test(last)) lines[lines.length - 1] = line(`${last} ${text}`)
+    else lines.push(text)
+  })
+  return lines
+}
+
+// Both explanations of a "Choose TWO" question, one under the other.
+const joinExplanations = (list) => {
+  const all = list.filter(Boolean)
+  if (!all.length) return null
+  const pick = (k) => [...new Set(all.map((e) => e[k]).filter(Boolean))].join('\n')
+  return { en: pick('en'), uz: pick('uz'), ru: pick('ru') }
+}
+
+// "A A Bosses and workers…" — some files repeat the letter inside the text.
+const letteredChoices = (list) => {
+  const twice = list.length > 1 && list.every((o) => o.text.startsWith(`${o.l} `) || o.text.startsWith(`${o.l}. `))
+  return list.map((o) => `${o.l} ${twice ? o.text.replace(/^[A-Z]\.?\s+/, '') : o.text}`)
+}
 
 function explanationOf(e) {
   if (!e) return null
@@ -290,10 +331,10 @@ function readingGroups(sectionsOfPassage, passage, explanations, warnings, pi) {
         }),
       })
     } else if (t === 'mcq-multi') {
-      const choices = (s.options || []).map((o) => `${o.l} ${textOf(o.t)}`)
+      const choices = letteredChoices((s.options || []).map((o) => ({ l: o.l, text: textOf(o.t) })))
       const letters = items.map((it) => String(it.answer).trim().toUpperCase())
       const q = { number: items[0].id, type: 'multi_select', prompt: textOf(s.prompt), options: { choices }, correct_answer: choices.filter((c) => letters.includes(letterOf(c).toUpperCase())).join(', '), accepted_answers: [], width: items.length }
-      const ex = items.map((it) => explanationOf(explanations?.[it.id])).find(Boolean)
+      const ex = joinExplanations(items.map((it) => explanationOf(explanations?.[it.id])))
       if (ex) q.explanation = ex
       groups.push({ kind: 'mcq_multi', instruction, questions: [q] })
     } else if (t === 'matching-info') {
@@ -327,28 +368,12 @@ function readingGroups(sectionsOfPassage, passage, explanations, warnings, pi) {
       })
     } else if (t === 'notes' || t === 'summary') {
       const asParagraph = t === 'summary' || /\bsummary\b/i.test(full)
-      const lines = []
-      const order = []
+      const order = items.map((it) => it.id)
       const noteTitle = textOf(s.noteTitle)
-      if (!asParagraph) {
-        items.forEach((it) => {
-          const ls = htmlLines(tidyLabel(it.label))
-          ls.slice(0, -1).forEach((l) => lines.push(l.bold ? `## ${l.text}` : `- ${l.text}`))
-          const last = ls[ls.length - 1]
-          lines.push(line(`- ${last ? last.text : ''} [[ ]] ${textOf(it.after)}`))
-          order.push(it.id)
-        })
-      } else {
-        const para = items
-          .map((it) => {
-            order.push(it.id)
-            return `${textOf(tidyLabel(it.label))} [[ ]] ${textOf(it.after)}`
-          })
-          .join(' ')
-        lines.push(line(para))
-      }
+      const lines = noteLines(items.map(withGap).join(asParagraph ? ' ' : '<br>'), !asParagraph)
+      const listed = lines.some((l) => /^(- |## )/.test(l))
       groups.push({
-        kind: asParagraph ? 'summary_completion' : 'note_completion',
+        kind: asParagraph && !listed ? 'summary_completion' : 'note_completion',
         title: noteTitle,
         instruction,
         word_limit: limitOf(full),
@@ -370,21 +395,73 @@ function readingGroups(sectionsOfPassage, passage, explanations, warnings, pi) {
       const choices = (s.bank || []).map((b) => `${b.id} ${textOf(b.word)}`)
       const prose = String(s.prose || '')
       const order = []
-      const lines = [
-        line(
-          textOf(prose.replace(/\{\{(\d+)\}\}/g, (m, n) => {
-            order.push(Number(n))
-            return ' [[ ]] '
-          }))
-        ),
-      ]
+      const lines = noteLines(
+        prose.replace(/\{\{(\d+)\}\}/g, (m, n) => {
+          order.push(Number(n))
+          return ' [[ ]] '
+        }),
+        false
+      )
+      const heading = !textOf(s.noteTitle) && /^## /.test(lines[0] || '') ? lines.shift().slice(3) : ''
       groups.push({
         kind: 'summary_completion',
-        title: textOf(s.noteTitle),
+        title: textOf(s.noteTitle) || heading,
         instruction,
         options_reusable: false,
         body: lines.join('\n'),
         questions: items.map((it) => explain(matchQuestion(it.id, promptFromBody(lines, it.id, order), choices, it.answer))),
+      })
+    } else if (t === 'flowchart') {
+      const order = []
+      const lines = (s.boxes || []).map((b) =>
+        line(
+          textOf(String(b).replace(/\{\{(\d+)\}\}/g, (m, n) => {
+            order.push(Number(n))
+            return ' [[ ]] '
+          }))
+        )
+      )
+      groups.push({
+        kind: 'flow_chart',
+        title: textOf(s.flowTitle),
+        instruction,
+        word_limit: limitOf(full),
+        body: lines.join('\n'),
+        questions: order.map((n) => {
+          const it = items.find((x) => x.id === n)
+          return explain(textQuestion(n, promptFromBody(lines, n, order), it?.answer))
+        }),
+      })
+    } else if (t === 'table') {
+      const order = []
+      const cell = (c) =>
+        String(c ?? '')
+          .split(/<br\s*\/?>/i)
+          .map((x) =>
+            line(
+              textOf(x.replace(/\{\{(\d+)\}\}/g, (m, n) => {
+                order.push(Number(n))
+                return ' [[ ]] '
+              }))
+            ).replace(/^•\s*/, '')
+          )
+          .filter(Boolean)
+          .join(' / ')
+          .replace(/\|/g, '/')
+      const row = (cells) => `| ${cells.join(' | ')} |`
+      const lines = (s.rows || []).map((r) => row((r || []).map(cell)))
+      if (s.headers?.length) lines.unshift(row(s.headers.map(cell)), `|${s.headers.map(() => '---').join('|')}|`)
+      const prompts = lines.map((l) => l.replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, ': '))
+      groups.push({
+        kind: 'table_completion',
+        title: textOf(s.tableTitle),
+        instruction,
+        word_limit: limitOf(full),
+        body: lines.join('\n'),
+        questions: order.map((n) => {
+          const it = items.find((x) => x.id === n)
+          return explain(textQuestion(n, promptFromBody(prompts, n, order), it?.answer))
+        }),
       })
     } else {
       warnings.push(`Passage ${pi + 1}: a question type ("${t}") is not supported yet.`)
@@ -673,9 +750,9 @@ function groupB(el, key, pairs, doc, warnings, partNo) {
   }
 
   // Letter grid (matching, map or diagram labelling).
-  const grid = root.querySelector('table.matchgrid')
+  const grid = [...root.querySelectorAll('table.matchgrid')].find((t) => t.querySelector('td.letter'))
   if (grid) {
-    const image = root.querySelector('.diagram-img')?.getAttribute('src') || ''
+    const image = root.querySelector('.diagram-img, .map-fig img')?.getAttribute('src') || ''
     const orows = [...root.querySelectorAll('.optbox .orow')].map((r) => clean(`${clean(r.querySelector('strong')?.textContent)} ${clean(r.textContent).replace(/^[A-Z]\s*/, '')}`))
     const letters = [...grid.querySelectorAll('thead th')].map((t) => clean(t.textContent)).filter((t) => /^[A-Z]$/.test(t))
     const choices = orows.length ? orows : letters
@@ -698,7 +775,7 @@ function groupB(el, key, pairs, doc, warnings, partNo) {
   // Gaps.
   if (root.querySelector('input.gap, input[data-q]')) {
     const wrap = root.querySelector('.notes') || root
-    const g = gapGroup({ root: wrap, instruction, full, title, image: root.querySelector('.diagram-img')?.getAttribute('src') || '', answerOf: keyOf, choices: null, doc })
+    const g = gapGroup({ root: wrap, instruction, full, title, image: root.querySelector('.diagram-img, .map-fig img')?.getAttribute('src') || '', answerOf: keyOf, choices: null, doc })
     return g
   }
   warnings.push(`Part ${partNo}: "${h2}" has no questions the site can read.`)

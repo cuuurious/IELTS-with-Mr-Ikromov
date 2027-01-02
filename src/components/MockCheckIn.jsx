@@ -115,7 +115,8 @@ export default function MockCheckIn({ selfId, checkedInSet, onCheckedInSetChange
     if (requestsError) console.error('Failed to load mock access requests:', requestsError)
     if (codesError) console.error('Failed to load access codes:', codesError)
 
-    setFullMockSets(setRows || [])
+    // Number order (1, 2 … 20). Text order would put Mock 10 before Mock 2.
+    setFullMockSets([...(setRows || [])].sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'en', { numeric: true })))
     setMyRequests(requestRows || [])
     setMyUnusedCodes(codeRows || [])
     setAvailableLoading(false)
