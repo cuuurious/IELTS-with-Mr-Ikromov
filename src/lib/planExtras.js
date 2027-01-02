@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { readLedger } from './ikrocoin'
 
 /*
  * Extra items for "Today's plan" (2026-11-05): the speaking warm-up if
@@ -15,7 +16,7 @@ export function usePlanExtras(studentId) {
     let cancelled = false
     Promise.all([
       supabase.from('coin_settings').select('speaking_warmup').eq('id', 1).maybeSingle(),
-      supabase.from('coin_ledger').select('id').eq('user_id', studentId).eq('ref_type', 'warmup').eq('ref_key', today()).limit(1),
+      readLedger('id', (q) => q.eq('user_id', studentId).eq('ref_type', 'warmup').eq('ref_key', today()).limit(1)),
       supabase.from('mistake_pages').select('wrong').eq('user_id', studentId),
       supabase.from('grammar_cards').select('id', { count: 'exact', head: true }).eq('user_id', studentId).lte('due_at', new Date().toISOString()),
     ]).then(([s, led, nb, gc]) => {

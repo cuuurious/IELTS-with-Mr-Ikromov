@@ -1,41 +1,71 @@
+import { useEffect, useRef } from 'react'
+import { COIN } from '../../lib/ikrocoin'
+
 /*
- * Coins (2026-11-02): the coin picture, the amount chip and YouTube
- * helpers shared by the student Courses page and the teacher admin.
+ * IkroCoin (2027-01-02): the coin pictures, the amount chip and YouTube
+ * helpers shared by the student Coins page and the teacher admin.
+ * Pictures live in public/coins. The face is unreadable below about
+ * 40px, so small places use CoinIcon (crown only).
  */
 export function CoinIcon({ className = 'h-5 w-5' }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <circle cx="12" cy="12" r="10" fill="#e6a33a" />
-      <circle cx="12" cy="12" r="7.2" fill="none" stroke="#fff3d6" strokeWidth="1.6" />
-      <path d="M9.2 9.2h5.6M12 9.2v6.2M9.6 15.4h4.8" stroke="#7a4a00" strokeWidth="1.9" strokeLinecap="round" />
-    </svg>
-  )
+  return <img src={COIN.small} alt="" aria-hidden="true" className={`inline-block shrink-0 ${className}`} />
 }
 
 export function CoinAmount({ value, className = '' }) {
   return (
     <span className={`inline-flex items-center gap-1 font-extrabold tabular-nums ${className}`}>
-      <CoinIcon className="h-[1.1em] w-[1.1em]" />
+      <CoinIcon className="h-[1.15em] w-[1.15em]" />
       {value}
     </span>
   )
 }
 
-export function CoinStackArt({ className = '' }) {
+const LAYERS = 10
+const FACE = { position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: '50%' }
+
+/** The two-sided coin, turning slowly. A tap gives it a quick spin. Still when the device asks for less motion. */
+export function CoinSpin({ size = 140, className = '' }) {
+  const body = useRef(null)
+  const anim = useRef(null)
+  const timers = useRef([])
+  const thick = size * 0.06
+
+  useEffect(() => {
+    const el = body.current
+    if (!el?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    // Rests on each face and turns quickly between them, so the face is seen most of the time.
+    const at = (deg, offset) => ({ transform: `rotateX(-7deg) rotateY(${deg}deg)`, offset, easing: 'ease-in-out' })
+    const a = el.animate([at(-16, 0), at(16, 0.38), at(164, 0.5), at(196, 0.88), at(344, 1)], { duration: 9000, iterations: Infinity })
+    anim.current = a
+    return () => {
+      timers.current.forEach(clearTimeout)
+      a.cancel()
+    }
+  }, [])
+
+  const spin = () => {
+    const a = anim.current
+    if (!a) return
+    timers.current.forEach(clearTimeout)
+    timers.current = [12, 9, 6, 4, 2.5, 1.5, 1].map((rate, i) => setTimeout(() => a.updatePlaybackRate(rate), i * 220))
+  }
+
   return (
-    <svg viewBox="0 0 160 120" className={className} aria-hidden="true">
-      <ellipse cx="80" cy="104" rx="62" ry="10" fill="#000" opacity="0.08" />
-      {[0, 1, 2, 3].map((i) => (
-        <g key={i} transform={`translate(${30 + (i % 2) * 6} ${78 - i * 13})`}>
-          <ellipse cx="22" cy="10" rx="22" ry="8" fill="#c98316" />
-          <rect x="0" y="2" width="44" height="8" fill="#c98316" />
-          <ellipse cx="22" cy="2" rx="22" ry="8" fill="#e6a33a" />
-        </g>
-      ))}
-      <circle cx="112" cy="58" r="30" fill="#e6a33a" />
-      <circle cx="112" cy="58" r="22" fill="none" stroke="#fff3d6" strokeWidth="3" />
-      <path d="M103 49h18M112 49v19M104 68h16" stroke="#7a4a00" strokeWidth="5" strokeLinecap="round" />
-    </svg>
+    <button
+      type="button"
+      onClick={spin}
+      aria-label="Spin the IkroCoin"
+      className={`rounded-full border-0 bg-transparent p-0 ${className}`}
+      style={{ width: size, height: size, perspective: size * 4 }}
+    >
+      <span ref={body} style={{ display: 'block', position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d', transform: 'rotateX(-7deg) rotateY(-16deg)' }}>
+        {Array.from({ length: LAYERS }, (_, i) => (
+          <span key={i} style={{ ...FACE, background: 'repeating-conic-gradient(#8f5503 0 1.5deg, #f6bb38 1.5deg 3deg)', transform: `translateZ(${(i / (LAYERS - 1) - 0.5) * thick}px)` }} />
+        ))}
+        <img src={COIN.front} alt="" draggable="false" style={{ ...FACE, backfaceVisibility: 'hidden', transform: `translateZ(${thick / 2 + 0.6}px)` }} />
+        <img src={COIN.back} alt="" draggable="false" style={{ ...FACE, backfaceVisibility: 'hidden', transform: `rotateY(180deg) translateZ(${thick / 2 + 0.6}px)` }} />
+      </span>
+    </button>
   )
 }
 

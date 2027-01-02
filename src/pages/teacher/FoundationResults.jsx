@@ -6,6 +6,7 @@ import {
 } from '../../lib/fcourse'
 import { groupColour } from '../../lib/groupLook'
 import AcceptAnswers from '../../components/foundation/AcceptAnswers'
+import ReopenWriting, { canReopen } from '../../components/foundation/ReopenWriting'
 import { deckViewerUrl, DeckViewer } from '../../components/teacher/LessonDecks'
 import { openClassDeck } from '../../lib/classDeck'
 import FoundationGroups, { slotText, fmtEnd } from './FoundationGroups'
@@ -267,7 +268,9 @@ function Attempts({ row, lesson, kind, part, onClose }) {
         </ul>
         {msg && <p className="mt-3 text-sm font-extrabold">{msg}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={unlock} title="The student can do this part again. It is practice only: no new points." className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Unlock a retake</button>
+          {canReopen(kind, part)
+            ? <ReopenWriting studentId={row.student_id} lesson={lesson} part={part} />
+            : <button type="button" onClick={unlock} title="The student can do this part again. It is practice only: no new points." className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-onsaffron">Unlock a retake</button>}
           <button type="button" onClick={onClose} className="focus-ring h-11 rounded-[14px] border border-line px-4 text-sm font-extrabold">Close</button>
         </div>
       </div>
@@ -361,6 +364,7 @@ function TaskOne({ studentId, lesson }) {
               </p>
               {res?.f?.length > 0 && <p className="text-mist">Word-card pieces used: {res.f.join(', ')}</p>}
               <p className="mt-1.5 max-h-72 overflow-auto whitespace-pre-wrap rounded-[14px] border border-line p-3 leading-relaxed">{w1.text || '(empty)'}</p>
+              {w1.t0 && <div className="mt-2"><ReopenWriting studentId={studentId} lesson={lesson} part="t1" /></div>}
             </>
           )}
         </div>
@@ -497,7 +501,7 @@ function StudentDetail({ s, onClose, onRemoved, onChanged }) {
             ))}
           </div>
         )}
-        <p className="mt-3 text-[12px] font-semibold text-mist">Each result is the student's best try. Click a part to see every try, send work the AI could not mark again, or unlock a retake.</p>
+        <p className="mt-3 text-[12px] font-semibold text-mist">Each result is the student's best try. Click a part to see every try, send work the AI could not mark again, reopen a writing, or unlock a retake.</p>
         <TaskOne studentId={s.student_id} lesson={lesson} />
       </div>
       {open && <Attempts row={s} lesson={lesson} kind={open.k} part={open.p} onClose={() => { setOpen(null); load() }} />}

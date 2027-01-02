@@ -49,9 +49,8 @@ const ClassScreen = lazyWithReload(() => import('./ClassScreen'))
 function IconCoins({ className }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="9" cy="9" r="6" />
-      <path d="M15.5 9.4A6 6 0 1 1 9.4 15.5" />
-      <path d="M7.5 7h3M9 7v4.5M7.5 11.5h3" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M7.6 9.3l2.3 2.1L12 7.6l2.1 3.8 2.3-2.1-.9 5.9h-7z" />
     </svg>
   )
 }
@@ -288,7 +287,7 @@ export default function TeacherDashboard() {
         // New people's level test on /entry, no account (2026-11-11).
         { key: 'entry-tests', label: 'Entry tests', icon: IconStudents, subtitle: 'The level test new people take on /entry without an account: today’s code, results and who to call.' },
         { key: 'leaderboards', label: 'Leaderboards', icon: IconLeaderboard, subtitle: 'Ranked by homework handed in, then by completion rate.' },
-        { key: 'coins', label: 'Coins and rewards', icon: IconCoins, subtitle: 'The rewards shop, video courses students unlock with coins, and what coins are worth.' },
+        { key: 'coins', label: 'IkroCoins and rewards', icon: IconCoins, subtitle: 'The rewards shop, video courses students unlock with IkroCoins, and what IkroCoins are worth.' },
         { key: 'ai-grading', label: 'AI grading', icon: IconAI },
         {
           key: 'approvals',

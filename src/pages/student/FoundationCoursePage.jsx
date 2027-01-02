@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import FoundationPlayer from '../../components/foundation/FoundationPlayer'
 import FoundationProgress from './FoundationProgress'
-import { PARTS_OF, TOTAL_PARTS, buddyGet, fmtWhen, lessonChip, loadPath, myPref, partsDone, reqParts, setBuddy, setLastSeen } from '../../lib/fcourse'
+import { PARTS_OF, TOTAL_PARTS, fmtWhen, lessonChip, loadPath, myPref, partsDone, reqParts, setBuddy, setLastSeen } from '../../lib/fcourse'
 import LessonMap, { mapState, todayOf } from '../../components/foundation/LessonMap'
 import ChooseBuddy from '../../components/foundation/ChooseBuddy'
 import LessonScores from '../../components/foundation/LessonScores'
 import LessonWindow from '../../components/foundation/LessonWindow'
 import BuddyCorner from '../../components/foundation/BuddyCorner'
-import BuddyFigure from '../../components/foundation/BuddyFigure'
+import PetPic from '../../components/pets/PetPic'
 import FoundationRanking from '../../components/foundation/FoundationRanking'
 import { buddyOf } from '../../components/foundation/Buddies'
 import BackButton from '../../components/BackButton'
@@ -59,8 +59,6 @@ export default function FoundationCoursePage({ user, profile }) {
   const [scores, setScores] = useState(null) // lesson number for the score page
   const [winLesson, setWinLesson] = useState(() => { try { const v = Number(sessionStorage.getItem('fcourse_open_lesson')); sessionStorage.removeItem('fcourse_open_lesson'); return v || null } catch { return null } }) // lesson shown in the pop-up window; the to-do list on Home opens it straight away
   const [corner, setCorner] = useState(() => { try { const v = sessionStorage.getItem('fcourse_open_corner') === '1'; sessionStorage.removeItem('fcourse_open_corner'); return v } catch { return false } }) // Luna's / Rex's corner (Command 8c)
-  const [look, setLook] = useState(null) // buddy state from migration_174 (fed, clothes); null = plain drawing
-  useEffect(() => { if (pref?.buddy && !corner) buddyGet().then(setLook, () => setLook(null)) }, [pref?.buddy, corner])
 
   const reload = useCallback(async () => {
     try {
@@ -128,7 +126,7 @@ export default function FoundationCoursePage({ user, profile }) {
           </div>
           {/* 30 Dec (Jasur): the buddy greets the student at the top, not only on the map. Tap it for the market. */}
           <button type="button" onClick={() => setCorner(true)} aria-label={`${B.name}'s market`} className="focus-ring order-first -mb-2 h-[120px] w-[120px] shrink-0 self-center rounded-[20px] transition hover:-translate-y-0.5 sm:order-none sm:mb-0 sm:h-[150px] sm:w-[150px]">
-            {look ? <BuddyFigure id="hero" pet={pref.buddy} fed={look.fed} worn={look.worn} shine={look.shine} className="h-full w-full" /> : B.Draw ? <B.Draw /> : null}
+            <PetPic pet={pref.buddy} className="h-full w-full" />
           </button>
           <div className="flex gap-2 sm:self-start">
             <div className="rounded-[16px] bg-[#0b2a6b]/45 px-4 py-2.5"><b className="block font-brand text-[22px] font-semibold leading-tight">{finishedInCourse} / {37 - join}</b><span className="text-[12px] font-bold text-white/85">lessons finished</span></div>
@@ -162,7 +160,7 @@ export default function FoundationCoursePage({ user, profile }) {
           {!path && !error && <p className="text-sm font-semibold text-mist">Loading…</p>}
           {path && path.length === 0 && <p className="rounded-[20px] border border-line p-5 text-sm font-semibold">Your Foundation course has not started yet. Your teacher will open it when your group begins.</p>}
           {path && path.length > 0 && join > 1 && <p className="rounded-[14px] bg-listening-tint px-4 py-3 text-sm font-extrabold text-listening">You joined at Lesson {join}. Lessons 1 to {join - 1} are bonus lessons: do them any time for extra stars. Nothing is late.</p>}
-          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} petName={pref.pet_name} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} look={look} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
+          {path && path.length > 0 && <LessonMap path={path} buddy={pref.buddy} petName={pref.pet_name} selected={sel || mapToday} onSelect={(n) => { setSel(n); setWinLesson(n) }} lastSeen={pref.last_seen_lesson} onSeen={(n) => setLastSeen(n).catch(() => {})} />}
         </div>
       ) : (
         <div>

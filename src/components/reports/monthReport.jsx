@@ -74,7 +74,7 @@ export function MonthReportCard({ r }) {
         <Tile label="Lessons" value={s.marked ? `${s.came}/${s.marked}` : '—'} sub={!s.marked ? 'not marked yet' : s.came === s.marked ? 'came to every lesson' : [s.absent ? `${s.absent} missed` : null, s.excused ? `${s.excused} excused` : null].filter(Boolean).join(' · ') || `${s.marked - s.came} not attended`} tone={pctTone(s.attendancePct)} />
         <Tile label="Homework" value={s.hwAssigned ? `${s.hwDone}/${s.hwAssigned}` : '—'} sub={s.hwAssigned ? [s.hwLate ? `${s.hwLate} late` : null, s.hwMissed ? `${s.hwMissed} not done` : null].filter(Boolean).join(' · ') || 'all on time' : 'none set'} tone={pctTone(s.hwPct)} />
         <Tile label="Average score" value={s.avgPct != null ? `${s.avgPct}%` : '—'} sub={s.tasks ? `${s.tasks} tasks marked` : 'no tasks yet'} tone={pctTone(s.avgPct)} />
-        <Tile label="Coins earned" value={s.coins} sub={s.marathon ? `${s.marathon} days of word practice` : 'for homework on time'} tone="text-amber" />
+        <Tile label="IkroCoins earned" value={s.coins} sub={s.marathon ? `${s.marathon} days of word practice` : 'for homework on time'} tone="text-amber" />
       </div>
       {mocks.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-panel-2/60 px-4 py-3">

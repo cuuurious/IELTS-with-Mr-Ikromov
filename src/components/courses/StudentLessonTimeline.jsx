@@ -166,7 +166,7 @@ export default function StudentLessonTimeline({ groupId, homeworks, stateById, r
       {recap.length > 0 && (
         <section className="rounded-[20px] border border-line bg-[color-mix(in_srgb,var(--color-saffron)_10%,var(--color-panel))] p-4">
           <p className="font-brand text-[16px] font-semibold text-paper">Recommended for you this week</p>
-          <p className="text-[12px] font-bold text-mist">From your marks. Doing a task again can earn a few coins.</p>
+          <p className="text-[12px] font-bold text-mist">From your marks. Doing a task again can earn a few IkroCoins.</p>
           <ul className="mt-3 flex flex-col gap-2">
             {recap.map((r, i) => (
               <li key={`${r.kind}-${r.task_id || r.lesson_number}-${i}`} className="flex flex-wrap items-center gap-3 rounded-[14px] bg-panel px-3 py-2">

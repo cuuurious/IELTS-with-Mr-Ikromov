@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { formatBand } from '../lib/ieltsBands'
 import { SkillIcon } from './SkillArt'
+import { withCoinName } from '../lib/coinName'
 
 /*
  * MOCK LIBRARY (2026-10-06) — replaces the plain "Available mocks" list
@@ -175,12 +176,12 @@ export default function MockLibrary({
 
       {coins && coins.price > 0 && (
         <p className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <span className="font-semibold">A request costs {coins.price} coins</span>
-          <span>· you have {coins.balance}. Coins come back if it isn't approved.</span>
+          <span className="font-semibold">A request costs {coins.price} IkroCoins</span>
+          <span>· you have {coins.balance}. IkroCoins come back if it isn't approved.</span>
         </p>
       )}
 
-      {requestError && <p className="mt-3 text-sm text-red-600">{requestError}</p>}
+      {requestError && <p className="mt-3 text-sm text-red-600">{withCoinName(requestError)}</p>}
 
       {loading || !details ? (
         <p className="mt-5 text-sm text-slate-400">Loading mocks…</p>
@@ -273,7 +274,7 @@ export default function MockLibrary({
                         type="button"
                         onClick={() => onRequest(set.id)}
                         disabled={requestingSetId === set.id || (coins && coins.price > 0 && coins.balance < coins.price)}
-                        title={coins && coins.price > 0 && coins.balance < coins.price ? `You need ${coins.price - coins.balance} more coins` : ''}
+                        title={coins && coins.price > 0 && coins.balance < coins.price ? `You need ${coins.price - coins.balance} more IkroCoins` : ''}
                         className="rounded-xl border border-slate-900 px-4 py-2 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {requestingSetId === set.id
@@ -283,7 +284,7 @@ export default function MockLibrary({
                             : finished
                               ? 'Request a retake'
                               : 'Request access'}
-                        {coins && coins.price > 0 && requestingSetId !== set.id ? ` · ${coins.price} coins` : ''}
+                        {coins && coins.price > 0 && requestingSetId !== set.id ? ` · ${coins.price} IkroCoins` : ''}
                       </button>
                     </>
                   )}

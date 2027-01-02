@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { CoinAmount, CoinIcon } from './Coin'
+import { withCoinName } from '../../lib/coinName'
 
 /*
  * REWARDS SHOP — student side (2026-11-05, migration_102).
@@ -14,8 +15,8 @@ import { CoinAmount, CoinIcon } from './Coin'
 const STATUS = {
   waiting: { label: 'Waiting — Mr Ikromov will hand it over', cls: 'bg-[color-mix(in_srgb,var(--color-saffron)_20%,var(--color-panel))] text-amber' },
   given: { label: 'Handed over ✓', cls: 'bg-reading-tint text-reading' },
-  declined: { label: 'Declined — coins back', cls: 'bg-urgent-tint text-coral' },
-  cancelled: { label: 'Cancelled — coins back', cls: 'bg-panel-2 text-mist' },
+  declined: { label: 'Declined — IkroCoins back', cls: 'bg-urgent-tint text-coral' },
+  cancelled: { label: 'Cancelled — IkroCoins back', cls: 'bg-panel-2 text-mist' },
 }
 
 export function ItemPhoto({ src, title, className = 'h-44' }) {
@@ -84,7 +85,7 @@ export default function RewardsShop({ studentId, balance, onBalance }) {
     const { data, error: e } = await supabase.rpc('shop_order', { p_item: confirm.id })
     setBusy(false)
     if (e) {
-      setError(e.message)
+      setError(withCoinName(e.message))
       return
     }
     onBalance?.(data)
@@ -94,10 +95,10 @@ export default function RewardsShop({ studentId, balance, onBalance }) {
   }
 
   const cancel = async (o) => {
-    if (!window.confirm(`Cancel your order for “${o.item_title}”? Your ${o.price} coins come back.`)) return
+    if (!window.confirm(`Cancel your order for “${o.item_title}”? Your ${o.price} IkroCoins come back.`)) return
     const { data, error: e } = await supabase.rpc('shop_cancel', { p_order: o.id })
     if (e) {
-      setError(e.message)
+      setError(withCoinName(e.message))
       return
     }
     onBalance?.(data)
@@ -110,7 +111,7 @@ export default function RewardsShop({ studentId, balance, onBalance }) {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="font-brand text-[18px] font-semibold text-paper">Rewards shop</h2>
-        <p className="text-[13px] font-semibold text-mist">Swap your coins for real things. Mr Ikromov hands them over in class.{wishes ? ' Tap ☆ on what you’re saving for.' : ''}</p>
+        <p className="text-[13px] font-semibold text-mist">Swap your IkroCoins for real things. Mr Ikromov hands them over in class.{wishes ? ' Tap ☆ on what you’re saving for.' : ''}</p>
       </div>
 
       {done && (
@@ -158,7 +159,7 @@ export default function RewardsShop({ studentId, balance, onBalance }) {
                   <div className="mt-auto flex flex-col gap-2 pt-1">
                     <CoinAmount value={it.price} className="text-[17px] text-amber" />
                     {short && !sold && (
-                      <div className="h-1.5 overflow-hidden rounded bg-panel-2" title={`${balance} of ${it.price} coins`}>
+                      <div className="h-1.5 overflow-hidden rounded bg-panel-2" title={`${balance} of ${it.price} IkroCoins`}>
                         <div className="h-full rounded bg-saffron" style={{ width: `${pct}%` }} />
                       </div>
                     )}
@@ -214,7 +215,7 @@ export default function RewardsShop({ studentId, balance, onBalance }) {
               <div className="flex flex-col gap-3 p-5">
                 <p className="font-brand text-[19px] font-semibold leading-tight text-paper">{confirm.title}</p>
                 <p className="text-sm font-semibold text-paper-dim">
-                  Use <b className="text-amber">{confirm.price} coins</b>? You’ll have {Math.max(0, (balance ?? 0) - confirm.price)} left. Mr Ikromov hands it over in class; if he can’t, your coins come back.
+                  Use <b className="text-amber">{confirm.price} IkroCoins</b>? You’ll have {Math.max(0, (balance ?? 0) - confirm.price)} left. Mr Ikromov hands it over in class; if he can’t, your IkroCoins come back.
                 </p>
                 {error && <p className="rounded-[12px] bg-urgent-tint px-3 py-2 text-sm font-bold text-coral">{error}</p>}
                 <div className="flex gap-2">
@@ -275,7 +276,7 @@ export function WishGoal({ studentId, onOpen, className = '' }) {
           <div className="h-full rounded bg-saffron" style={{ width: `${pct}%` }} />
         </div>
         <p className="mt-1 text-[12px] font-bold text-mist">
-          {sold ? 'Sold out for now' : left > 0 ? `${balance} of ${item.price} coins · ${left} more to go` : `You have enough coins (${balance})!`}
+          {sold ? 'Sold out for now' : left > 0 ? `${balance} of ${item.price} IkroCoins · ${left} more to go` : `You have enough IkroCoins (${balance})!`}
         </p>
       </div>
       <button type="button" onClick={onOpen} className={`focus-ring h-10 shrink-0 rounded-[12px] px-3.5 text-[13px] font-extrabold ${left === 0 && !sold ? 'bg-saffron text-[#17213a]' : 'bg-panel-2 text-paper'}`}>

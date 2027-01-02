@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Luna, Rex } from './Buddies'
+import PetPic from '../pets/PetPic'
+import { petRoom } from '../pets/pets'
 
 /* FOUNDATION: "Choose your buddy" (29 Dec 2026, Command 8b). Shown once, when the student has no buddy yet. */
 const CARDS = [
-  { k: 'luna', Draw: Luna, title: 'Luna the bunny', text: 'Gentle, quick and always hungry for a crunchy carrot.', tags: ['Loves carrots, fruit and sweets', 'Flower crowns, dresses, wings'] },
-  { k: 'rex', Draw: Rex, title: 'Rex the wolf', text: 'Strong, loyal and ready to train hard with you.', tags: ['Loves meat', 'Caps, sunglasses, football shirt'] },
+  { k: 'luna', title: 'Luna the bunny', text: 'Gentle, quick and always hungry for a crunchy carrot.', tags: ['Loves carrots, fruit and sweets', 'Flower crowns, dresses, wings'] },
+  { k: 'rex', title: 'Rex the wolf', text: 'Strong, loyal and ready to train hard with you.', tags: ['Loves meat', 'Caps, sunglasses, football shirt'] },
 ]
-const STARS = [[10, 12], [80, 14], [30, 26], [92, 40], [58, 8]]
 
 export default function ChooseBuddy({ onChoose }) {
   const [pick, setPick] = useState(null)
@@ -28,10 +28,8 @@ export default function ChooseBuddy({ onChoose }) {
         {CARDS.map((c) => (
           <button key={c.k} type="button" onClick={() => setPick(c.k)} aria-pressed={pick === c.k}
             className={`focus-ring rounded-[28px] bg-panel p-3 text-left shadow-sm transition ${pick === c.k ? 'ring-4 ring-saffron' : 'ring-1 ring-line hover:-translate-y-0.5'}`}>
-            <div className="relative overflow-hidden rounded-[20px]" style={{ background: 'linear-gradient(180deg,#1c1a52,#2f2a7a)' }}>
-              {STARS.map(([x, y], i) => <span key={i} className="absolute h-1.5 w-1.5 rounded-full bg-[#f5e3a1]/80" style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true" />)}
-              <div className="absolute inset-x-[-10%] bottom-[-38%] h-[62%] rounded-[50%] bg-[#5b3fb8]" aria-hidden="true" />
-              <c.Draw className="relative mx-auto block h-[230px] w-auto sm:h-[300px]" />
+            <div className="relative overflow-hidden rounded-[20px]" style={{ background: `url(${petRoom(c.k)}) 50% 100% / cover` }}>
+              <PetPic pet={c.k} outfit="plain" className="relative mx-auto block h-[230px] w-auto sm:h-[300px]" />
             </div>
             <div className="px-2 pb-2 pt-3">
               <p className="font-brand text-[20px] font-semibold">{c.title}</p>

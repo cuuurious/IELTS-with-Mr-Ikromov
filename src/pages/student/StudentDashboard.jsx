@@ -22,6 +22,8 @@ import Layout, {
 import LoadingScreen from '../../components/LoadingScreen'
 import HomeworkCard from './HomeworkCard'
 import StudentHome from './StudentHome'
+import PetDance from '../../components/pets/PetDance'
+import { petDance } from '../../components/pets/pets'
 import NotificationSetupGate from '../../components/NotificationSetupGate'
 import { useSessionState, writeSession } from '../../lib/sessionState'
 import { homeworkState } from '../../lib/skills'
@@ -66,9 +68,8 @@ function IconBooks({ className }) {
 function IconCoins({ className }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="9" cy="9" r="6" />
-      <path d="M15.5 9.4A6 6 0 1 1 9.4 15.5" />
-      <path d="M7.5 7h3M9 7v4.5M7.5 11.5h3" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M7.6 9.3l2.3 2.1L12 7.6l2.1 3.8 2.3-2.1-.9 5.9h-7z" />
     </svg>
   )
 }
@@ -725,7 +726,7 @@ const messageId = linkParts[2] || null
         items: [
           // Word lists left the menu on 30 Dec 2026 (Jasur), for teachers and students alike.
           { key: 'leaderboard', label: 'Leaderboard', icon: IconLeaderboard },
-          { key: 'courses', label: 'Coins & rewards', icon: IconCoins },
+          { key: 'courses', label: 'IkroCoins & rewards', icon: IconCoins },
         ],
       },
       {
@@ -748,6 +749,9 @@ const messageId = linkParts[2] || null
       if (!submission?.homework_id) {
         return
       }
+
+      // 2 Jan 2027: the student's pet dances when homework is handed in
+      if (submission.status === 'done' && submissions[submission.homework_id]?.status !== 'done') petDance('Homework sent. Great job!')
 
       setSubmissions(
         (previous) => ({
@@ -1190,6 +1194,7 @@ const messageId = linkParts[2] || null
       </div>
       </Suspense>
     </Layout>
+    <PetDance />
     </>
   )
 }

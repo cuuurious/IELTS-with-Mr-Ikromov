@@ -168,7 +168,7 @@ export default function ReviewQueue() {
                 <Block title="Open, not taken yet">
                   {openMocks.map((m) => (
                     <li key={m.id} className="rounded-[16px] border border-line bg-panel p-3 text-[13px] font-bold text-paper">
-                      {nameOf(m.profiles)} <span className="font-semibold text-mist">· {m.source === 'coins' ? 'bought with coins' : 'unlocked by you'}</span>
+                      {nameOf(m.profiles)} <span className="font-semibold text-mist">· {m.source === 'coins' ? 'bought with IkroCoins' : 'unlocked by you'}</span>
                     </li>
                   ))}
                 </Block>

@@ -4,7 +4,9 @@ import { myPref } from '../../lib/fcourse'
 import { markOpened } from '../../lib/practiceBank'
 import { qtypeLabel } from '../../lib/questionTypes'
 import { buddyOf } from '../foundation/Buddies'
-import BuddyFigure from '../foundation/BuddyFigure'
+import LivingPet from '../pets/LivingPet'
+import PetShop from '../pets/PetShop'
+import { petRoom, useClothes } from '../pets/pets'
 import BankPicker from './BankPicker'
 import BankPlayer from '../practice/BankPlayer'
 import { CoinAmount } from '../coins/Coin'
@@ -15,6 +17,7 @@ import { CoinAmount } from '../coins/Coin'
  * wears a medal when all of them are done. Lessons and homework tick themselves (todo_home, migration_206);
  * students tick only the ones the teacher gave the group. Their own tasks are chosen from the Practice Bank
  * (BankPicker, migration_206b) and tick themselves too; a typed task from before that is still ticked by hand.
+ * 2 Jan 2027: the student's own living pet, Luna or Rex, in its own room; it dances each time a task is finished.
  */
 const SHORT = 5
 const PIC = '/home-buddy'
@@ -66,6 +69,20 @@ function Row({ t, today, onOpen, onTick, onDelete }) {
   )
 }
 
+/** True when a task is finished now that was not finished when this student last saw the list today. */
+function newlyDone(studentId, d) {
+  const all = [...(d?.must || []), ...(d?.own || []), ...(d?.week || [])]
+  const keys = all.filter((t) => t.done).map((t) => t.key)
+  const slot = `todo_done_${studentId}`
+  try {
+    const old = JSON.parse(localStorage.getItem(slot) || 'null')
+    localStorage.setItem(slot, JSON.stringify({ day: d?.today, keys }))
+    return !!old && old.day === d?.today && keys.some((k) => !old.keys.includes(k))
+  } catch {
+    return false
+  }
+}
+
 function says(must, today) {
   const open = must.filter((t) => !t.done)
   if (!must.length) return 'Nothing you must do right now. Shall we do something extra?'
@@ -84,7 +101,11 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
   const [pref, setPref] = useState({})
   const [play, setPlay] = useState(null)
   const [picking, setPicking] = useState(false)
+  const [shop, setShop] = useState(false)
+  const closeShop = useCallback(() => setShop(false), [])
+  const clothes = useClothes() // null until migration_209 has run
   const [won, setWon] = useState(false)
+  const [dance, setDance] = useState(0) // goes up by one when a task is finished
   const turn = useRef(0) // only the newest answer counts
 
   const load = useCallback(async () => {
@@ -94,12 +115,13 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
       if (mine !== turn.current) return
       setList(d)
       if (d?.reward?.new) setWon(true)
+      if (newlyDone(studentId, d)) setDance((n) => n + 1)
       setState('ready')
     } catch (e) {
       if (mine !== turn.current) return
       setState((s) => (e.missing ? 'missing' : s === 'ready' ? s : 'error'))
     }
-  }, [])
+  }, [studentId])
   useEffect(() => {
     if (!studentId) return undefined
     load()
@@ -183,16 +205,14 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
   const PARTS = [['must', 'Must do'], ['own', 'My own tasks'], ['week', 'This week, if you have time']]
   return (
     <section aria-labelledby="todo-h" className="grid overflow-hidden rounded-[28px] border border-line bg-panel lg:grid-cols-[320px_minmax(0,1fr)]">
-      <div className="relative h-[200px] bg-[#f3dfd5] bg-cover bg-[position:50%_82%] lg:h-auto lg:min-h-[420px] lg:bg-[length:auto_112%] lg:bg-[position:46%_100%]" style={{ backgroundImage: `url(${PIC}/room.webp)` }}>
+      <div className={`relative h-[200px] ${isRex ? 'bg-[#6b452b]' : 'bg-[#f3dfd5]'} bg-cover bg-[position:50%_82%] lg:h-auto lg:min-h-[420px] lg:bg-[length:auto_112%] lg:bg-[position:46%_100%]`} style={{ backgroundImage: `url(${petRoom(pref.buddy)})` }}>
         <p className="absolute left-4 right-[190px] top-5 rounded-[20px] bg-[#ffffff] px-4 py-2.5 text-[15px] font-bold leading-snug text-[#4a2b3c] lg:right-4 lg:top-4" aria-live="polite">
           {says(must, today)}
           <span aria-hidden="true" className="absolute -right-2 bottom-5 h-0 w-0 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#ffffff] lg:-bottom-2 lg:left-1/2 lg:right-auto lg:border-x-[9px] lg:border-b-0 lg:border-t-[9px] lg:border-x-transparent lg:border-t-[#ffffff]" />
         </p>
-        {isRex ? (
-          <BuddyFigure id="todo" pet="rex" fed={finished ? 90 : 60} worn={finished ? { chest: 'starmedal' } : {}} label={`${B.name} the wolf`} className="absolute bottom-0 right-1 h-[172px] w-[172px] lg:bottom-3 lg:left-1/2 lg:right-auto lg:h-[250px] lg:w-[250px] lg:-translate-x-1/2" />
-        ) : (
-          <img src={`${PIC}/luna-${finished ? 'proud' : 'read'}.webp`} alt={`${B.name} the bunny ${finished ? 'wearing a medal' : 'reading a book'}`} className="absolute -bottom-1 -right-3 h-[195px] w-[195px] object-contain drop-shadow-[0_8px_6px_rgba(90,47,42,.25)] lg:bottom-1 lg:left-1/2 lg:right-auto lg:h-[310px] lg:w-[310px] lg:max-w-none lg:-translate-x-1/2" />
-        )}
+        <LivingPet pet={pref.buddy} pose={finished ? 'medal' : 'read'} dance={dance} label={`${B.name} the ${B.animal} ${finished ? 'wearing a medal' : 'reading a book'}`}
+          className="pointer-events-none absolute bottom-0 right-0 h-[215px] w-[200px] lg:left-1/2 lg:right-auto lg:h-[345px] lg:w-[320px] lg:-translate-x-1/2" />
+        {clothes && <button type="button" onClick={() => setShop(true)} className="focus-ring absolute bottom-4 left-4 h-11 rounded-[14px] bg-[#ffffff] px-4 text-[14px] font-extrabold text-[#4a2b3c] shadow-sm">Clothes</button>}
       </div>
 
       <div className="min-w-0 p-4 sm:px-6 sm:py-5">
@@ -208,8 +228,8 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
         </div>
         {must.length > 0 && (
           <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[14px] text-paper-dim">
-            {list.reward.got ? <>{won ? 'You earned' : 'You earned today’s'} <CoinAmount value={`${list.reward.coins} coins`} />{won ? ' for finishing your list!' : '.'}</>
-              : finished ? 'Every must-do task is done.' : <>Finish every must-do task to earn <CoinAmount value={`${list.reward.coins} coins`} /></>}
+            {list.reward.got ? <>{won ? 'You earned' : 'You earned today’s'} <CoinAmount value={`${list.reward.coins} IkroCoins`} />{won ? ' for finishing your list!' : '.'}</>
+              : finished ? 'Every must-do task is done.' : <>Finish every must-do task to earn <CoinAmount value={`${list.reward.coins} IkroCoins`} /></>}
           </p>
         )}
 
@@ -230,6 +250,7 @@ export default function TodoCard({ studentId, onOpenFoundation, onOpenIntensive,
           {note?.undo && <button type="button" onClick={() => act(() => putBack(note.undo))} className="focus-ring ml-2 rounded-[8px] font-extrabold text-brass">Undo</button>}
         </p>
       </div>
+      {shop && <PetShop pet={pref.buddy} name={B.name} onClose={closeShop} />}
       {picking && <BankPicker today={today} onAdd={add} onClose={() => setPicking(false)} />}
       {play && <BankPlayer item={play} studentId={studentId} onClose={() => { setPlay(null); load() }} />}
     </section>

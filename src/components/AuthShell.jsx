@@ -68,7 +68,7 @@ const PERKS = [
   { tile: '#1f4e8c', icon: ico(<><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>), title: 'Mocks like the real test', text: 'The real computer-test screen, timer and all.' },
   { tile: '#b8641a', icon: ico(<><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></>), title: 'Feedback from examiners', text: 'Writing and Speaking marked, then approved by Mr Ikromov.' },
   { tile: '#13807c', icon: ico(<><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></>), title: 'Practice Bank', text: 'Over a thousand Reading, Listening and Writing pages.' },
-  { tile: '#d9921f', icon: ico(<><circle cx="9" cy="9" r="6" /><path d="M15.1 9.4A6 6 0 1 1 9.4 15.1" /></>), title: 'Coins for hard work', text: 'Homework on time earns coins for mocks and prizes.' },
+  { tile: '#d9921f', icon: ico(<><circle cx="12" cy="12" r="9" /><path d="M7.6 9.3l2.3 2.1L12 7.6l2.1 3.8 2.3-2.1-.9 5.9h-7z" /></>), title: 'IkroCoins for hard work', text: 'Homework on time earns IkroCoins for mocks and prizes.' },
   { tile: '#6a3f99', icon: ico(<><rect x="2" y="5" width="15" height="14" rx="2" /><path d="m17 10 5-3v10l-5-3z" /></>), title: 'Video lessons', text: 'Reading marathons and lessons to watch again.' },
 ]
 

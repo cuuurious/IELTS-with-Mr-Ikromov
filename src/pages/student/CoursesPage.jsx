@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { SkillIcon } from '../../components/SkillArt'
-import { CoinAmount, CoinIcon, CoinStackArt, SKILL_GRADIENT, SKILL_TONES, youtubeId } from '../../components/coins/Coin'
+import { CoinAmount, CoinIcon, CoinSpin, SKILL_GRADIENT, SKILL_TONES, youtubeId } from '../../components/coins/Coin'
 import RewardsShop from '../../components/coins/RewardsShop'
+import EarnPrices from '../../components/coins/EarnPrices'
+import { withCoinName } from '../../lib/coinName'
+import { readLedger } from '../../lib/ikrocoin'
 import SpeakingMockCard from '../../components/speaking/SpeakingMockCard'
 import BackButton from '../../components/BackButton'
 
@@ -33,7 +36,7 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
       supabase.from('coin_settings').select('*').eq('id', 1).maybeSingle(),
       supabase.from('courses').select('id, title, description, skill, price, sort_order, created_at').eq('is_published', true).order('sort_order').order('created_at'),
       supabase.from('course_unlocks').select('course_id').eq('user_id', studentId),
-      supabase.from('coin_ledger').select('id, amount, reason, created_at').eq('user_id', studentId).order('created_at', { ascending: false }).limit(20),
+      readLedger('id, amount, reason, created_at', (q) => q.eq('user_id', studentId).order('created_at', { ascending: false }).limit(20)),
     ])
     setBalance(bal.error ? 0 : bal.data ?? 0)
     if (set.data) setSettings({ ...DEFAULTS, ...set.data })
@@ -56,7 +59,7 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
     const { data, error: e } = await supabase.rpc('buy_course', { p_course_id: course.id })
     setBuying(null)
     if (e) {
-      setError(e.message)
+      setError(withCoinName(e.message))
       return
     }
     setBalance(data)
@@ -81,22 +84,36 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
     <div className="flex flex-col gap-5">
       {/* Balance */}
       <div className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#2456b0,#1a9bb5)] p-5 text-white sm:p-7">
-        <CoinStackArt className="pointer-events-none absolute -bottom-3 right-2 hidden h-36 w-48 sm:block" />
-        <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-white/75">Your coins</p>
-        <p className="mt-1 flex items-center gap-2 font-brand text-[44px] font-semibold leading-none">
-          <CoinIcon className="h-10 w-10" />
-          {balance ?? '—'}
-        </p>
-        <div className="mt-5 grid max-w-4xl gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {earn.map((e) => (
-            <div key={e.l} className="rounded-[16px] bg-white/12 px-4 py-3 backdrop-blur-[2px]" style={{ background: 'rgba(255,255,255,0.13)' }}>
-              <div className="flex items-center gap-1.5 font-brand text-[20px] font-semibold"><CoinIcon className="h-5 w-5" />{e.v}</div>
-              <div className="mt-0.5 text-[13px] font-extrabold">{e.l}</div>
-              <div className="text-[12px] font-semibold text-white/75">{e.sub}</div>
-            </div>
-          ))}
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-bold text-white/85">Your IkroCoins</p>
+            <p className="mt-1 font-brand text-[44px] font-semibold leading-none">{balance ?? '—'}</p>
+          </div>
+          <CoinSpin size={120} className="shrink-0 sm:mr-4" />
         </div>
       </div>
+
+      {/* What work pays: the full list once migration_208 has run, the old short list before it */}
+      <EarnPrices
+        bonuses={[
+          { label: 'Homework on time', flat: settings.homework_on_time },
+          { label: `${settings.streak_length} homeworks in a row on time`, flat: settings.streak_bonus },
+          { label: 'Your group wins the week, everyone in it', flat: settings.top_group_bonus },
+          { label: 'To-do list finished, once a day', flat: 3 },
+          { label: 'Speaking spinner: every topic of one part', flat: 20 },
+        ]}
+        fallback={
+          <div className="grid max-w-4xl gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {earn.map((e) => (
+              <div key={e.l} className="rounded-[16px] border border-line bg-panel px-4 py-3">
+                <div className="flex items-center gap-1.5 font-brand text-[20px] font-semibold text-paper"><CoinIcon className="h-5 w-5" />{e.v}</div>
+                <div className="mt-0.5 text-[13px] font-extrabold text-paper">{e.l}</div>
+                <div className="text-[12px] font-semibold text-mist">{e.sub}</div>
+              </div>
+            ))}
+          </div>
+        }
+      />
 
       {error && <p className="rounded-[14px] bg-urgent-tint px-4 py-3 text-sm font-bold text-coral">{error}</p>}
 
@@ -107,7 +124,7 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
       <SpeakingMockCard studentId={studentId} balance={balance} onBalance={setBalance} />
 
       {/* Spend */}
-      <h2 className="-mb-2 font-brand text-[18px] font-semibold text-paper">Spend your coins</h2>
+      <h2 className="-mb-2 font-brand text-[18px] font-semibold text-paper">Spend your IkroCoins</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-panel p-5">
           <div className="flex items-center gap-3">
@@ -119,9 +136,9 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
               <p className="text-[13px] font-bold text-mist">Listening, Reading, Writing · real-test screen</p>
             </div>
           </div>
-          <p className="text-sm font-semibold leading-6 text-paper-dim">Ask for a full mock. Your coins are held until Mr Ikromov approves; if he declines, they come back.</p>
+          <p className="text-sm font-semibold leading-6 text-paper-dim">Ask for a full mock.{settings.mock_slot_price > 0 ? ' Your IkroCoins are held until Mr Ikromov approves; if he declines, they come back.' : ' Mr Ikromov opens it for you.'}</p>
           <div className="mt-auto flex items-center justify-between gap-2">
-            <CoinAmount value={settings.mock_slot_price} className="text-[18px] text-amber" />
+            {settings.mock_slot_price > 0 ? <CoinAmount value={settings.mock_slot_price} className="text-[18px] text-amber" /> : <span className="font-brand text-[18px] font-semibold text-reading">Free</span>}
             <button type="button" onClick={onOpenMockCenter} className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-[#17213a] hover:brightness-105">
               Request a mock
             </button>
@@ -163,7 +180,7 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
                       type="button"
                       onClick={() => buy(c)}
                       disabled={short || buying === c.id}
-                      title={short ? `You need ${c.price - balance} more coins` : ''}
+                      title={short ? `You need ${c.price - balance} more IkroCoins` : ''}
                       className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {buying === c.id ? 'Unlocking…' : short ? `${c.price - balance} more to go` : 'Unlock'}
@@ -185,9 +202,9 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
 
       {/* History */}
       <div className="rounded-[20px] border border-line bg-panel p-5">
-        <h2 className="mb-3 font-brand text-[18px] font-semibold text-paper">Coin history</h2>
+        <h2 className="mb-3 font-brand text-[18px] font-semibold text-paper">IkroCoin history</h2>
         {history.length === 0 ? (
-          <p className="text-sm font-semibold text-mist">Hand in your next homework on time to earn your first coins.</p>
+          <p className="text-sm font-semibold text-mist">Hand in your next homework on time to earn your first IkroCoins.</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {history.map((h) => (
@@ -195,7 +212,7 @@ export default function CoursesPage({ studentId, onOpenMockCenter }) {
                 <span className={`w-14 shrink-0 text-right font-brand text-[15px] font-semibold ${h.amount > 0 ? 'text-reading' : 'text-coral'}`}>
                   {h.amount > 0 ? `+${h.amount}` : h.amount}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-paper">{h.reason}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-paper">{withCoinName(h.reason)}</span>
                 <span className="shrink-0 text-xs font-bold text-mist">{new Date(h.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
               </li>
             ))}

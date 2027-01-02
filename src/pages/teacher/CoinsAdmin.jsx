@@ -4,6 +4,8 @@ import { SkillIcon } from '../../components/SkillArt'
 import EmptyState from '../../components/EmptyState'
 import { CoinAmount, CoinIcon, SKILL_GRADIENT, youtubeId } from '../../components/coins/Coin'
 import ShopAdmin from '../../components/coins/ShopAdmin'
+import EarnPrices from '../../components/coins/EarnPrices'
+import { loadPrices } from '../../lib/ikrocoin'
 
 /*
  * COINS & COURSES — teacher side (2026-11-02).
@@ -23,8 +25,8 @@ export default function CoinsAdmin() {
         {[
           ['shop', 'Rewards shop'],
           ['courses', 'Courses'],
-          ['prices', 'Coins & prices'],
-          ['students', 'Student coins'],
+          ['prices', 'IkroCoins & prices'],
+          ['students', 'Student IkroCoins'],
         ].map(([k, l]) => (
           <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k}
             className={`focus-ring h-10 shrink-0 rounded-[12px] px-4 text-sm font-extrabold transition ${tab === k ? 'bg-brass text-onbrass' : 'text-paper-dim hover:text-paper'}`}>
@@ -74,14 +76,14 @@ function CoursesTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-paper-dim">Students unlock a course with coins and watch it inside the site.</p>
+        <p className="text-sm font-semibold text-paper-dim">Students unlock a course with IkroCoins and watch it inside the site.</p>
         <button type="button" onClick={() => setEditing('new')} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105">
           + New course
         </button>
       </div>
       {error && <p className="text-sm font-bold text-coral">{error}</p>}
       {courses.length === 0 ? (
-        <EmptyState icon="check" title="No courses yet" text="Make your first video course: paste unlisted YouTube links, set a coin price, publish." />
+        <EmptyState icon="check" title="No courses yet" text="Make your first video course: paste unlisted YouTube links, set an IkroCoin price, publish." />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {courses.map((c) => (
@@ -95,7 +97,7 @@ function CoursesTab() {
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-[12px] bg-panel-2/70 py-2"><div className="font-brand text-[18px] font-semibold text-paper">{stats[c.id]?.lessons || 0}</div><div className="text-[11px] font-extrabold text-mist">lessons</div></div>
                   <div className="rounded-[12px] bg-panel-2/70 py-2"><div className="font-brand text-[18px] font-semibold text-paper">{stats[c.id]?.students || 0}</div><div className="text-[11px] font-extrabold text-mist">students</div></div>
-                  <div className="rounded-[12px] bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] py-2"><div className="font-brand text-[18px] font-semibold text-amber">{c.price}</div><div className="text-[11px] font-extrabold text-mist">coins</div></div>
+                  <div className="rounded-[12px] bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] py-2"><div className="font-brand text-[18px] font-semibold text-amber">{c.price}</div><div className="text-[11px] font-extrabold text-mist">IkroCoins</div></div>
                 </div>
                 <div className="mt-auto flex gap-2">
                   <button type="button" onClick={() => togglePublish(c)}
@@ -216,13 +218,13 @@ function CourseEditor({ course, onDone }) {
             <CoinIcon className="h-6 w-6" />
             <span className="text-sm font-extrabold text-paper">Price</span>
             <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="focus-ring w-28 rounded-[12px] border border-line bg-panel px-3 py-1.5 text-sm font-extrabold" />
-            <span className="text-sm font-bold text-mist">coins</span>
+            <span className="text-sm font-bold text-mist">IkroCoins</span>
           </label>
         </div>
         <div className="flex flex-col justify-center gap-2 rounded-[20px] p-5 text-white" style={{ background: SKILL_GRADIENT[skill] }}>
           <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] text-white/75">Preview</p>
           <p className="font-brand text-[20px] font-semibold leading-tight">{title || 'Course title'}</p>
-          <p className="text-sm font-semibold text-white/85">{lessons.filter((l) => l.title).length} lesson{lessons.filter((l) => l.title).length === 1 ? '' : 's'} · {price || 0} coins</p>
+          <p className="text-sm font-semibold text-white/85">{lessons.filter((l) => l.title).length} lesson{lessons.filter((l) => l.title).length === 1 ? '' : 's'} · {price || 0} IkroCoins</p>
         </div>
       </div>
 
@@ -271,25 +273,27 @@ function CourseEditor({ course, onDone }) {
 }
 
 const PRICE_FIELDS = [
-  { key: 'homework_on_time', label: 'Homework handed in on time', unit: 'coins earned' },
-  { key: 'homework_late', label: 'Homework handed in late', unit: 'coins earned' },
+  { key: 'homework_on_time', label: 'Homework handed in on time', unit: 'IkroCoins earned' },
+  { key: 'homework_late', label: 'Homework handed in late', unit: 'IkroCoins earned' },
   // First try of each in-site task, by its score (migration_95).
-  { key: 'score_coins_top', label: 'Task score 90%+ · or band 7+', unit: 'coins earned' },
-  { key: 'score_coins_good', label: 'Task score 70%+ · or band 6+', unit: 'coins earned' },
-  { key: 'score_coins_ok', label: 'Task score 50%+ · or band 5+', unit: 'coins earned' },
+  { key: 'score_coins_top', label: 'Task score 90%+ · or band 7+', unit: 'IkroCoins earned' },
+  { key: 'score_coins_good', label: 'Task score 70%+ · or band 6+', unit: 'IkroCoins earned' },
+  { key: 'score_coins_ok', label: 'Task score 50%+ · or band 5+', unit: 'IkroCoins earned' },
   { key: 'streak_length', label: 'Homeworks in a row for a bonus', unit: 'homeworks' },
-  { key: 'streak_bonus', label: 'Streak bonus', unit: 'coins earned' },
-  { key: 'top_group_bonus', label: 'Week’s top group, each student', unit: 'coins earned' },
-  { key: 'mock_slot_price', label: 'Full mock request', unit: 'coins it costs' },
-  { key: 'warmup_coins', label: 'Daily speaking warm-up done', unit: 'coins earned' },
-  { key: 'speaking_mock_price', label: 'Speaking mock (bought by a student)', unit: 'coins' },
+  { key: 'streak_bonus', label: 'Streak bonus', unit: 'IkroCoins earned' },
+  { key: 'top_group_bonus', label: 'Week’s top group, each student', unit: 'IkroCoins earned' },
+  { key: 'mock_slot_price', label: 'Full mock request', unit: 'IkroCoins it costs' },
+  { key: 'warmup_coins', label: 'Daily speaking warm-up done', unit: 'IkroCoins earned' },
+  { key: 'speaking_mock_price', label: 'Speaking mock (bought by a student)', unit: 'IkroCoins' },
 ]
 
 function PricesTab() {
   const [values, setValues] = useState(null)
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
+  const [newPrices, setNewPrices] = useState(false) // migration_208: results are paid from ikro_prices
   useEffect(() => {
+    loadPrices().then((p) => setNewPrices(Boolean(p)), () => {})
     supabase.from('coin_settings').select('*').eq('id', 1).maybeSingle().then(({ data, error: e }) => {
       if (e) setError(e.message)
       setValues(data || {})
@@ -308,7 +312,7 @@ function PricesTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {PRICE_FIELDS.filter((f) => f.key in values || !(f.key.startsWith('score_') || f.key === 'warmup_coins' || f.key === 'speaking_mock_price')).map((f) => (
+        {PRICE_FIELDS.filter((f) => !(newPrices && f.key.startsWith('score_'))).filter((f) => f.key in values || !(f.key.startsWith('score_') || f.key === 'warmup_coins' || f.key === 'speaking_mock_price')).map((f) => (
           <label key={f.key} className={`flex flex-col gap-2 rounded-[20px] p-5 ${f.key === 'mock_slot_price' ? 'bg-[color-mix(in_srgb,var(--color-brass)_10%,var(--color-panel))]' : 'bg-[color-mix(in_srgb,var(--color-saffron)_12%,var(--color-panel))]'}`}>
             <span className="text-sm font-extrabold text-paper">{f.label}</span>
             <span className="flex items-center gap-2">
@@ -329,12 +333,13 @@ function PricesTab() {
           </span>
         </label>
       )}
-      <p className="text-[13px] font-semibold text-mist">Coins are only earned — nobody can buy them or give them by hand. A declined mock request gives the coins back.</p>
+      <p className="text-[13px] font-semibold text-mist">IkroCoins are only earned. Nobody can buy them. A declined mock request gives the IkroCoins back.</p>
       {error && <p className="text-sm font-bold text-coral">{error}</p>}
       <div className="flex items-center gap-3">
         <button type="button" onClick={save} className="focus-ring h-11 rounded-[14px] bg-saffron px-6 text-sm font-extrabold text-[#17213a] hover:brightness-105">Save</button>
         {saved && <span className="text-sm font-bold text-reading">{saved}</span>}
       </div>
+      <EarnPrices bonuses={PRICE_FIELDS.filter((f) => ['homework_on_time', 'streak_bonus', 'top_group_bonus'].includes(f.key)).map((f) => ({ label: f.label, flat: values[f.key] ?? 0 }))} />
     </div>
   )
 }
@@ -353,8 +358,8 @@ function StudentsTab() {
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          { v: total, l: 'coins students hold', c: 'bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] text-amber' },
-          { v: spent, l: 'coins spent', c: 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass' },
+          { v: total, l: 'IkroCoins students hold', c: 'bg-[color-mix(in_srgb,var(--color-saffron)_16%,var(--color-panel))] text-amber' },
+          { v: spent, l: 'IkroCoins spent', c: 'bg-[color-mix(in_srgb,var(--color-brass)_12%,var(--color-panel))] text-brass' },
           { v: rows.filter((r) => r.earned > 0).length, l: 'students earning', c: 'bg-reading-tint text-reading' },
         ].map((t) => (
           <div key={t.l} className={`rounded-[20px] px-5 py-4 ${t.c}`}>

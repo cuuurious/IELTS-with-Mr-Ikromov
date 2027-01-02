@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { readLedger } from '../../lib/ikrocoin'
 import { fetchVoice, fmtTime } from '../../lib/speaking'
 import { MicIcon } from './SpeakingFeedback'
 import { GetReady, UsedCheck, highlight, targets } from './speakingPrep'
@@ -45,7 +46,7 @@ function useWarmup(studentId) {
         supabase.from('coin_settings').select('speaking_warmup, warmup_coins').eq('id', 1).maybeSingle(),
         // Only the warm-up bank when there is one (2026-11-05: less to download on every Home visit).
         supabase.from('speaking_sets').select('id, number, content').not('content->warmup', 'is', null).then((r) => (!r.error && r.data?.length ? r : supabase.from('speaking_sets').select('id, number, content'))),
-        supabase.from('coin_ledger').select('id').eq('user_id', studentId).eq('ref_type', 'warmup').eq('ref_key', today()).limit(1),
+        readLedger('id', (q) => q.eq('user_id', studentId).eq('ref_type', 'warmup').eq('ref_key', today()).limit(1)),
       ])
       if (cancelled) return
       if (set.error || !set.data?.speaking_warmup || sets.error) return setState({ on: false })
@@ -114,7 +115,7 @@ export function WarmupCard({ studentId, className = '' }) {
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-speaking">Speaking warm-up</p>
           <p className="truncate text-[15px] font-extrabold text-paper">{w.done ? 'Done for today ✓' : '3 questions · 3 min'}</p>
-          <p className="truncate text-[12px] font-bold text-mist">{[...new Set(w.questions.map((q) => q.topic))].join(' · ')}{!w.done && w.coins ? ` · +${w.coins} coin${w.coins === 1 ? '' : 's'}` : ''}</p>
+          <p className="truncate text-[12px] font-bold text-mist">{[...new Set(w.questions.map((q) => q.topic))].join(' · ')}{!w.done && w.coins ? ` · +${w.coins} IkroCoin${w.coins === 1 ? '' : 's'}` : ''}</p>
         </div>
         <button type="button" onClick={() => setOpen(true)} className={`focus-ring h-10 shrink-0 rounded-[12px] px-3.5 text-[13px] font-extrabold ${w.done ? 'bg-panel-2 text-paper' : 'bg-saffron text-[#17213a]'}`}>
           {w.done ? 'Again' : 'Start'}
@@ -261,7 +262,7 @@ function WarmupRunner({ w, onClose, onDone }) {
     setPhase('end')
     if (!w.done) {
       const { data, error } = await supabase.rpc('claim_warmup_coins')
-      if (!error && w.coins) setCoinMsg(`+${w.coins} coin${w.coins === 1 ? '' : 's'} · you have ${data}`)
+      if (!error && w.coins) setCoinMsg(`+${w.coins} IkroCoin${w.coins === 1 ? '' : 's'} · you have ${data}`)
       onDone?.()
     }
   }

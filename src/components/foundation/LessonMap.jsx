@@ -1,4 +1,4 @@
-import BuddyFigure from './BuddyFigure'
+import PetPic from '../pets/PetPic'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BUDDY, buddyOf } from './Buddies'
 
@@ -105,10 +105,10 @@ const CSS = `
 .lm-lbl{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 12px/1.2 inherit;color:#2b3752;background:rgba(255,255,255,.9);border-radius:8px;padding:3px 7px;pointer-events:none}
 .lm-sel{outline:3px solid rgba(36,86,176,.55);outline-offset:5px}
 .lm-buddy{position:absolute;transform:translate(-50%,-100%);pointer-events:none;transition:left .9s cubic-bezier(.3,.7,.4,1),top .9s cubic-bezier(.3,.7,.4,1);z-index:3}
-.lm-buddy svg{display:block;width:100%;height:auto;transform-origin:50% 100%;animation:lm-breathe 3.4s ease-in-out infinite}
-.lm-buddy.lm-luna svg{animation:lm-breathe 3.4s ease-in-out infinite,lm-hop 9s ease-in-out 2s infinite}
-.lm-buddy.lm-rex svg{animation:lm-breathe 3.4s ease-in-out infinite,lm-shake 11s ease-in-out 3s infinite}
-.lm-buddy.lm-jump svg{animation:lm-jump .9s ease-out 1}
+.lm-buddy img{display:block;width:100%;height:auto;transform-origin:50% 100%;animation:lm-breathe 3.4s ease-in-out infinite}
+.lm-buddy.lm-luna img{animation:lm-breathe 3.4s ease-in-out infinite,lm-hop 9s ease-in-out 2s infinite}
+.lm-buddy.lm-rex img{animation:lm-breathe 3.4s ease-in-out infinite,lm-shake 11s ease-in-out 3s infinite}
+.lm-buddy.lm-jump img{animation:lm-jump .9s ease-out 1}
 .lm-stars{position:absolute;transform:translate(-50%,-100%);font:800 18px Unbounded,sans-serif;color:#e6a33a;text-shadow:0 2px 0 #fff;animation:lm-float 1.6s ease-out forwards;pointer-events:none;z-index:4}
 @keyframes lm-pulse{0%,100%{box-shadow:0 8px 0 #173f86,0 0 0 8px #fff,0 0 0 14px rgba(230,163,58,.92)}50%{box-shadow:0 8px 0 #173f86,0 0 0 8px #fff,0 0 0 20px rgba(230,163,58,.45)}}
 @keyframes lm-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.015,.985)}}
@@ -116,7 +116,7 @@ const CSS = `
 @keyframes lm-shake{0%,90%,100%{rotate:0deg}92%{rotate:-4deg}94%{rotate:4deg}96%{rotate:-3deg}98%{rotate:2deg}}
 @keyframes lm-jump{0%{translate:0 0}40%{translate:0 -60px}100%{translate:0 0}}
 @keyframes lm-float{0%{opacity:0;translate:0 0}15%{opacity:1}100%{opacity:0;translate:0 -70px}}
-@media (prefers-reduced-motion: reduce){.lm-today,.lm-buddy svg,.lm-buddy.lm-luna svg,.lm-buddy.lm-rex svg,.lm-buddy.lm-jump svg,.lm-stars{animation:none!important}.lm-buddy{transition:none!important}}
+@media (prefers-reduced-motion: reduce){.lm-today,.lm-buddy img,.lm-buddy.lm-luna img,.lm-buddy.lm-rex img,.lm-buddy.lm-jump img,.lm-stars{animation:none!important}.lm-buddy{transition:none!important}}
 `
 function Tick() {
   return <span className="lm-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#13813f" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg></span>
@@ -129,7 +129,7 @@ function Lock() {
  * path: rows of fcourse_my_path. buddy: 'luna' | 'rex'. selected / onSelect: the lesson shown in the card above.
  * lastSeen: the lesson the map showed last time (for the jump). onSeen(n): save it.
  */
-export default function LessonMap({ path, buddy, petName, selected, onSelect, lastSeen, onSeen, look }) {
+export default function LessonMap({ path, buddy, petName, selected, onSelect, lastSeen, onSeen }) {
   const wrap = useRef(null)
   const [width, setWidth] = useState(0)
   const reduced = usePrefersReducedMotion()
@@ -212,8 +212,8 @@ export default function LessonMap({ path, buddy, petName, selected, onSelect, la
           })}
           {at && (
             <div className={`lm-buddy lm-${buddy === 'rex' ? 'rex' : 'luna'} ${jump ? 'lm-jump' : ''}`}
-              style={{ left: pts[at - 1].x, top: pts[at - 1].y - L.sizes.today * 0.42, width: (L.phone ? 96 : 112) * (look ? (L.phone ? 1.1 : 1.4) : 1) }}>
-              {look ? <BuddyFigure id="lm" pet={buddy === 'rex' ? 'rex' : 'luna'} fed={look.fed} worn={look.worn} shine={look.shine} label={`${B.name} the ${B.animal}`} className="block h-auto w-full" /> : <B.Draw label={`${B.name} the ${B.animal}`} />}
+              style={{ left: pts[at - 1].x, top: pts[at - 1].y - L.sizes.today * 0.42, width: L.phone ? 104 : 122 }}>
+              <PetPic pet={buddy} label={`${B.name} the ${B.animal}`} className="block h-auto w-full" />
             </div>
           )}
           {jump && jump.stars > 0 && <span className="lm-stars" style={{ left: pts[today - 1].x, top: pts[today - 1].y - L.sizes.today * 1.3 }}>+{jump.stars} stars</span>}

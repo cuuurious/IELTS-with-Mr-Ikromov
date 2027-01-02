@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useFoundationEnrolled, loadPath as loadFoundationPath, myPref, buddyGet } from '../../lib/fcourse'
-import BuddyFigure from '../foundation/BuddyFigure'
+import { useFoundationEnrolled, loadPath as loadFoundationPath, myPref } from '../../lib/fcourse'
+import PetPic from '../pets/PetPic'
 import { buddyOf } from '../foundation/Buddies'
 import { loadPath as loadIntensivePath, niceDate } from '../../lib/pcourse'
 import { courseToday } from '../course/CourseTodayCard'
@@ -69,7 +69,7 @@ const TONE = {
 export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpenIntensive, onOpenHomework, onOpenPractice }) {
   const inFoundation = useFoundationEnrolled(studentId)
   const [fnd, setFnd] = useState(null)
-  const [pet, setPet] = useState(null) // { id, b, look }: the student's Foundation buddy
+  const [pet, setPet] = useState(null) // { id, b }: the student's Foundation buddy
   const [inten, setInten] = useState(null) // { path, home }
   useEffect(() => {
     if (!studentId) return undefined
@@ -96,8 +96,8 @@ export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpe
         const open = (rows || []).filter((l) => l.state === 'open')
         const cur = open.length ? open[open.length - 1] : (rows || []).find((l) => l.state !== 'catchup')
         setFnd({ lessons: rows, current_lesson: cur ? (cur.finished ? Math.min(36, cur.lesson + 1) : cur.lesson) : null })
-        Promise.all([myPref().catch(() => ({})), buddyGet().catch(() => null)]).then(([pref, look]) => {
-          if (!off && pref?.buddy) setPet({ id: pref.buddy, b: buddyOf(pref.buddy, pref.pet_name), look })
+        myPref().catch(() => ({})).then((pref) => {
+          if (!off && pref?.buddy) setPet({ id: pref.buddy, b: buddyOf(pref.buddy, pref.pet_name) })
         })
       },
       () => !off && setFnd(false)
@@ -126,7 +126,7 @@ export default function HomeBoxes({ studentId, homework, onOpenFoundation, onOpe
         chips={pet?.b ? [`${finished} finished`, `${pet.b.name} is waiting`] : [`${finished} finished`, 'Class page + Workbook']}
         cta={finished >= total ? 'Review lessons' : 'Open lesson'}
         onClick={onOpenFoundation}
-        art={pet ? (pet.look ? <BuddyFigure id="home" pet={pet.id} fed={pet.look.fed} worn={pet.look.worn} shine={pet.look.shine} className="h-full w-full" /> : pet.b?.Draw ? <pet.b.Draw /> : null) : null}
+        art={pet ? <PetPic pet={pet.id} className="h-full w-full" /> : null}
       />
     )
   }

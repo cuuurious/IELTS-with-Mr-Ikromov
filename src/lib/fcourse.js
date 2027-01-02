@@ -274,6 +274,8 @@ export const teacherCourse = async (group) => (await rpc('fcourse_teacher_course
 export const groupsOverview = async () => (await rpc('foundation_groups_overview', {})) || []
 export const teacherAttempts = async (student, lesson, kind, part) => (await rpc('fcourse_teacher_attempts', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })) || []
 export const unlockRetake = (student, lesson, kind, part) => rpc('fcourse_unlock_retake', { p_student: student, p_lesson: lesson, p_kind: kind, p_part: part })
+// migration 220: a new timer for a Workbook writing ('write' = Task 2, 't1' = Task 1); the student's text stays
+export const reopenWriting = (student, lesson, part) => rpc('foundation_reopen_writing', { p_student: student, p_lesson: lesson, p_part: part })
 export const teach = (group) => rpc('foundation_teach', { p_group: group })
 // migration 167: open one lesson by hand for ONE student (the group button above opens today's lesson for everyone)
 export const openForStudent = (student, group, lesson) => rpc('foundation_open_for_student', { p_student: student, p_group: group, p_lesson: lesson })

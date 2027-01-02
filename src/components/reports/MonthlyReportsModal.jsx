@@ -221,7 +221,7 @@ function StudentRow({ row, s, month }) {
         {chip('Lessons', s.marked ? `${s.came}/${s.marked}` : '—', pctTone(s.attendancePct))}
         {chip('Homework', s.hwAssigned ? `${s.hwDone}/${s.hwAssigned}` : '—', pctTone(s.hwPct))}
         {chip('Score', s.avgPct != null ? `${s.avgPct}%` : '—', pctTone(s.avgPct))}
-        {chip('Coins', s.coins, 'text-amber')}
+        {chip('IkroCoins', s.coins, 'text-amber')}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <textarea

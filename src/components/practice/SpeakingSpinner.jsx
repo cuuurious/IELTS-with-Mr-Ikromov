@@ -310,7 +310,7 @@ function TopicMap({ map, part, sec, cat, busy, won, onPick }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="font-brand text-[20px] font-semibold text-paper">{done} of {map.length} topics done</h3>
         <p className="text-[14px] font-semibold text-mist">
-          {won ? `You answered every ${part} topic and earned ${COINS} coins.` : all ? `You have answered every ${part} topic.` : `Answer ${sec === 'speaking_p1' ? 'one question' : 'up to three questions'} in every topic to earn ${COINS} coins.`}
+          {won ? `You answered every ${part} topic and earned ${COINS} IkroCoins.` : all ? `You have answered every ${part} topic.` : `Answer ${sec === 'speaking_p1' ? 'one question' : 'up to three questions'} in every topic to earn ${COINS} IkroCoins.`}
         </p>
       </div>
       <div className="mt-3 h-3 overflow-hidden rounded-full bg-panel-2" role="progressbar" aria-valuemin={0} aria-valuemax={map.length} aria-valuenow={done} aria-label="Topics done">

@@ -13,8 +13,8 @@ import TargetBandModal from '../../components/TargetBandModal'
 import { firstNameOf } from '../../lib/names'
 import HomeBoxes from '../../components/home/HomeBoxes'
 import TodoCard from '../../components/home/TodoCard'
-import { buddyGet, loadPath, myPref } from '../../lib/fcourse'
-import BuddyFigure from '../../components/foundation/BuddyFigure'
+import { loadPath, myPref } from '../../lib/fcourse'
+import PetPic from '../../components/pets/PetPic'
 import { todayOf } from '../../components/foundation/LessonMap'
 import { buddyOf } from '../../components/foundation/Buddies'
 
@@ -299,8 +299,8 @@ function FoundationHomeCard({ onOpen }) {
   const [info, setInfo] = useState(null)
   useEffect(() => {
     let alive = true
-    Promise.all([loadPath(), myPref().catch(() => ({})), buddyGet().catch(() => null)])
-      .then(([path, pref, look]) => {
+    Promise.all([loadPath(), myPref().catch(() => ({}))])
+      .then(([path, pref]) => {
         if (!alive) return
         const rows = path || []
         const join = rows.find((l) => l.state !== 'catchup')?.lesson || 1
@@ -312,17 +312,15 @@ function FoundationHomeCard({ onOpen }) {
           stars: rows.reduce((s, l) => s + (l.points || 0), 0),
           buddy: buddyOf(pref?.buddy, pref?.pet_name),
           pet: pref?.buddy,
-          look,
         })
       })
       .catch(() => alive && setInfo({ started: false }))
     return () => { alive = false }
   }, [])
   const B = info?.buddy
-  const Draw = B?.Draw
   return (
     <div
-      className={`group relative flex min-h-[190px] flex-col overflow-hidden rounded-[20px] border border-line bg-panel p-5 text-left ${Draw ? 'pr-28 sm:pr-36' : ''} transition hover:-translate-y-0.5 hover:shadow-md`}>
+      className={`group relative flex min-h-[190px] flex-col overflow-hidden rounded-[20px] border border-line bg-panel p-5 text-left ${B ? 'pr-28 sm:pr-36' : ''} transition hover:-translate-y-0.5 hover:shadow-md`}>
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5 bg-[linear-gradient(90deg,#1d3f8f,#12a5a3)]" />
       <span className="text-[13px] font-extrabold text-brass">IELTS Foundation</span>
       <span className="mt-1 font-brand text-[22px] font-semibold leading-tight">
@@ -346,9 +344,9 @@ function FoundationHomeCard({ onOpen }) {
           </button>
         )}
       </span>
-      {Draw && (
+      {B && (
         <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 h-[96px] w-[96px] sm:h-[130px] sm:w-[130px]">
-          {info.look ? <BuddyFigure id="hc" pet={info.pet} fed={info.look.fed} worn={info.look.worn} shine={info.look.shine} className="h-full w-full" /> : <Draw />}
+          <PetPic pet={info.pet} className="h-full w-full" />
         </span>
       )}
     </div>

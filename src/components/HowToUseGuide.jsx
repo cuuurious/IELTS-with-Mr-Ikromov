@@ -38,7 +38,7 @@ const SECTIONS = [
   { id: 'words', group: 'daily', label: 'Word lists' },
   { id: 'my-progress', group: 'progress', label: 'My progress' },
   { id: 'leaderboard', group: 'progress', label: 'Leaderboard' },
-  { id: 'coins', group: 'progress', label: 'Coins & rewards' },
+  { id: 'coins', group: 'progress', label: 'IkroCoins & rewards' },
   { id: 'tests', group: 'help', label: 'Listening & Reading tests' },
   { id: 'mock-center', group: 'help', label: 'Mock Test Center' },
   { id: 'chats', group: 'help', label: 'Chats' },
@@ -425,21 +425,21 @@ export default function HowToUseGuide() {
         steps={[
           <>Your place depends on homework handed in and your days in a row (🔥). Tap <B>How points work</B> to see the rules.</>,
           <>Your own card shows your place and what to do to move up.</>,
-          <>The group that wins the week gets bonus coins for everyone in it.</>,
+          <>The group that wins the week gets bonus IkroCoins for everyone in it.</>,
         ]}
         shots={<Shot src={`${S}v2-leaderboard.webp`} alt="Leaderboard" />}
       />
 
       <Section
         id="coins"
-        title="Coins & rewards"
-        intro="You earn coins by doing your work well and on time, and spend them on real things."
+        title="IkroCoins & rewards"
+        intro="You earn IkroCoins by doing your work well and on time, and spend them on real things."
         steps={[
-          <>Earn coins for homework <B>on time</B>, several on-time homeworks <B>in a row</B>, high scores on your first try, good Writing or Speaking bands and your group winning the week.</>,
+          <>Earn IkroCoins for homework <B>on time</B>, several on-time homeworks <B>in a row</B>, high scores and good Writing or Speaking bands and your group winning the week.</>,
           <>Spend them in the <B>Rewards shop</B> (books, notebooks and more) or on Mr Ikromov&apos;s video courses and mock exams.</>,
-          <>Ordering holds the coins. Mr Ikromov gives you the item in class. If he declines, the coins come back. Tap ☆ on a reward to save up for it: Home shows how many coins are left to go.</>,
+          <>Ordering holds the IkroCoins. Mr Ikromov gives you the item in class. If he declines, the IkroCoins come back. Tap ☆ on a reward to save up for it: Home shows how many IkroCoins are left to go.</>,
         ]}
-        shots={<Shot src={`${S}v2-coins.webp`} alt="Coins and rewards shop" />}
+        shots={<Shot src={`${S}v2-coins.webp`} alt="IkroCoins and rewards shop" />}
       />
 
       {/* ---------------- 4 · EXAMS & HELP ---------------- */}

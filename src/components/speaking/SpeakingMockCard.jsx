@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { loadSpeakingSets, setLabel } from '../../lib/speaking'
 import { lazyWithReload } from '../../lib/lazyWithReload'
 import { MicIcon } from './SpeakingFeedback'
+import { withCoinName } from '../../lib/coinName'
 
 const SpeakingTask = lazyWithReload(() => import('./SpeakingTask'))
 
@@ -55,7 +56,7 @@ export default function SpeakingMockCard({ studentId, balance = null, onBalance,
     setError('')
     const { error: e } = await supabase.rpc('request_speaking_mock')
     setBusy('')
-    if (e) setError(e.message)
+    if (e) setError(withCoinName(e.message))
     else load()
   }
   const buy = async () => {
@@ -65,7 +66,7 @@ export default function SpeakingMockCard({ studentId, balance = null, onBalance,
     setBusy('')
     setConfirm(false)
     if (e) {
-      setError(e.message)
+      setError(withCoinName(e.message))
       return
     }
     if (typeof data === 'number') onBalance?.(data)
@@ -83,7 +84,7 @@ export default function SpeakingMockCard({ studentId, balance = null, onBalance,
       const pick = pool[Math.floor(Math.random() * pool.length)]
       setRun({ mock, setId: pick.id, title: `Speaking mock · ${setLabel(pick)}` })
     } catch (e) {
-      setError(e.message)
+      setError(withCoinName(e.message))
     } finally {
       setBusy('')
     }
@@ -122,10 +123,10 @@ export default function SpeakingMockCard({ studentId, balance = null, onBalance,
             type="button"
             onClick={() => setConfirm(true)}
             disabled={Boolean(busy) || short}
-            title={short ? `You need ${price} coins` : ''}
+            title={short ? `You need ${price} IkroCoins` : ''}
             className="focus-ring h-11 rounded-[14px] bg-saffron px-4 text-sm font-extrabold text-[#17213a] hover:brightness-105 disabled:opacity-50"
           >
-            {short ? `${price - balance} more coins to go` : `Open it now · ${price} coins`}
+            {short ? `${price - balance} more IkroCoins to go` : price > 0 ? `Open it now · ${price} IkroCoins` : 'Open it now · free'}
           </button>
         </div>
       )}
@@ -133,7 +134,7 @@ export default function SpeakingMockCard({ studentId, balance = null, onBalance,
       {confirm && (
         <div className="flex flex-wrap items-center gap-2 rounded-[16px] border border-line bg-panel-2/60 p-3">
           <p className="min-w-0 flex-1 text-[13px] font-bold text-paper">
-            Use <b className="text-amber">{price} coins</b> for a speaking mock?{balance != null ? ` You’ll have ${Math.max(0, balance - price)} left.` : ''}
+            {price > 0 ? <>Use <b className="text-amber">{price} IkroCoins</b> for a speaking mock?{balance != null ? ` You’ll have ${Math.max(0, balance - price)} left.` : ''}</> : 'Open your free speaking mock now? You can open one a week.'}
           </p>
           <button type="button" onClick={() => setConfirm(false)} className="focus-ring h-10 rounded-[12px] px-3 text-[13px] font-extrabold text-mist hover:text-paper">Not now</button>
           <button type="button" onClick={buy} disabled={busy === 'buy'} className="focus-ring h-10 rounded-[12px] bg-saffron px-4 text-[13px] font-extrabold text-[#17213a] disabled:opacity-50">

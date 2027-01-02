@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import PageFrame from '../homework/PageFrame'
+import { petDance } from '../pets/pets'
 import SpeakingTask from '../speaking/SpeakingTask'
 import { foundationSpeaking } from '../../lib/fcourseSpeaking'
 import { fetchLessonVoice } from '../../lib/speaking'
@@ -137,6 +138,7 @@ export default function FoundationPlayer({ lesson, kind, studentId, studentName,
         const p = await loadProgress()
         const l = (p?.lessons || []).find((x) => x.lesson === lesson)
         const parts = (kind === 'class' ? l?.class_parts : l?.workbook_parts) || []
+        if (parts.some((x) => !partsRef.current.includes(x))) petDance('Part finished. Well done!')
         partsRef.current = parts
         frame.current?.MRI_HOST?.setParts(parts)
       } catch {

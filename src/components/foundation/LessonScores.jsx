@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CLASS_PARTS, WORKBOOK_PARTS, fmtWhen, isBandPart, loadAttempts } from '../../lib/fcourse'
-import { BUDDY, buddyOf } from './Buddies'
+import PetPic from '../pets/PetPic'
 import BackButton from '../BackButton'
 
 /*
@@ -31,11 +31,10 @@ function Dots({ n, passed }) {
   return <span className="ml-1 inline-flex gap-1 align-middle">{[0, 1, 2].map((i) => <i key={i} className={`h-2 w-2 rounded-full ${i < n ? (passed && i === n - 1 ? 'bg-reading' : 'bg-saffron') : 'bg-line'}`} />)}</span>
 }
 
-export default function LessonScores({ lesson, row, buddy, petName, name, onBack, onPlay }) {
+export default function LessonScores({ lesson, row, buddy, name, onBack, onPlay }) {
   const [tries, setTries] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => { loadAttempts(lesson).then(setTries, (e) => setErr(e.message)) }, [lesson])
-  const B = buddyOf(buddy, petName) || BUDDY.luna
   const cards = useMemo(() => (tries ? CARDS.map(([part, title, skill, opt]) => ({ part, title, skill, opt, ...summarise(tries, part) })) : []), [tries])
   const required = cards.filter((c) => CLASS_PARTS.includes(c.part))
   const doneReq = required.filter((c) => c.passed).length
@@ -70,7 +69,7 @@ export default function LessonScores({ lesson, row, buddy, petName, name, onBack
                 <text x="70" y="92" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" opacity=".7">class parts finished</text>
               </svg>
               <div className="mt-3 flex items-center gap-3">
-                <B.Draw className="h-20 w-20 shrink-0" />
+                <PetPic pet={buddy} className="h-20 w-20 shrink-0" />
                 <p className="rounded-[14px] bg-panel-2 px-3 py-2 text-[13px] font-extrabold">{say}</p>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2 text-center">

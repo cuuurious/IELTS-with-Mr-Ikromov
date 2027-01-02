@@ -60,7 +60,7 @@ function ItemEditor({ item, groups, onDone }) {
     const p = Number(price)
     const s = stock === '' || stock == null ? null : Number(stock)
     if (!title.trim()) return setError('Give it a name.')
-    if (!Number.isInteger(p) || p < 1) return setError('The price must be a whole number of coins.')
+    if (!Number.isInteger(p) || p < 1) return setError('The price must be a whole number of IkroCoins.')
     if (s != null && (!Number.isInteger(s) || s < 0)) return setError('Stock must be empty (unlimited) or a whole number.')
     setBusy(true)
     const row = { title: title.trim(), description: description.trim(), price: p, stock: s, group_ids: groupIds, is_active: active, image_url: image || null }
@@ -106,7 +106,7 @@ function ItemEditor({ item, groups, onDone }) {
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-extrabold text-mist">Price (coins)</span>
+              <span className="text-[12px] font-extrabold text-mist">Price (IkroCoins)</span>
               <input type="number" min="1" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
             </label>
             <label className="flex flex-col gap-1">
@@ -191,7 +191,7 @@ export default function ShopAdmin() {
   const decide = async (o, status) => {
     let note = ''
     if (status === 'declined') {
-      note = window.prompt(`Decline the order from ${o.profiles?.full_name || 'this student'} for “${o.item_title}”? The ${o.price} coins go back. A short note for the student (optional):`, '')
+      note = window.prompt(`Decline the order from ${o.profiles?.full_name || 'this student'} for “${o.item_title}”? The ${o.price} IkroCoins go back. A short note for the student (optional):`, '')
       if (note === null) return
     }
     setBusy(o.id)
@@ -222,7 +222,7 @@ export default function ShopAdmin() {
         <div className="flex flex-wrap items-baseline gap-2">
           <p className="font-brand text-[18px] font-semibold text-paper">To hand over</p>
           <span className={`rounded-lg px-2 py-0.5 text-[12px] font-extrabold ${waiting.length ? 'bg-saffron text-[#17213a]' : 'bg-panel-2 text-mist'}`}>{waiting.length}</span>
-          <p className="text-[12px] font-semibold text-mist">Coins are already taken. Press “Handed over” when you give it.</p>
+          <p className="text-[12px] font-semibold text-mist">IkroCoins are already taken. Press “Handed over” when you give it.</p>
         </div>
         {waiting.length === 0 ? (
           <p className="text-sm font-semibold text-mist">No orders waiting.</p>
@@ -236,7 +236,7 @@ export default function ShopAdmin() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-extrabold text-paper">{o.profiles?.full_name || 'Student'}</p>
                   <p className="truncate text-[12px] font-bold text-mist">
-                    {o.item_title} · {o.price} coins · {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    {o.item_title} · {o.price} IkroCoins · {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                   </p>
                 </div>
                 <div className="flex w-full gap-2 sm:w-auto">
@@ -274,7 +274,7 @@ export default function ShopAdmin() {
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-paper-dim">Put a photo, a name and a coin price. Students order with their coins; you hand it over in class.</p>
+        <p className="text-sm font-semibold text-paper-dim">Put a photo, a name and an IkroCoin price. Students order with their IkroCoins; you hand it over in class.</p>
         <button type="button" onClick={() => setEditing('new')} className="focus-ring h-11 rounded-[14px] bg-saffron px-5 text-sm font-extrabold text-[#17213a] hover:brightness-105">
           + New reward
         </button>

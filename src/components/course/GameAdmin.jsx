@@ -141,8 +141,8 @@ const VALUES = [
   ['streak_max', 'Most for days in a row'],
   ['language_box', 'Language Box'],
   ['band_x', 'Writing and Speaking: band times'],
-  ['coins_finish', 'Coins: lesson finished'],
-  ['coins_box', 'Coins: Language Box'],
+  ['coins_finish', 'IkroCoins: lesson finished'],
+  ['coins_box', 'IkroCoins: Language Box'],
 ]
 
 function RulesForm({ course, groups, onSaved }) {
@@ -204,7 +204,7 @@ function RulesForm({ course, groups, onSaved }) {
           <button type="button" className={`${btnSoft} mt-2`} onClick={() => setAsking(true)}>Publish the final ranking</button>
         )}
       </div>
-      <h3 className="mt-4 text-sm font-extrabold text-paper">Points and coins</h3>
+      <h3 className="mt-4 text-sm font-extrabold text-paper">Points and IkroCoins</h3>
       <p className="text-xs font-bold text-paper-dim">Reading and Listening give 1 point for every percent. New values count from now on; points already given stay.</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {VALUES.map(([k, l]) => (
