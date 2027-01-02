@@ -4,6 +4,7 @@ import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
 import AnimatedEmoji, { bigEmojiList } from './AnimatedEmoji'
 import EmojiPanel from './EmojiPanel'
+import { isStickerUrl, stickerUrl } from '../lib/stickers'
 import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
@@ -353,6 +354,7 @@ export default function Chat({
     if (parsed.type === 'video') return 'Video'
     if (parsed.type === 'video_note') return 'Video message'
     if (parsed.type === 'audio') return 'Voice message'
+    if (parsed.type === 'sticker') return 'Sticker'
     if (parsed.type === 'file') {
       return `${parsed.name || 'File'}`
     }
@@ -1030,6 +1032,34 @@ export default function Chat({
    * SEND / UPLOAD
    * ============================================================
    */
+
+  // A buddy sticker goes at once; the server checks that the sender has it.
+  const sendSticker = async (pet, sticker) => {
+    if (!peerId) return
+    setError('')
+    const reply = replyingTo
+    const payload = {
+      sender_id: selfId,
+      receiver_id: peerId,
+      content: JSON.stringify({ type: 'sticker', url: stickerUrl(pet, sticker.id), name: sticker.name }),
+      ...(reply?.id ? { reply_to_id: reply.id } : {}),
+    }
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    setReplyingTo(null)
+    setMessages((prev) => [...prev, { ...payload, id: tempId, created_at: new Date().toISOString(), _optimistic: true }])
+
+    const { data: inserted, error: sendError } = await supabase.from('messages').insert(payload).select().single()
+
+    setMessages((prev) => {
+      const rest = prev.filter((m) => m.id !== tempId)
+      return sendError || rest.some((m) => m.id === inserted.id) ? rest : [...rest, inserted]
+    })
+    if (sendError) {
+      console.error(sendError)
+      setError(sendError.code === '42501' ? 'You cannot message this person: one of you has blocked the other.' : sendError.message)
+      setReplyingTo(reply)
+    }
+  }
 
   const sendText = async (e) => {
     e.preventDefault()
@@ -2210,6 +2240,12 @@ export default function Chat({
       )
     }
 
+    if (parsed.type === 'sticker') {
+      return isStickerUrl(parsed.url)
+        ? <img src={parsed.url} alt={`Sticker: ${parsed.name || 'buddy'}`} width="176" height="176" draggable={false} className="block h-44 w-44" />
+        : <span>Sticker</span>
+    }
+
     if (parsed.type === 'file') {
       return <FileBubble url={parsed.url} name={parsed.name} mine={mine} />
     }
@@ -2701,7 +2737,7 @@ export default function Chat({
           const kind = parseMessage(m.content).type
           const isEditing = editingId === m.id
           const isMedia = !isEditing && (kind === 'image' || kind === 'video')
-          const isRound = !isEditing && kind === 'video_note'
+          const isRound = !isEditing && (kind === 'video_note' || kind === 'sticker') // no bubble around it
           const isText = !isEditing && kind === 'text'
           const messageReactions = REACTIONS.filter((reaction) =>
             reactionCount(m.id, reaction)
@@ -2871,7 +2907,9 @@ export default function Chat({
                       className={`mb-1.5 rounded-lg border-l-[3px] px-2.5 py-1 text-xs ${
                         isMedia ? 'mx-1.5 mt-1' : ''
                       } ${
-                        mine
+                        isRound
+                          ? 'border-brass bg-panel'
+                          : mine
                           ? 'border-onbrass/60 bg-onbrass/10'
                           : 'border-brass bg-panel-2'
                       }`}
@@ -3189,7 +3227,7 @@ export default function Chat({
             className="min-w-0 flex-1 !border-0 !bg-transparent px-1.5 py-2 text-[14.5px] !text-paper outline-none placeholder:text-mist disabled:opacity-50"
           />
 
-          <EmojiPanel inputRef={inputRef} text={text} setText={setText} buttonClassName={`${CHAT_ICON_BUTTON} hover:bg-panel`} />
+          <EmojiPanel inputRef={inputRef} text={text} setText={setText} onSticker={sendSticker} buttonClassName={`${CHAT_ICON_BUTTON} hover:bg-panel`} />
 
           {/* VOICE MESSAGE */}
           <button

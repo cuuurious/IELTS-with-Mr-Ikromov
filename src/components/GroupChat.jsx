@@ -4,6 +4,7 @@ import { compressImageIfNeeded } from '../lib/compressImage'
 import ProfileModal from './ProfileModal'
 import AnimatedEmoji, { bigEmojiList } from './AnimatedEmoji'
 import EmojiPanel from './EmojiPanel'
+import { isStickerUrl, stickerUrl } from '../lib/stickers'
 import { useChatTheme, ChatThemePicker } from './chatTheme'
 import MessageActionMenu from './MessageActionMenu'
 import ReactionPicker from './ReactionPicker'
@@ -774,8 +775,8 @@ export default function GroupChat({
       media_type: mediaType,
     }
 
-    // A shared document keeps its original file name (migration_65).
-    if (mediaType === 'file' && mediaName) {
+    // A shared document keeps its original file name (migration_65), a sticker its name.
+    if ((mediaType === 'file' || mediaType === 'sticker') && mediaName) {
       payload.media_name = mediaName
     }
 
@@ -824,6 +825,25 @@ export default function GroupChat({
 
       return [...withoutTemp, inserted]
     })
+  }
+
+  // A buddy sticker goes at once; the server checks that the sender has it.
+  const sendSticker = async (pet, sticker) => {
+    if (!groupId || !selfId) return
+    setError('')
+    const reply = replyingTo
+    setReplyingTo(null)
+    try {
+      await insertMessage({
+        mediaUrl: stickerUrl(pet, sticker.id),
+        mediaType: 'sticker',
+        mediaName: sticker.name,
+        replyToId: reply?.id || null,
+      })
+    } catch (err) {
+      setError(err.message)
+      setReplyingTo(reply)
+    }
   }
 
   const send = async (e) => {
@@ -2200,7 +2220,9 @@ export default function GroupChat({
 
                 <div className="truncate text-xs text-paper-dim">
                   {pinnedMessage.content ||
-                    (pinnedMessage.media_type
+                    (pinnedMessage.media_type === 'sticker'
+                      ? 'Sticker'
+                      : pinnedMessage.media_type
                       ? 'Media message'
                       : '')}
                 </div>
@@ -2325,7 +2347,7 @@ export default function GroupChat({
             const mediaType = message.media_type
             const hasCaption = !isEditing && Boolean(message.content)
             const isVisual = !isEditing && (mediaType === 'image' || mediaType === 'video')
-            const isRound = !isEditing && mediaType === 'video_note' && !message.content
+            const isRound = !isEditing && (mediaType === 'video_note' || mediaType === 'sticker') && !message.content // no bubble around it
             const showName = !mine && !groupedWithPrev
 
             const messageReactions = REACTIONS.filter((reaction) =>
@@ -2562,7 +2584,9 @@ export default function GroupChat({
                         className={`mb-1.5 rounded-lg border-l-[3px] px-2.5 py-1 text-xs ${
                           isVisual ? 'mx-1 mt-1' : ''
                         } ${
-                          mine
+                          isRound
+                            ? 'border-brass bg-panel'
+                            : mine
                             ? 'border-onbrass/60 bg-onbrass/10'
                             : 'border-brass bg-panel-2'
                         }`}
@@ -2577,7 +2601,7 @@ export default function GroupChat({
 
                         <div className="truncate opacity-75">
                           {reply.content ||
-                            'Media message'}
+                            (reply.media_type === 'sticker' ? 'Sticker' : 'Media message')}
                         </div>
                       </div>
                     )}
@@ -2603,6 +2627,12 @@ export default function GroupChat({
                     {mediaType ===
                       'video_note' && (
                       <VideoNoteBubble src={message.media_url} />
+                    )}
+
+                    {mediaType === 'sticker' && (
+                      isStickerUrl(message.media_url)
+                        ? <img src={message.media_url} alt={`Sticker: ${message.media_name || 'buddy'}`} width="176" height="176" draggable={false} className="block h-44 w-44" />
+                        : <span>Sticker</span>
                     )}
 
                     {mediaType ===
@@ -2966,7 +2996,7 @@ export default function GroupChat({
               className="min-w-0 flex-1 !border-0 !bg-transparent px-1.5 py-2 text-[14.5px] !text-paper outline-none placeholder:text-mist"
             />
 
-            <EmojiPanel inputRef={inputRef} text={text} setText={setText} buttonClassName={`${CHAT_ICON_BUTTON} hover:bg-panel`} />
+            <EmojiPanel inputRef={inputRef} text={text} setText={setText} onSticker={sendSticker} buttonClassName={`${CHAT_ICON_BUTTON} hover:bg-panel`} />
 
             {canSendVoiceVideo && (
               <button

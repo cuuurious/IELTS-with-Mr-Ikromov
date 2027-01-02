@@ -67,6 +67,7 @@ function groupMessagePreview(message) {
     case 'video': return 'Video'
     case 'video_note': return 'Video message'
     case 'audio': return 'Voice message'
+    case 'sticker': return 'Sticker'
     case 'file': return `${message.media_name || 'File'}`
     default: return ''
   }

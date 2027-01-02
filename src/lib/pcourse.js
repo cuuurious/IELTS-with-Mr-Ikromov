@@ -192,6 +192,7 @@ export async function markResult(id, kind) {
 export function courseSpeaking(step, n, row) {
   return {
     key: `${step.step_id}-${n}`,
+    stepId: step.step_id,
     title: `${step.title} · Speaking${step.speaking_count > 1 ? ` · Topic ${n} of ${step.speaking_count}` : ''}`,
     row: row || null,
     load: async () => {

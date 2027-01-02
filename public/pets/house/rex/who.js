@@ -12,13 +12,13 @@ const MORE = {
   laugh: { bones: 'plain', blink: false }, love: { bones: 'plain' }, hungry: { bones: 'plain' }, proud: { bones: 'plain' }, grumpy: { bones: 'plain', blink: false },
   sleepy: { bones: 'plain', blink: false }, poked: { bones: 'ears', blink: false, soft: .7 }, tickled: { bones: 'ears', blink: false },
   sad: { bones: 'none', soft: .6, neck: [.5, .54], belly: [.5, .8] }, bored: { bones: 'none', neck: [.36, .80], soft: .45, blink: false, belly: [.5, .78] }, full: { bones: 'none', soft: .7, blink: false }, study: { bones: 'none', soft: .6, blink: false },
-  eat: { bones: 'ears', soft: .8 }, asleep: { bones: 'none', soft: .25, blink: false }, sit: { bones: 'ears' }, sofa: { bones: 'none', neck: [.5, .575], belly: [.48, .74], soft: .85 }, read: { bones: 'none' }, hang: { bones: 'none' },
+  eat: { bones: 'ears', soft: .8 }, asleep: { bones: 'none', soft: .25, blink: false }, sit: { bones: 'ears' }, sofa: { bones: 'none', neck: [.5, .575], belly: [.48, .74], soft: .85 }, read: { bones: 'none' }, hang: { bones: 'plain', soft: .5, leg: [.77, .93, .407, .587] },
   wet: { bones: 'none', soft: .9 }, dirty: { bones: 'neutral' }, sick: { bones: 'plain', soft: .8, blink: false },
 };
 const WARM = { mul: [1, .945, .87], floor: [.93, .80, .68], rim: [1, .86, .62, .20] };
 const FACE = { brushHue: [250, 140, 60], home: { frame: ['Rocket bed', 'Boat bed'], cover: ['Red blanket', 'Green blanket', 'Purple blanket'], couch: ['Navy sofa', 'Green sofa', 'Red sofa'] }, id: 'rex', own: { sick: 2 }, voices: [5], jaw: .86, name: 'Rex', kind: 'wolf pup', him: 'him', his: 'his', eye: [.4194, .3579, .5854, .3564], headW: .245, chin: .53, belly: .80, top: .17, crumb: '#b5562e', head: [.033, .235, .145], dig: 'Dig up a bone', bedAt: .41,
   seat: [.5, 1.05, .80], pillow: [.20, .44], basin: { spot: [.655, .90, .70], paste: [.80, .575], brush: [.915, .575] }, bristle: 128, hose: [['#6a3b22', .10], ['#bb7a50', .066], ['#f5cfae', .022]], wash: [.5, .955, .74], mud: [.647, .865, .54], sofa: [.2269, .6675, .4180], sofaCam: [1.55, 0, .62], stove: [136, 348, 236, 376], sink: [1060, 378, 1120, 410], slide: [[.262, .495, .27], [.318, .725, .32]], slideCam: [1.7, 0, .43, .29], ball: [.853, .727],
-  swing: { spot: [.7917, .64, .36], top: [.791, .318] },
+  swing: { x: .7917, bar: .318, slope: -.12, seat: .60, size: .36, sit: .775, hand: [.253, .463], ring: .042, wide: .27, eye: .47, ground: .715, look: .78, wood: ['#b57a48', '#7d4f2c', '#5d3a20', '#9c6639'] },
   lights: { living: { lamps: { off: ['off_l1', 'off_l2'], dark: .30, look: [.8, -.6] } }, kitchen: { lamps: { off: ['off_k1', 'off_k2', 'off_k3'], dark: .30, look: [-.8, -.6] } },
     bath: { wall: { off: ['off_wall1', 'off_wall2'], dark: .28, look: [.9, -.5] } }, bedroom: { lamp: { off: ['off_lamp'], dark: .34, glow: [.094, .58], look: [-.9, -.1] }, string: { off: ['off_string'], dark: .30, look: [0, -1] } } },
   light: { living: { ...WARM, dir: [.1, -.99] }, kitchen: { ...WARM, dir: [.2, -.98] }, bath: { ...WARM, mul: [1, .96, .90], dir: [.5, -.86] }, bedroom: { mul: [.96, .87, .78], floor: [.88, .74, .60], dir: [-.6, -.8], rim: [1, .82, .55, .22] },

@@ -5,7 +5,7 @@ const VS = `
 attribute vec2 a; varying vec2 uv;
 uniform vec4 bone[5]; uniform vec2 boneP[5];           // pivot + tip vector, half width + angle
 uniform vec3 neck; uniform float headW; uniform vec2 turn, headOff; uniform float headR, breath, bend, rot, fat;
-uniform vec2 belly, stretch, at, scale; uniform float flip;
+uniform vec2 belly, stretch, at, scale; uniform float flip, kick, tip; uniform vec4 leg;      // leg: knee, foot, middle of each leg; kick: feet toward us or away; tip: the whole body leans toward us or away
 const float FLOOR = .932;
 vec2 spin(vec2 v, float r){ float c = cos(r), s = sin(r); return vec2(c*v.x - s*v.y, s*v.x + c*v.y); }
 void main(){
@@ -23,8 +23,10 @@ void main(){
   vec2 q = (a - vec2(neck.x, neck.y - .135)) / vec2(headW - .005, .17);
   p += turn * max(0., 1. - dot(q, q)) * hw;            // the face slides inside the head: looks like turning
   p = mix(p, neck.xy + spin(p - neck.xy, headR) + headOff, hw);
+  if (kick != 0.) { float lx = a.x < .5 ? leg.z : leg.w, lk = smoothstep(leg.x, leg.y, a.y) * (1. - smoothstep(.085, .12, abs(a.x - lx))); p.x = lx + (p.x - lx) * (1. + kick * .30 * lk); p.y -= (kick > 0. ? kick * .075 : kick * .02) * lk; }
   float up = FLOOR - p.y, H = min(max(up, 0.), FLOOR - neck.y), fi = bend * H;   // the spine bends in an arc; the head leans but keeps its shape
   if (abs(bend) > .001) p = vec2(.5 + (1. - cos(fi)) / bend, FLOOR - sin(fi) / bend) + vec2(sin(fi), -cos(fi)) * (up - H) + vec2(cos(fi), sin(fi)) * (p.x - .5);
+  { float h = FLOOR - p.y, f = 1. / (1. + tip * h); p = vec2(.5 + (p.x - .5) * f, FLOOR - h * f); }
   p = vec2(.5, FLOOR) + spin((p - vec2(.5, FLOOR)) * stretch * vec2(flip, 1.), rot);
   p = at + (p - vec2(.5, FLOOR)) * scale;
   gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.);
@@ -185,7 +187,7 @@ function Pet(canvas, { info, load, face }) {
     gl.uniform3f(U.neck, p.neck[0], p.neck[1], 1);
     gl.uniform2f(U.turn, (val.turnX + N(.62, 4) * .26 * live) * .017 * k, (val.turnY + N(.5, 6) * .20 * live) * .014 * k); gl.uniform2f(U.headOff, val.turnX * .004 * k + N(.62, 4) * .0020 * live, val.headY * .02 - Math.sin(t * me.breathRate - .6) * me.breathe * .0026 + beat * .0045);
     gl.uniform1f(U.headR, (val.headR + N(.66, 1) * .036 * live + beat * .012 * Math.sin(t * 1.7)) * k); gl.uniform1f(U.breath, br * .026);
-    gl.uniform1f(U.bend, soft(val.bend, .45) * .7 + N(.52, 2) * .095 * live); gl.uniform1f(U.rot, val.rot);
+    gl.uniform1f(U.bend, soft(val.bend, .45) * .7 + N(.52, 2) * .095 * live); gl.uniform1f(U.rot, val.rot); gl.uniform1f(U.kick, me.kick || 0); gl.uniform1f(U.tip, me.tip || 0); gl.uniform4fv(U.leg, p.leg || [.8, .93, .45, .55]);
     gl.uniform2f(U.belly, p.belly?.[0] ?? .5, p.belly?.[1] ?? .74);
     gl.uniform2f(U.stretch, 1 - sq * .75, 1 + sq + br * .004); gl.uniform1f(U.flip, me.flip);
     const W = canvas.width, H = canvas.height, s = me.size * H;

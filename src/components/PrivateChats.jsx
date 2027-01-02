@@ -41,6 +41,7 @@ function previewText(content) {
       if (parsed.type === 'video') return 'Video'
       if (parsed.type === 'video_note') return 'Video message'
       if (parsed.type === 'audio') return 'Voice message'
+      if (parsed.type === 'sticker') return 'Sticker'
       if (parsed.type === 'file') {
         return `${parsed.name || 'File'}`
       }
@@ -60,6 +61,7 @@ function previewFromKind(kind, preview) {
   if (kind === 'video') return 'Video'
   if (kind === 'video_note') return 'Video message'
   if (kind === 'audio') return 'Voice message'
+  if (kind === 'sticker') return 'Sticker'
   if (kind === 'file') return `${preview || 'File'}`
   return preview || ''
 }

@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import AnimatedEmoji from './AnimatedEmoji'
+import StickerTab from './StickerTab'
 
 /*
  * Telegram-style emoji panel for the chat message bar (30 Dec 2026).
  *
  * A smiley button that opens a panel above the bar: tabs for Emoji,
- * Stickers and GIFs (the last two are placeholders for later), the emoji
+ * Stickers (the ones collected with the buddy, StickerTab.jsx) and GIFs (a
+ * placeholder for later), the emoji
  * the person used most recently, then every group of emoji, with a row of
  * group buttons along the bottom to jump between them. Emoji are drawn with
  * Microsoft's 3D set (see AnimatedEmoji.jsx); picking one puts it into the
- * message box where the cursor is. Nothing is sent until Send is pressed.
+ * message box where the cursor is and waits for Send; a sticker is sent at
+ * once, as in Telegram.
  *
- * Props: inputRef (the message box), text and setText (its value).
+ * Props: inputRef (the message box), text and setText (its value),
+ * onSticker(pet, sticker).
  */
 
 const GROUPS = [
@@ -44,7 +48,7 @@ function SmileGlyph({ className = 'h-[19px] w-[19px]' }) {
   )
 }
 
-export default function EmojiPanel({ inputRef, text, setText, buttonClassName = '' }) {
+export default function EmojiPanel({ inputRef, text, setText, onSticker, buttonClassName = '' }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('emoji')
   const [recent, setRecent] = useState(readRecent)
@@ -112,8 +116,8 @@ export default function EmojiPanel({ inputRef, text, setText, buttonClassName = 
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Emoji"
-        aria-label="Emoji"
+        title="Emoji and stickers"
+        aria-label="Emoji and stickers"
         aria-expanded={open}
         className={`${buttonClassName} ${open ? '!text-brass' : ''}`}
       >
@@ -182,10 +186,12 @@ export default function EmojiPanel({ inputRef, text, setText, buttonClassName = 
                 ))}
               </div>
             </>
+          ) : tab === 'stickers' ? (
+            <StickerTab onSend={(pet, sticker) => { setOpen(false); onSticker(pet, sticker) }} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-              <AnimatedEmoji emoji={tab === 'stickers' ? '🐻' : '🎬'} size={64} />
-              <div className="text-[15px] font-bold text-paper">{tab === 'stickers' ? 'Stickers are coming' : 'GIFs are coming'}</div>
+              <AnimatedEmoji emoji="🎬" size={64} />
+              <div className="text-[15px] font-bold text-paper">GIFs are coming</div>
               <div className="text-[13px] text-mist">For now, pick an emoji from the Emoji tab.</div>
             </div>
           )}

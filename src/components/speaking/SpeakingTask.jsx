@@ -136,6 +136,14 @@ function Voice({ on }) {
   )
 }
 
+/** Why the first try waits for the teacher, from what the screen noted (same limits as migration 204). */
+function heldWhy(attempt) {
+  const p = attempt?.results?.speaking?.process
+  if (!p || attempt.attempt_no !== 1) return ''
+  const why = [p.starts >= 2 && `the test was started ${p.starts} times`, (p.leaves >= 2 || p.away >= 30) && 'you left the page during the test'].filter(Boolean)
+  return why.length ? `, because ${why.join(' and ')}` : ''
+}
+
 export default function SpeakingTask({ task, studentId, onClose, onChanged, preview = false, mock = null, course = null, bank = null, leaveRef: outerLeave = null }) {
   // bank (30 Dec 2026): a Speaking topic or full test from the Practice Bank ({ source }). The real-test flow,
   // then each part is marked by the AI for one star (practice-ai-check), with the model answers after.
@@ -168,6 +176,18 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   const startsKey = `mri-sp-starts:${course?.key || bank?.source || task.id}`
   const proc = useRef({ leaves: 0, away: 0, starts: 0, gone: 0 })
   const startRef = useRef(null)
+  // 2027-01-02: Intensive work with a hint (migration 204) waits for the teacher. The student is told here, or they think the points are lost.
+  const [held, setHeld] = useState(null)
+  const aiStatus = attempt?.results?.ai?.status
+  const heldStep = course && !own && attempt ? course.stepId : null
+  useEffect(() => {
+    if (!heldStep) return undefined
+    let off = false
+    supabase.rpc('pcourse_my_held', { p_step: heldStep }).then(({ data }) => !off && setHeld(data?.speaking || null), () => {})
+    return () => {
+      off = true
+    }
+  }, [heldStep, aiStatus, attempt?.id])
 
   const streamRef = useRef(null)
   const audioRef = useRef(null)
@@ -508,6 +528,17 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
   // Run each step when it comes up.
   useEffect(() => {
     if (stage !== 'run' || !step) return undefined
+    // A start counts only once the student has met a question: a call or a lost connection before that is not a second start.
+    if (watched && !proc.current.starts && (step.type === 'cue' || step.type === 'answer' || (step.type === 'say' && steps[idx + 1]?.type === 'answer'))) {
+      let starts = 1
+      try {
+        starts = (Number(localStorage.getItem(startsKey)) || 0) + 1
+        localStorage.setItem(startsKey, String(starts))
+      } catch {
+        /* private mode */
+      }
+      proc.current.starts = starts
+    }
     if (step.type === 'section') {
       const t = setTimeout(next, 50)
       return () => clearTimeout(t)
@@ -603,16 +634,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
       /* ignore */
     }
     stoppedRef.current = false
-    if (watched) {
-      let starts = 1
-      try {
-        starts = (Number(localStorage.getItem(startsKey)) || 0) + 1
-        localStorage.setItem(startsKey, String(starts))
-      } catch {
-        /* private mode */
-      }
-      proc.current = { leaves: 0, away: 0, starts, gone: 0 }
-    }
+    if (watched) proc.current = { leaves: 0, away: 0, starts: 0, gone: 0 }
     setTakes({})
     setNotes({})
     goTo(0)
@@ -829,7 +851,7 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
                   <>Answer like in the real test, then press <b className="text-paper">I’ve finished</b>. {part === 'part3' ? 'Give your opinion, a reason and an example.' : part === 'part2' ? 'Use your notes.' : partInfo?.label === 'Parts 2 & 3' ? 'Part 3: give your opinion, a reason and an example.' : 'Part 1: 2–4 sentences with a reason.'}</>,
                   ...(part === 'full' || part === 'part2' ? ['Part 2: one minute to make notes, then speak for up to two minutes.'] : []),
                   ...(own || watched ? ['You can’t record an answer twice, so think, then speak. Try to finish the test in one go.'] : []),
-                  ...(watched ? ['Stay on this page until the end. Your teacher sees if you leave it during the test.'] : []),
+                  ...(watched ? ['Stay on this page until the end. If you leave it or start the test again, your points may wait until your teacher has checked your work.'] : []),
                   'Find a quiet place and use headphones if you can.',
                 ].map((t, i) => (
                   <li key={i} className="flex gap-2.5">
@@ -1001,6 +1023,11 @@ export default function SpeakingTask({ task, studentId, onClose, onChanged, prev
             <>
               {attempt.results?.ai?.status === 'error' && !bank && (
                 <button type="button" onClick={markAgain} className="focus-ring h-11 self-start rounded-[14px] bg-speaking px-5 text-sm font-extrabold text-white">Mark it again</button>
+              )}
+              {held && (
+                <p className="rounded-[14px] bg-saffron/25 px-4 py-3 text-sm font-bold text-paper">
+                  {held === 'confirmed' ? 'Your teacher checked this work: it does not get points.' : `Your band is saved, but your points are waiting: your teacher checks this work first${heldWhy(attempt)}. You don’t need to reload the page or take the test again.`}
+                </p>
               )}
               <SpeakingFeedback set={set} results={attempt.results} onAgain={mock || bank ? null : own ? () => reopen(true) : () => { setTakes({}); setAgain({}); setStage('intro') }} />
               <p className="text-center text-[12px] font-semibold text-mist">

@@ -226,7 +226,7 @@ export function FlagsTab({ course, steps }) {
   const info = useCoursePeople(course.id)
   const [rows, setRows] = useState(null)
   const [missing, setMissing] = useState(false)
-  const [show, setShow] = useState('new')
+  const [show, setShow] = useState('waiting') // the work whose points wait comes first (2027-01-02: it was lost among the older hints)
   const [openId, setOpenId] = useState(null)
   const [msg, setMsg] = useState('')
   const load = useCallback(() => {
@@ -252,15 +252,16 @@ export function FlagsTab({ course, steps }) {
     setMsg(error ? `Could not save: ${error.message}` : '')
     load()
   }
-  const list = rows.filter((f) => show === 'all' || f.status === show)
+  const inTab = (k) => rows.filter((f) => (k === 'all' ? true : k === 'waiting' ? f.holds && f.status === 'new' : f.status === k))
+  const list = inTab(show)
   return (
     <section className={`${card} p-4 sm:p-5`}>
       <h2 className="text-[18px] font-extrabold text-paper">Things to check</h2>
       <p className="mt-1 text-sm font-semibold text-paper-dim">These are hints, not proof. Clear a flag when all is fine, or confirm it when it was cheating.</p>
       <p className="mt-1 text-sm font-semibold text-paper-dim">Since 1 January a Writing or Speaking hint also holds that part’s points until you decide: <b className="text-paper">Clear</b> gives the points, <b className="text-paper">Confirm</b> keeps them away. Older hints hold nothing.</p>
       <div className="mt-3 flex gap-1.5 overflow-x-auto">
-        {[['new', 'New'], ['confirmed', 'Confirmed'], ['cleared', 'Cleared'], ['all', 'All']].map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={show === k ? btnMain : btnSoft}>{l} ({k === 'all' ? rows.length : rows.filter((f) => f.status === k).length})</button>
+        {[['waiting', 'Points wait'], ['new', 'All new'], ['confirmed', 'Confirmed'], ['cleared', 'Cleared'], ['all', 'All']].map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={show === k ? btnMain : btnSoft}>{l} ({inTab(k).length})</button>
         ))}
       </div>
       {msg && <p className="mt-2 text-sm font-bold text-coral">{msg}</p>}
